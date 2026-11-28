@@ -1,6 +1,6 @@
 import type { Doc, RNode, REdge } from '../core/doc';
 import { uid } from './ids';
-import type { Diagram, Element, ElementKind, Project, Relation, RelationType } from './types';
+import type { Diagram, DiagramType, Element, ElementKind, Project, Relation, RelationType } from './types';
 
 /* Converting between the persisted project model and the editor's working diagram (Doc). */
 
@@ -46,7 +46,7 @@ export function toDoc(project: Project, diagram: Diagram): Doc {
     id: diagram.id, name: diagram.name, nodes, edges,
     groups: diagram.groups.map(g => ({ ...g })),
     routing: diagram.settings.routing, hideGroups: !diagram.settings.showGroups,
-    view: diagram.view ? { ...diagram.view } : null, updated: diagram.updated,
+    view: diagram.view ? { ...diagram.view } : null, updated: diagram.updated, type: diagram.type,
   };
   if (diagram.sample) doc.sample = true;
   return doc;
@@ -147,9 +147,12 @@ export function blankProject(name: string): Project {
 }
 
 /** Adds a working diagram to a project as a brand-new diagram with its own new element and relation ids. */
-export function addDocAsNewDiagram(project: Project, doc: Doc): string {
+export function addDocAsNewDiagram(project: Project, doc: Doc, at: { folderId?: string | null; type?: DiagramType } = {}): string {
   const copy: Doc = JSON.parse(JSON.stringify(doc));
   copy.id = uid();
   fromDoc(project, copy);
+  const d = project.diagrams.find(x => x.id === copy.id)!;
+  d.type = at.type || doc.type || 'class';
+  d.folderId = at.folderId && project.folders.some(f => f.id === at.folderId) ? at.folderId : null;
   return copy.id;
 }

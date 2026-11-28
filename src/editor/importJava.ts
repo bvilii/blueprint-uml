@@ -21,7 +21,12 @@ let impFiles: { path: string; text: string }[] = [];
 let impNote = '';
 const impModal = () => $('#importModal');
 export const importOpen = (): boolean => !impModal().hidden;
-export function openImport(): void { impModal().hidden = false; updateParseInfo(); setTimeout(() => $<HTMLTextAreaElement>('#javaSrc').focus(), 0); }
+export function openImport(): void {
+  // only a class diagram can be updated from Java; otherwise the import makes a new class diagram
+  const cls = (doc().type || 'class') === 'class', merge = document.querySelector<HTMLInputElement>('input[name="impMode"][value="merge"]')!;
+  merge.disabled = !cls; (merge.closest('label') as HTMLElement).style.opacity = cls ? '' : '.45';
+  if (!cls) document.querySelector<HTMLInputElement>('input[name="impMode"][value="new"]')!.checked = true;
+  impModal().hidden = false; updateParseInfo(); setTimeout(() => $<HTMLTextAreaElement>('#javaSrc').focus(), 0); }
 export function closeImport(): void { impModal().hidden = true; }
 const chk = (s: string) => $<HTMLInputElement>(s).checked;
 const impOpts = (): ParseOptions => ({ priv: chk('#optPriv'), meth: chk('#optMeth'), acc: chk('#optAcc'), deps: chk('#optDeps'), rels: chk('#optRels'), pkg: chk('#optPkg') });
@@ -95,7 +100,7 @@ function doImport(): void {
   const types = parseJava(src, opts), rels = opts.rels ? javaRelations(types, opts) : [];
   const mode = (document.querySelector('input[name="impMode"]:checked') as HTMLInputElement).value;
   const folder = impFiles[0]?.path.split('/')[0];
-  if (mode === 'new' || !doc().nodes.length) {
+  if (mode === 'new' || !doc().nodes.length || (doc().type || 'class') !== 'class') {
     const d: Doc = { id: uid(), name: folder && impFiles[0].path.includes('/') ? folder : (types[0]?.simple || 'Java import'), nodes: [], edges: [], groups: [], routing: 'ortho', view: null, updated: Date.now() };
     const idOf: Record<string, string> = {};
     types.forEach(t => { const n: RNode = { id: uid(), kind: t.kind, name: t.name, attrs: t.attrs, methods: t.methods, x: 0, y: 0 }; idOf[t.simple] = n.id; d.nodes.push(n); });

@@ -1,4 +1,4 @@
-import type { Align, Anchor, ClassKind, DiagramGroup, RelationType, Routing, View } from '../model/types';
+import type { Align, Anchor, ClassKind, DiagramGroup, DiagramType, RelationType, Routing, View } from '../model/types';
 
 /* ------------------------------------------------------------------------------------------------
    The editor's working shape of ONE open diagram. It is the same shape the single-file version
@@ -45,6 +45,8 @@ export interface Doc {
   edges: REdge[];
   groups: RGroup[];
   routing: Routing;
+  /** the diagram's type (kept on the diagram record; here so the editor can adapt its tools) */
+  type?: DiagramType;
   hideGroups?: boolean;
   view?: View | null;
   sample?: boolean;

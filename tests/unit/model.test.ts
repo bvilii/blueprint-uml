@@ -31,7 +31,7 @@ describe('project model', () => {
     const d = p.diagrams[0];
     expect(d.notes).toHaveLength(1);
     expect(d.noteLinks).toEqual([{ id: 'l1', from: 't1', to: 'g1', z: 1 }]);
-    expect(toDoc(p, d)).toEqual({ ...sampleDoc(), updated: d.updated });
+    expect(toDoc(p, d)).toEqual({ ...sampleDoc(), updated: d.updated, type: 'class' });
   });
 
   it('keeps drawing order across notes and nodes', () => {

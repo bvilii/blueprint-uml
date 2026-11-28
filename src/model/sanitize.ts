@@ -59,8 +59,17 @@ export function sanitizeProject(p: Project): Project {
     created: num(p.created, Date.now()), updated: num(p.updated, Date.now()),
     folders: [], elements: [], relations: [], threads: Array.isArray(p.threads) ? p.threads : [], diagrams: [],
   };
-  for (const f of p.folders as any[]) if (f && typeof f === 'object') project.folders.push({ id: folders.define(f.id), name: str(f.name), parentId: null, _p: f.parentId } as any);
+  for (const f of (Array.isArray(p.folders) ? p.folders : []) as any[]) if (f && typeof f === 'object') project.folders.push({ id: folders.define(f.id), name: str(f.name), parentId: null, _p: f.parentId } as any);
   for (const f of project.folders as any[]) { f.parentId = f._p == null ? null : folders.ref(f._p); delete f._p; }
+  // a folder inside itself (directly or through others) would never end: such loops are cut at the top level
+  for (const f of project.folders) {
+    const seen = new Set<string>([f.id]);
+    for (let up = project.folders.find(x => x.id === f.parentId); up; up = project.folders.find(x => x.id === up!.parentId)) {
+      if (up.id === f.id) { f.parentId = null; break; }   // f is part of a loop: cut it here
+      if (seen.has(up.id)) break;                          // a loop above f, cut when its own turn comes
+      seen.add(up.id);
+    }
+  }
   for (const e of p.elements as any[]) {
     if (!e || typeof e !== 'object') continue;
     project.elements.push({

@@ -71,11 +71,7 @@ test('diagrams left by the old version in this browser are offered for import', 
   await expect(page.locator('#legacyText')).toContainText('Found 2 diagrams');
   await page.click('#legacyImport');
   await expect(page.locator('#projName')).toHaveValue('Imported diagrams');
-  await page.click('#docMenuBtn');
-  await expect(page.locator('.menu [data-a^="open:"]')).toHaveCount(2);
-  await expect(page.locator('.menu')).toContainText('Client');
-  await expect(page.locator('.menu')).toContainText('server');
-  await page.keyboard.press('Escape');
+  expect(await page.locator('#tree .row.diagram .lbl').allTextContents()).toEqual(['Client', 'server']);
   // not offered again
   await page.reload();
   await waitReady(page);

@@ -342,6 +342,8 @@ function initKeyboard(): void {
     // Ctrl+S saves the project to its file even while typing
     if (mod && ev.key.toLowerCase() === 's') { ev.preventDefault(); ui.saveToFile(); return; }
     if (typing()) return;
+    // the sidebar, menus and dialogs have their own keys; canvas shortcuts apply only outside them
+    if ((ev.target as Element)?.closest?.('#side, .menu, .modal')) return;
     if (mod && ev.key.toLowerCase() === 'z') { ev.preventDefault(); ev.shiftKey ? redo() : undo(); return; }
     if (mod && ev.key.toLowerCase() === 'y') { ev.preventDefault(); redo(); return; }
     if (mod && ev.key.toLowerCase() === 'a') { ev.preventDefault(); S.selN = new Set(doc().nodes.map(n => n.id)); S.selE.clear(); S.selG.clear(); render(); buildInspector(); return; }

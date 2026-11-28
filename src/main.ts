@@ -1,5 +1,6 @@
 import './styles/app.css';
 import './styles/additions.css';
+import './styles/sidebar.css';
 import fontCss from './styles/fonts.css?inline';
 import { clearMeasureCache } from './core/measure';
 import { ETYPES } from './core/vocab';
@@ -9,6 +10,8 @@ import { closeImport, importHooks, importOpen, initImport } from './editor/impor
 import { closeMenus, initMenus, toggleZen, updateEdgeBtn, updateGroupToggle, updateRouteBtn } from './editor/menus';
 import { initPointer, ui } from './editor/pointer';
 import * as session from './editor/session';
+import { initSidebar } from './editor/sidebar';
+import { applyType, initLegend } from './editor/legend';
 import { S, initRefs } from './editor/state';
 import { SVG_CSS } from './core/render';
 import { prefs } from './store/kv';
@@ -33,6 +36,9 @@ initPointer();
 initInspector();
 initImport();
 initMenus();
+initSidebar();
+initLegend();
+session.treeHooks.applyType = applyType;
 updateEdgeBtn();
 
 session.boot().then(() => {

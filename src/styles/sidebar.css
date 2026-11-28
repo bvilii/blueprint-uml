@@ -1,0 +1,76 @@
+/* Phase 1: the projects sidebar, diagram types, legends and the confirmation dialog. Same tokens as app.css. */
+
+.body{flex:1;min-height:0;display:flex;position:relative}
+.body>#stage{flex:1;min-width:0}
+
+/* ---------- sidebar ---------- */
+.side{flex:none;width:256px;display:flex;flex-direction:column;min-height:0;background:var(--panel);border-right:1px solid var(--line);z-index:5}
+body.side-off .side, body.zen .side{display:none}
+#sideBtn.on{background:var(--accent-soft);color:var(--accent)}
+.side-head{flex:none;display:flex;align-items:center;gap:2px;height:44px;padding:0 6px 0 14px;border-bottom:1px solid var(--line)}
+.side-title{flex:1;font-size:11px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.side-head .btn{height:30px;width:30px;padding:0;justify-content:center}
+.side-head .btn svg,.row .more svg{width:15px;height:15px}
+.tree{flex:1;min-height:0;overflow:auto;padding:6px}
+.side-foot{flex:none;padding:8px 14px 10px;border-top:1px solid var(--line);font-size:11.5px;line-height:1.4;color:var(--muted)}
+
+.row{display:flex;align-items:center;gap:6px;height:30px;padding-right:3px;border-radius:6px;cursor:pointer;font-size:13px;user-select:none;-webkit-user-select:none;outline:none}
+.row:hover{background:var(--panel-2)}
+.row:focus-visible{box-shadow:inset 0 0 0 2px var(--accent)}
+.row.cur{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.row.proj{font-weight:500}
+.row.proj.open-proj .lbl{font-weight:600}
+.row .tw{width:16px;height:16px;flex:none;display:grid;place-items:center;color:var(--muted)}
+.row .tw svg{width:10px;height:10px;transition:transform .12s ease}
+.row[aria-expanded="true"] .tw svg{transform:rotate(90deg)}
+.row .ic{width:16px;height:16px;flex:none;color:var(--muted)}
+.row .ic svg{width:16px;height:16px;display:block}
+.row.cur .ic{color:var(--accent)}
+.row .lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .more{width:24px;height:24px;padding:0;justify-content:center;opacity:0;color:var(--muted)}
+.row:hover .more,.row:focus .more,.row:focus-within .more,.row.cur .more,.row .more.on{opacity:1}
+@media (hover:none){.row .more{opacity:1}}
+.row.dropon{background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.row.dragging{opacity:.45}
+.row input.ren{flex:1;min-width:0;height:24px;padding:0 6px;border:1px solid var(--accent);border-radius:5px;background:var(--node);color:var(--ink);font:inherit;font-weight:500;outline:none;user-select:text;-webkit-user-select:text}
+.tree .empty-row{height:26px;display:flex;align-items:center;color:var(--muted);font-size:12px;font-style:italic}
+
+.fcrumb{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:13px;padding:0 2px}
+.fcrumb::after{content:"/";opacity:.6;padding-left:4px}
+@media (max-width:1100px){.fcrumb{display:none!important}}
+
+/* on small screens the sidebar slides over the canvas */
+@media (max-width:760px){
+  .side{position:absolute;top:0;bottom:0;left:0;width:min(300px,86vw);box-shadow:var(--shadow);z-index:9}
+}
+
+/* ---------- diagram types ---------- */
+body:not([data-dtype="class"]) .only-class{display:none!important}
+body[data-dtype="class"] .only-other{display:none!important}
+.empty-type{display:flex;flex-direction:column;align-items:center;gap:14px;max-width:400px;text-align:center;color:var(--muted);padding:0 16px}
+.empty-type p{margin:0;font-size:13.5px;line-height:1.55}
+.empty-type p b{display:block;color:var(--ink);font-size:15px;font-weight:600;margin-bottom:4px}
+
+/* ---------- legend ---------- */
+.legend{position:absolute;left:max(12px,env(safe-area-inset-left,0px));bottom:calc(58px + env(safe-area-inset-bottom,0px));z-index:4;width:250px;max-height:calc(100% - 80px);overflow:auto;
+  background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:6px 12px 10px;font-size:12.5px}
+.legend h3{margin:8px 0 3px;font-size:11px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.legend .lt{margin:4px 0 2px;font-size:13px;font-weight:600}
+.legend .li{display:flex;align-items:center;gap:9px;min-height:22px}
+.legend .li small{margin-left:auto;padding-left:8px;color:var(--muted);font:11px var(--f-mono);white-space:nowrap}
+.legend .li .eicon{width:34px;height:12px;flex:none}
+.legend .li .kdot{margin:0 11px}
+.legend p{margin:8px 0 0;color:var(--muted);font-size:12px;line-height:1.45}
+#legendBtn.on{background:var(--accent-soft);color:var(--accent)}
+@media (max-width:640px){.legend{bottom:auto;top:58px}}
+
+/* ---------- confirmation dialog ---------- */
+.sheet.small{width:min(440px,100%)}
+.sheet.small .sbody p{margin:0;font-size:13.5px;line-height:1.5}
+.sheet.small .sbody p.muted{color:var(--muted);font-size:12.5px}
+.sheet.small>footer{justify-content:flex-end}
+.btn.dangerous{background:var(--danger);color:var(--accent-ink)}
+.btn.dangerous:hover{filter:brightness(1.07)}
+.legend .li.vis{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px}
+.legend .vi{display:inline-flex;align-items:center;gap:6px}
+.legend .vi b{font:500 12.5px var(--f-mono);width:8px;text-align:center}

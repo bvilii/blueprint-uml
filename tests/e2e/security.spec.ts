@@ -62,6 +62,17 @@ test('a malicious old diagram and project file open as plain text, and nothing i
   await page.click('#docMenuBtn'); await page.waitForTimeout(100); await page.keyboard.press('Escape');
   for (const n of await page.locator('#world [data-node]').all()) { await n.click({ force: true }); await page.waitForTimeout(50); }
 
+  // the sidebar shows the project, folder and diagram names; open their menus too (move lists every folder)
+  await expect(page.locator('#tree .row.folder .lbl').first()).toContainText('<img src=x');
+  for (const r of await page.locator('#tree .row.proj, #tree .row.folder, #tree .row.diagram').all()) {
+    await r.click({ button: 'right' }); await page.waitForTimeout(50);
+    const move = page.locator('.menu [data-a="move"]');
+    if (await move.count()) { await move.click(); await page.waitForTimeout(50); }
+    await page.keyboard.press('Escape');
+  }
+  await page.click('#legendBtn');
+  expect(await page.evaluate(() => document.querySelectorAll('#tree img, #tree script, .menu img, #folderCrumb *').length)).toBe(0);
+
   // hover everything too, in case an onmouseover had slipped into an attribute
   for (const el of await page.locator('#world [data-node], #world [data-edge], #world [data-group]').all()) await el.hover({ force: true }).catch(() => {});
   await page.waitForTimeout(300);

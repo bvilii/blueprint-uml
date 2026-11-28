@@ -3,7 +3,7 @@ import { bbox, computeGeom, contentBox, contents, GTAB, nodeGeom, visibleGroups 
 import { renderWorld, type RenderCtx } from '../core/render';
 import { uid } from '../model/ids';
 import { GCOLORS, clamp } from '../core/vocab';
-import { $, S, doc, refs, nodeById, edgeById, groupById, clearSel } from './state';
+import { $, S, doc, refs, nodeById, edgeById, groupById, clearSel, toast } from './state';
 import type { EdgeType } from '../core/doc';
 import type { RGroup } from '../core/doc';
 
@@ -145,11 +145,17 @@ export function copySel(): boolean {
 }
 export function paste(): void {
   if (!S.clip) return;
-  pushUndo();
-  const o = JSON.parse(S.clip), map: Record<string, string> = {}; S.pasteN++;
+  const o = JSON.parse(S.clip), map: Record<string, string> = {};
+  // classes belong on class diagrams; other diagram types take only the notes
+  if ((doc().type || 'class') !== 'class') {
+    const all = o.nodes.length;
+    o.nodes = o.nodes.filter((n: RNode) => n.kind === 'note');
+    if (!o.nodes.length) { if (all) toast('Classes can only be pasted into class diagrams'); return; }
+  }
+  pushUndo(); S.pasteN++;
   clearSel();
   o.nodes.forEach((n: RNode) => { map[n.id] = uid(); n.id = map[n.id]; n.x += 30 * S.pasteN; n.y += 30 * S.pasteN; doc().nodes.push(n); S.selN.add(n.id); });
-  o.edges.forEach((e: any) => { e.id = uid(); e.from = map[e.from]; e.to = map[e.to]; doc().edges.push(e); });
+  o.edges.filter((e: any) => map[e.from] && map[e.to]).forEach((e: any) => { e.id = uid(); e.from = map[e.from]; e.to = map[e.to]; doc().edges.push(e); });
   changed(); hooks.buildInspector();
 }
 export function duplicate(): void { if (copySel()) paste(); }

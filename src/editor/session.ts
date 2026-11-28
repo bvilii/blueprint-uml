@@ -3,7 +3,9 @@ import { addDocAsNewDiagram, blankDiagram, blankProject, fromDoc, toDoc } from '
 import { uid } from '../model/ids';
 import { scanLegacyStorage, type LegacyStored } from '../model/legacy';
 import { FileFormatError, parseOpenedFile, readProjectFile, serializeProject, toProjectFile } from '../model/migrate';
-import type { Project } from '../model/types';
+import type { DiagramType, Project } from '../model/types';
+import * as tree from '../model/tree';
+import type { Outline } from '../model/tree';
 import { pickProjectFile, projectFileName, saveText, type FileHandle } from '../store/files';
 import { openKV, prefs, type KV } from '../store/kv';
 import { fitView, hooks, renderNow } from './canvas';
@@ -18,7 +20,9 @@ import { $, S, clearSel, toast } from './state';
 interface FileMeta { name: string | null; savedAt: number | null; dirtySince: number | null; snoozeUntil?: number }
 interface Workspace {
   schemaVersion: 1;
-  projects: { id: string; name: string; updated: number }[];
+  projects: { id: string; name: string; updated: number; outline?: Outline }[];
+  /** projects and folders expanded in the sidebar */
+  open?: string[];
   current: string | null;
   lastDiagram: Record<string, string>;
   files: Record<string, FileMeta>;
@@ -36,6 +40,9 @@ let project: Project;
 export const currentProject = (): Project => project;
 export const workspace = (): Workspace => ws;
 export const storageKind = (): KV['kind'] => kv.kind;
+
+/** the sidebar plugs in here: redraw the tree, and adapt the tools to the open diagram's type */
+export const treeHooks = { changed: (): void => {}, applyType: (_t: DiagramType): void => {} };
 const fileMeta = (id = project.id): FileMeta => (ws.files[id] ||= { name: null, savedAt: null, dirtySince: null });
 
 /* ---------- start-up ---------- */
@@ -52,12 +59,24 @@ export async function boot(): Promise<void> {
     await persistProject(p);
   }
   setProject(p, ws.lastDiagram[p.id]);
+  void fillOutlines();
   checkLegacy();
   checkReminder();
   setInterval(checkReminder, 60_000);
   window.addEventListener('beforeunload', saveOnUnload);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
   if (kv.kind === 'memory') toast('This browser does not allow saving here. Use Save to file to keep your work.');
+}
+
+/** workspaces from before the sidebar have no outlines of the other projects yet */
+async function fillOutlines(): Promise<void> {
+  let changed = false;
+  for (const row of ws.projects) {
+    if (row.outline || row.id === project.id) continue;
+    const q = await loadProject(row.id);
+    if (q) { row.outline = tree.outlineOf(q); changed = true; }
+  }
+  if (changed) { await writeWorkspace(); treeHooks.changed(); }
 }
 
 async function readWorkspace(): Promise<Workspace> {
@@ -96,11 +115,13 @@ function setProject(p: Project, diagramId?: string): void {
   $<HTMLInputElement>('#projName').value = project.name;
   writeWorkspace();
   checkReminder();
+  treeHooks.changed();
 }
 
 /** shows a diagram of the current project in the editor */
 export function openDiagram(id: string): void {
-  if (S.doc && S.doc.id !== id) commit();
+  if (S.doc?.id === id) return;   // already open: keep its unsaved edits and its undo history
+  if (S.doc) commit();
   const d = project.diagrams.find(x => x.id === id);
   if (!d) return;
   S.doc = toDoc(project, d);
@@ -108,8 +129,10 @@ export function openDiagram(id: string): void {
   ws.lastDiagram[project.id] = id;
   $<HTMLInputElement>('#docName').value = S.doc.name;
   if (S.doc.view) Object.assign(S.view, S.doc.view); else setTimeout(fitView, 0);
+  treeHooks.applyType(d.type);
   renderNow(); hooks.buildInspector(); hooks.updateRouteBtn();
   writeWorkspace();
+  treeHooks.changed();
 }
 
 /* ---------- autosave ---------- */
@@ -142,7 +165,7 @@ export async function saveNow(): Promise<boolean> {
 async function persistProject(p: Project): Promise<boolean> {
   try {
     await kv.set(PKEY(p.id), JSON.stringify(toProjectFile(p)));
-    if (p === project) upsertWsProject();
+    upsertRow(p);
     await writeWorkspace();
     return kv.kind !== 'memory';
   } catch { return false; }
@@ -151,11 +174,12 @@ function saveOnUnload(): void {
   try { commit(); localStorage.setItem(UNLOAD_KEY, JSON.stringify(toProjectFile(project))); } catch { /* storage full or blocked */ }
   void saveNow();
 }
-function upsertWsProject(): void {
-  const row = { id: project.id, name: project.name, updated: project.updated };
-  const i = ws.projects.findIndex(x => x.id === project.id);
+function upsertRow(p: Project): void {
+  const row = { id: p.id, name: p.name, updated: p.updated, outline: tree.outlineOf(p) };
+  const i = ws.projects.findIndex(x => x.id === p.id);
   if (i >= 0) ws.projects[i] = row; else ws.projects.push(row);
 }
+const upsertWsProject = () => upsertRow(project);
 async function writeWorkspace(): Promise<void> { try { await kv.set(WS_KEY, JSON.stringify(ws)); } catch { /* reported by the next save */ } }
 function statusTitle(): string {
   const m = fileMeta(), where = kv.kind === 'indexeddb' || kv.kind === 'localstorage' ? 'Saved in this browser' : 'Not stored in this browser';
@@ -165,59 +189,168 @@ function statusTitle(): string {
 const fmtTime = (t: number) => { const d = new Date(t), now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('en-GB', { month: 'short', day: 'numeric' }); };
 export { fmtTime };
 
-/* ---------- diagrams ---------- */
-export function renameDiagram(name: string): void { if (!S.doc) return; S.doc.name = name || 'Untitled diagram'; delete S.doc.sample; S.doc.updated = Date.now(); scheduleSave(); }
-export function newDiagram(): void {
-  commit();
-  const d = blankDiagram(uid(), 'Untitled diagram');
-  project.diagrams.push(d);
-  openDiagram(d.id); fitView(); scheduleSave();
+/* ---------- the tree: projects, folders and diagrams ---------- */
+
+export type ItemKind = 'project' | 'folder' | 'diagram';
+
+/** the outline of any project in this browser (the open one is always current) */
+export function outlineFor(pid: string): Outline | null {
+  if (project && pid === project.id) {
+    const o = tree.outlineOf(project);
+    const open = S.doc && o.diagrams.find(d => d.id === S.doc!.id);
+    if (open) open.name = S.doc!.name;
+    return o;
+  }
+  return ws.projects.find(x => x.id === pid)?.outline || null;
+}
+export const projectRows = () => [...ws.projects].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+export const isExpanded = (id: string): boolean => (ws.open || []).includes(id);
+export function setExpanded(id: string, on: boolean): void {
+  const s = new Set(ws.open || []);
+  if (on) s.add(id); else s.delete(id);
+  ws.open = [...s]; void writeWorkspace();
+}
+/** the folder the open diagram sits in (new diagrams go next to it) */
+export const currentFolderId = (): string | null => project.diagrams.find(d => d.id === S.doc?.id)?.folderId ?? null;
+
+/** after a change to the open project: the editor follows renames, type changes and deletions */
+function afterEdit(): void {
+  const d = S.doc && project.diagrams.find(x => x.id === S.doc!.id);
+  if (d) {
+    S.doc!.name = d.name; S.doc!.type = d.type;
+    if (!d.sample) delete S.doc!.sample;
+    $<HTMLInputElement>('#docName').value = d.name;
+    treeHooks.applyType(d.type);
+  } else {
+    S.doc = null;
+    if (!project.diagrams.length) project.diagrams.push(blankDiagram(uid(), 'Untitled diagram'));
+    openDiagram([...project.diagrams].sort((a, b) => b.updated - a.updated)[0].id);
+  }
+  $<HTMLInputElement>('#projName').value = project.name;
+  scheduleSave();
+  treeHooks.changed();
+}
+
+/** changes any project in this browser; the open one is changed in place, others are loaded and stored */
+export async function editProject<T>(pid: string, fn: (p: Project) => T): Promise<T | undefined> {
+  if (pid === project.id) { commit(); const r = fn(project); afterEdit(); return r; }
+  const p = await loadProject(pid);
+  if (!p) { toast('That project could not be read from browser storage'); return undefined; }
+  const r = fn(p);
+  const m = fileMeta(pid); if (!m.dirtySince) m.dirtySince = Date.now();
+  await persistProject(p);
+  treeHooks.changed();
+  return r;
+}
+
+export async function openDiagramAt(pid: string, did: string): Promise<void> {
+  if (pid === project.id) openDiagram(did); else await switchProject(pid, did);
+}
+
+export async function createDiagram(pid: string, type: DiagramType, folderId: string | null): Promise<string | null> {
+  const d = await editProject(pid, p => tree.newDiagram(p, type, folderId));
+  if (!d) return null;
+  await openDiagramAt(pid, d.id);
+  return d.id;
+}
+export const createFolder = (pid: string, parentId: string | null): Promise<string | undefined> =>
+  editProject(pid, p => tree.createFolder(p, 'New folder', parentId).id);
+
+export async function renameItem(pid: string, kind: ItemKind, id: string, name: string): Promise<void> {
+  if (kind === 'project') {
+    if (pid === project.id) { renameProject(name); $<HTMLInputElement>('#projName').value = project.name; return; }
+    await editProject(pid, p => { p.name = name.trim() || 'Untitled project'; p.updated = Date.now(); });
+  } else if (kind === 'folder') await editProject(pid, p => tree.renameFolder(p, id, name));
+  else await editProject(pid, p => tree.renameDiagram(p, id, name));
+}
+
+export const moveItem = (pid: string, kind: 'folder' | 'diagram', id: string, folderId: string | null): Promise<boolean | undefined> =>
+  editProject(pid, p => kind === 'folder' ? tree.moveFolder(p, id, folderId) : tree.moveDiagram(p, id, folderId));
+
+export async function duplicateItem(pid: string, kind: ItemKind, id: string): Promise<void> {
+  if (kind === 'project') { await duplicateProjectById(pid); return; }
+  if (kind === 'folder') { await editProject(pid, p => tree.duplicateFolder(p, id)); toast('Folder duplicated'); return; }
+  const copy = await editProject(pid, p => tree.duplicateDiagram(p, id));
+  if (copy) await openDiagramAt(pid, copy.id);
+}
+
+export async function deleteItem(pid: string, kind: ItemKind, id: string): Promise<void> {
+  if (kind === 'project') { await deleteProjectById(pid); return; }
+  const ok = await editProject(pid, p => kind === 'folder' ? tree.deleteFolder(p, id) : tree.deleteDiagram(p, id));
+  if (ok) toast(kind === 'folder' ? 'Folder deleted' : 'Diagram deleted');
+}
+
+export async function setType(pid: string, did: string, type: DiagramType): Promise<boolean> {
+  return !!(await editProject(pid, p => tree.setDiagramType(p, did, type)));
+}
+
+/** a diagram's type and whether it can still change (for menus) */
+export async function diagramInfo(pid: string, did: string): Promise<{ type: DiagramType; canChange: boolean } | null> {
+  if (pid === project.id) commit();
+  const p = pid === project.id ? project : await loadProject(pid);
+  const d = p?.diagrams.find(x => x.id === did);
+  return d ? { type: d.type, canChange: tree.canChangeType(d) } : null;
+}
+
+/** what a folder holds, for the delete confirmation */
+export async function folderInfo(pid: string, fid: string): Promise<{ folders: number; diagrams: number }> {
+  const o = outlineFor(pid);
+  if (!o) return { folders: 0, diagrams: 0 };
+  return tree.countInside({ folders: o.folders, diagrams: o.diagrams } as unknown as Project, fid);
+}
+
+/* ---------- diagrams (the open one) ---------- */
+export function renameDiagram(name: string): void {
+  if (!S.doc) return;
+  S.doc.name = name || 'Untitled diagram'; delete S.doc.sample; S.doc.updated = Date.now();
+  scheduleSave(); treeHooks.changed();
+}
+export async function newDiagram(type: DiagramType = 'class'): Promise<void> {
+  await createDiagram(project.id, type, currentFolderId());
 }
 export function addDiagramFromDoc(doc: Doc): void {
   commit();
-  const id = addDocAsNewDiagram(project, doc);
+  const id = addDocAsNewDiagram(project, doc, { folderId: currentFolderId(), type: 'class' });
   openDiagram(id); fitView(); scheduleSave();
 }
-export function duplicateDiagram(): void {
-  commit();
-  const copy: Doc = JSON.parse(JSON.stringify(S.doc));
-  copy.name = S.doc!.name + ' (copy)'; delete copy.sample;
-  addDiagramFromDoc(copy);
-}
-export function deleteDiagram(): void {
-  const gone = S.doc!.id;
-  project.diagrams = project.diagrams.filter(d => d.id !== gone);
-  S.doc = null;
-  if (!project.diagrams.length) project.diagrams.push(blankDiagram(uid(), 'Untitled diagram'));
-  fromDocGarbage();
-  const next = [...project.diagrams].sort((a, b) => b.updated - a.updated)[0];
-  openDiagram(next.id);
-  scheduleSave();
-  toast('Diagram deleted');
-}
-function fromDocGarbage(): void {
-  const usedEl = new Set(project.diagrams.flatMap(d => d.nodes.map(n => n.elementId)));
-  const usedRel = new Set(project.diagrams.flatMap(d => d.edges.map(e => e.relationId)));
-  project.elements = project.elements.filter(e => usedEl.has(e.id));
-  project.relations = project.relations.filter(r => usedRel.has(r.id));
-}
+export const duplicateDiagram = (): Promise<void> => duplicateItem(project.id, 'diagram', S.doc!.id);
+export const deleteDiagram = (): Promise<void> => deleteItem(project.id, 'diagram', S.doc!.id);
 
 /* ---------- projects ---------- */
-export function renameProject(name: string): void { project.name = name || 'Untitled project'; project.updated = Date.now(); scheduleSave(); }
-export async function newProject(): Promise<void> {
+export function renameProject(name: string): void { project.name = name || 'Untitled project'; project.updated = Date.now(); scheduleSave(); treeHooks.changed(); }
+export async function newProject(): Promise<string> {
   await saveNow();
   const p = blankProject('New project');
   p.diagrams.push(blankDiagram(uid(), 'Untitled diagram'));
   await persistProject(p);
+  setExpanded(p.id, true);
   setProject(p);
-  setTimeout(() => { const el = $<HTMLInputElement>('#projName'); el.focus(); el.select(); }, 0);
+  return p.id;
 }
-export async function switchProject(id: string): Promise<void> {
-  if (id === project.id) return;
+export async function switchProject(id: string, diagramId?: string): Promise<void> {
+  if (id === project.id) { if (diagramId) openDiagram(diagramId); return; }
   await saveNow();
   const p = await loadProject(id);
   if (!p) { toast('That project could not be read from browser storage'); return; }
-  setProject(p, ws.lastDiagram[id]);
+  setProject(p, diagramId || ws.lastDiagram[id]);
+}
+export async function duplicateProjectById(pid: string): Promise<void> {
+  if (pid === project.id) await saveNow();
+  const src = pid === project.id ? project : await loadProject(pid);
+  if (!src) { toast('That project could not be read from browser storage'); return; }
+  const q = tree.duplicateProject(src);
+  await persistProject(q);
+  treeHooks.changed();
+  toast(`Duplicated as “${q.name}”`);
+}
+export async function deleteProjectById(pid: string): Promise<void> {
+  if (pid === project.id) { await deleteProject(); return; }
+  await kv.del(PKEY(pid));
+  ws.projects = ws.projects.filter(x => x.id !== pid);
+  delete ws.files[pid]; delete ws.lastDiagram[pid];
+  await writeWorkspace();
+  treeHooks.changed();
+  toast('Project deleted from this browser');
 }
 export async function deleteProject(): Promise<void> {
   const gone = project.id;

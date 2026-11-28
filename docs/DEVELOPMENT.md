@@ -21,9 +21,11 @@ The end-to-end tests use the Chrome (and optionally Edge) installed on the machi
 blueprint.html        entry page (top bar, canvas, dialogs)
 src/
   main.ts             start-up and wiring
-  model/              persisted data model, file format, migrations, import of old data
+  model/              persisted data model, file format, migrations, import of old data,
+                      tree.ts: folder and diagram operations behind the sidebar (pure, unit-tested)
   core/               geometry, arrow routing, SVG drawing, layout (no DOM state)
-  editor/             canvas interaction, inspector, menus, Java import dialog, projects and saving
+  editor/             canvas interaction, inspector, menus, Java import dialog, projects and saving,
+                      sidebar (projects / folders / diagrams), legend and diagram types, confirmation dialog
   java/               Java source reader and .zip reader
   export/             PNG/SVG and Mermaid/PlantUML
   store/              browser storage and files
@@ -45,12 +47,12 @@ A `.blueprint.json` file:
   "app": "0.1.0",
   "project": {
     "id": "…", "name": "Yapper",
-    "folders": [],                       // Phase 1
+    "folders": [ { "id": "…", "name": "Backend", "parentId": null } ],   // nested through parentId
     "elements": [ { "id": "…", "kind": "class", "name": "ServerConnection", "attrs": [], "methods": [] } ],
     "relations": [ { "id": "…", "type": "dep", "from": "<element>", "to": "<element>", "label": "", "fromMult": "", "toMult": "" } ],
     "threads": [],                       // Phase 3
     "diagrams": [ {
-      "id": "…", "name": "Overview", "type": "class", "folderId": null,
+      "id": "…", "name": "Overview", "type": "class", "folderId": "<folder or null>",   // class | architecture | threads | sequence
       "view": { "x": 0, "y": 0, "k": 1 }, "settings": { "routing": "ortho", "showGroups": true },
       "nodes": [ { "id": "…", "elementId": "…", "x": 40, "y": 40, "z": 0 } ],
       "notes": [], "edges": [ { "id": "…", "relationId": "…", "z": 0 } ], "noteLinks": [], "groups": [],

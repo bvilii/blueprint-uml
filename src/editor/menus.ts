@@ -10,24 +10,37 @@ import { applyView, changed, fitView, hooks, pushUndo, redo, undo, zoomCenter } 
 import { edgeIcon } from './inspector';
 import { openImport } from './importJava';
 import * as session from './session';
+import { confirmDialog } from './dialog';
+import { CREATABLE_TYPES, TYPE_INFO } from '../model/tree';
+import type { DiagramType } from '../model/types';
+import { TYPE_ICONS } from './icons';
 import { $, S, doc, edgeById, toast } from './state';
 
 /* Menus, the top bar and the zoom corner. */
 
 let openMenu: HTMLElement | null = null;
-export function closeMenus(): boolean { if (!openMenu) return false; openMenu.remove(); openMenu = null; return true; }
-function showMenu(anchor: HTMLElement, html: string, onClick: (a: string, it: HTMLElement) => void, alignRight?: boolean): void {
+export function closeMenus(): boolean { if (!openMenu) return false; openMenu.remove(); openMenu = null; const c = menuClosed; menuClosed = null; c?.(); return true; }
+/** opens a menu under an element, or at a point (for right-clicks). Text in `html` must already be escaped. */
+export function showMenu(anchor: HTMLElement | { x: number; y: number }, html: string, onClick: (a: string, it: HTMLElement) => void, alignRight?: boolean, onClose?: () => void): void {
   closeMenus();
-  const m = document.createElement('div'); m.className = 'menu'; m.innerHTML = html;
-  document.body.appendChild(m); openMenu = m;
-  const r = anchor.getBoundingClientRect(), mw = m.offsetWidth;
-  let left = alignRight ? r.right - mw : r.left;
-  left = clamp(left, 12, window.innerWidth - mw - 12);
-  m.style.left = left + 'px'; m.style.top = (r.bottom + 6) + 'px';
-  m.addEventListener('click', ev => { const it = (ev.target as Element).closest<HTMLElement>('[data-a]'); if (it) onClick(it.dataset.a!, it); });
+  const m = document.createElement('div'); m.className = 'menu'; m.innerHTML = html; m.setAttribute('role', 'menu');
+  document.body.appendChild(m); openMenu = m; menuClosed = onClose || null;
+  const r = anchor instanceof HTMLElement ? anchor.getBoundingClientRect() : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y - 6 };
+  const mw = m.offsetWidth, mh = m.offsetHeight;
+  const left = clamp(alignRight ? r.right - mw : r.left, 12, window.innerWidth - mw - 12);
+  let top = r.bottom + 6;
+  if (top + mh > window.innerHeight - 12) top = Math.max(12, (anchor instanceof HTMLElement ? r.top - 6 : r.bottom) - mh);
+  m.style.left = left + 'px'; m.style.top = top + 'px';
+  m.addEventListener('click', ev => { const it = (ev.target as Element).closest<HTMLElement>('[data-a]'); if (it && !(it as HTMLButtonElement).disabled) onClick(it.dataset.a!, it); });
+  (m.querySelector('[data-a]:not([disabled])') as HTMLElement | null)?.focus({ preventScroll: true });
+  m.addEventListener('keydown', ev => {
+    const items = [...m.querySelectorAll<HTMLElement>('[data-a]:not([disabled])')], i = items.indexOf(document.activeElement as HTMLElement);
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); items[(i + (ev.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus(); }
+  });
 }
+let menuClosed: (() => void) | null = null;
 
-const I = {
+export const I = {
   plus: '<svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
   dup: '<svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3 10.5V3.5A1 1 0 014 2.5h6.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
   open: '<svg viewBox="0 0 16 16"><path d="M1.5 4.5v8h13v-6.5h-7l-1.5-1.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>',
@@ -35,40 +48,53 @@ const I = {
   del: '<svg viewBox="0 0 16 16"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>',
 };
 
+/** "New diagram" items for every type (used here and in the sidebar) */
+export const newDiagramItems = (prefix: string): string => CREATABLE_TYPES.map(t =>
+  `<button class="mi" data-a="${prefix}${t}">${TYPE_ICONS[t]}<span class="nm">${TYPE_INFO[t].label}</span></button>`).join('');
+
 function docMenu(anchor: HTMLElement): void {
   void session.saveNow();
   const p = session.currentProject(), ws = session.workspace(), fm = ws.files[p.id];
-  const rows = [...p.diagrams].sort((a, b) => (b.updated || 0) - (a.updated || 0));
-  const projects = [...ws.projects].sort((a, b) => b.updated - a.updated);
   const fileNote = fm?.savedAt ? `${esc(fm.name || '')} · ${session.fmtTime(fm.savedAt)}` : 'not saved yet';
-  showMenu(anchor, `<div class="mh">Diagrams in ${esc(p.name)}</div>${rows.map(r => `<button class="mi${r.id === doc().id ? ' on' : ''}" data-a="open:${esc(r.id)}"><span class="nm">${esc(r.name)}</span><small>${session.fmtTime(r.updated)}</small></button>`).join('')}
+  showMenu(anchor, `<div class="mh">New diagram</div>${newDiagramItems('new:')}
     <div class="msep"></div>
-    <button class="mi" data-a="new">${I.plus}New blank diagram</button>
-    <button class="mi" data-a="dup">${I.dup}Duplicate diagram</button>
-    <button class="mi danger" data-a="del">${I.del}<span>Delete diagram</span></button>
+    <button class="mi" data-a="dup">${I.dup}Duplicate this diagram</button>
+    <button class="mi danger" data-a="del">${I.del}<span>Delete this diagram…</span></button>
     <div class="msep"></div><div class="mh">Project file</div>
     <button class="mi" data-a="save">${I.save}Save to file<small>${fileNote}</small></button>
     ${canPickFiles() ? `<button class="mi" data-a="saveas">${I.save}Save to a new file…</button>` : ''}
     <button class="mi" data-a="openfile">${I.open}Open file…<small>.blueprint.json, old .json</small></button>
-    <div class="msep"></div><div class="mh">Projects in this browser</div>
-    ${projects.map(r => `<button class="mi${r.id === p.id ? ' on' : ''}" data-a="proj:${esc(r.id)}"><span class="nm">${esc(r.name)}</span><small>${session.fmtTime(r.updated)}</small></button>`).join('')}
+    <div class="msep"></div><div class="mh">Project</div>
     <button class="mi" data-a="newproj">${I.plus}New project</button>
-    <button class="mi danger" data-a="delproj">${I.del}<span>Delete project from this browser</span></button>`, (a, it) => {
-    if (a.startsWith('open:')) { closeMenus(); session.openDiagram(a.slice(5)); }
-    else if (a.startsWith('proj:')) { closeMenus(); void session.switchProject(a.slice(5)); }
-    else if (a === 'new') { closeMenus(); session.newDiagram(); setTimeout(() => { $<HTMLInputElement>('#docName').focus(); $<HTMLInputElement>('#docName').select(); }, 0); }
-    else if (a === 'dup') { closeMenus(); session.duplicateDiagram(); }
-    else if (a === 'save') { closeMenus(); void session.saveToFile(); }
-    else if (a === 'saveas') { closeMenus(); void session.saveToFile(true); }
-    else if (a === 'openfile') { closeMenus(); void session.openFromFile(); }
-    else if (a === 'newproj') { closeMenus(); void session.newProject(); }
-    else if (a === 'del' || a === 'delproj') {
-      // deleting asks once more, inside the menu
-      if (!it.dataset.sure) { it.dataset.sure = '1'; it.lastElementChild!.textContent = a === 'del' ? `Really delete “${doc().name}”?` : `Really delete “${p.name}” and all its diagrams from this browser?`; return; }
-      closeMenus();
-      if (a === 'del') session.deleteDiagram(); else void session.deleteProject();
-    }
+    <button class="mi danger" data-a="delproj">${I.del}<span>Delete this project…</span></button>`, a => {
+    closeMenus();
+    if (a.startsWith('new:')) void session.newDiagram(a.slice(4) as DiagramType);
+    else if (a === 'dup') void session.duplicateDiagram();
+    else if (a === 'save') void session.saveToFile();
+    else if (a === 'saveas') void session.saveToFile(true);
+    else if (a === 'openfile') void session.openFromFile();
+    else if (a === 'newproj') void session.newProject().then(() => { const el = $<HTMLInputElement>('#projName'); el.focus(); el.select(); });
+    else if (a === 'del') void confirmDelete(p.id, 'diagram', doc().id, doc().name);
+    else if (a === 'delproj') void confirmDelete(p.id, 'project', p.id, p.name);
   });
+}
+
+/** asks first, then deletes a project, folder or diagram */
+export async function confirmDelete(pid: string, kind: session.ItemKind, id: string, name: string): Promise<boolean> {
+  let message: string, detail: string | undefined;
+  if (kind === 'diagram') message = `Delete the diagram “${name}”?`;
+  else if (kind === 'folder') {
+    const c = await session.folderInfo(pid, id);
+    const parts = [c.folders && `${c.folders} folder${c.folders === 1 ? '' : 's'}`, c.diagrams && `${c.diagrams} diagram${c.diagrams === 1 ? '' : 's'}`].filter(Boolean);
+    message = `Delete the folder “${name}”${parts.length ? ' and the ' + parts.join(' and ') + ' inside it' : ''}?`;
+  } else {
+    const o = session.outlineFor(pid), n = o?.diagrams.length || 0;
+    message = `Delete the project “${name}” and its ${n} diagram${n === 1 ? '' : 's'} from this browser?`;
+    detail = 'Project files you saved stay where they are.';
+  }
+  const yes = await confirmDialog({ title: 'Delete ' + kind, message, detail: detail || 'This cannot be undone.', ok: 'Delete', danger: true });
+  if (yes) await session.deleteItem(pid, kind, id);
+  return yes;
 }
 
 function exportMenu(anchor: HTMLElement): void {

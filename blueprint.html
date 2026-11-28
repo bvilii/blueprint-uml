@@ -11,38 +11,49 @@
 <div id="app">
   <header class="bar">
     <div class="grp brand">
+      <button class="btn ib" id="sideBtn" title="Projects sidebar (Ctrl+B)" aria-label="Show or hide the projects sidebar" aria-controls="side"><svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6 2.5v11" stroke="currentColor" stroke-width="1.4"/><path d="M3 5.5h1.5M3 8h1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></button>
       <svg class="mark" viewBox="0 0 26 26" aria-hidden="true"><rect x="2.5" y="3.5" width="12" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><line x1="2.5" y1="7.5" x2="14.5" y2="7.5" stroke="currentColor" stroke-width="1.6"/><rect x="11.5" y="15.5" width="12" height="7" rx="2" fill="currentColor" opacity=".25" stroke="currentColor" stroke-width="1.6"/><path d="M8.5 13.5v5.5h3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
       <div class="docsel">
-        <input id="projName" class="projname" spellcheck="false" aria-label="Project name"><span class="crumb" aria-hidden="true">/</span>
+        <input id="projName" class="projname" spellcheck="false" aria-label="Project name"><span class="crumb" aria-hidden="true">/</span><span class="fcrumb" id="folderCrumb" hidden></span>
         <input id="docName" class="docname" spellcheck="false" aria-label="Diagram name">
         <button class="btn ib" id="docMenuBtn" title="Projects, diagrams and files" aria-label="Projects, diagrams and files"><svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <span class="save" id="saveState"><span>Saved</span></span>
       </div>
     </div>
     <div class="grp tools" id="tools">
-      <button class="btn" data-add="class" title="New class"><i class="kdot" style="--c:var(--k-class)"></i><span class="lbl">Class</span></button>
-      <button class="btn" data-add="interface" title="New interface"><i class="kdot" style="--c:var(--k-interface)"></i><span class="lbl">Interface</span></button>
-      <button class="btn" data-add="abstract" title="New abstract class"><i class="kdot" style="--c:var(--k-abstract)"></i><span class="lbl">Abstract</span></button>
-      <button class="btn" data-add="enum" title="New enum"><i class="kdot" style="--c:var(--k-enum)"></i><span class="lbl">Enum</span></button>
-      <button class="btn" data-add="record" title="New record"><i class="kdot" style="--c:var(--k-record)"></i><span class="lbl">Record</span></button>
+      <button class="btn only-class" data-add="class" title="New class"><i class="kdot" style="--c:var(--k-class)"></i><span class="lbl">Class</span></button>
+      <button class="btn only-class" data-add="interface" title="New interface"><i class="kdot" style="--c:var(--k-interface)"></i><span class="lbl">Interface</span></button>
+      <button class="btn only-class" data-add="abstract" title="New abstract class"><i class="kdot" style="--c:var(--k-abstract)"></i><span class="lbl">Abstract</span></button>
+      <button class="btn only-class" data-add="enum" title="New enum"><i class="kdot" style="--c:var(--k-enum)"></i><span class="lbl">Enum</span></button>
+      <button class="btn only-class" data-add="record" title="New record"><i class="kdot" style="--c:var(--k-record)"></i><span class="lbl">Record</span></button>
       <button class="btn" data-add="note" title="New note"><i class="kdot note"></i><span class="lbl">Note</span></button>
       <button class="btn" id="groupBtn" title="New group (wraps the selected classes)"><i class="kdot grp"></i><span class="lbl">Group</span></button>
-      <span class="sep"></span>
-      <button class="btn etype" id="edgeTypeBtn" title="New relationship type"><span id="edgeTypeIcon"></span><span id="edgeTypeLbl"></span><svg class="chev" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <button class="btn ib" id="routeBtn" title="Line style: orthogonal / straight"></button>
+      <span class="sep only-class"></span>
+      <button class="btn etype only-class" id="edgeTypeBtn" title="New relationship type"><span id="edgeTypeIcon"></span><span id="edgeTypeLbl"></span><svg class="chev" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="btn ib only-class" id="routeBtn" title="Line style: orthogonal / straight"></button>
       <button class="btn ib" id="groupToggle" title="Show / hide groups" aria-label="Show or hide groups"></button>
     </div>
     <div class="grp right">
       <button class="btn ib" id="undoBtn" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 16 16"><path d="M5.5 3.5L2.5 6.5l3 3M3 6.5h6.5a4 4 0 010 8H7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button class="btn ib" id="redoBtn" title="Redo (Ctrl+Y)" aria-label="Redo"><svg viewBox="0 0 16 16"><path d="M10.5 3.5l3 3-3 3M13 6.5H6.5a4 4 0 000 8H9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <span class="sep"></span>
-      <button class="btn" id="layoutBtn" title="Auto layout"><svg viewBox="0 0 16 16"><rect x="5.5" y="1.5" width="5" height="3.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="1.5" y="11" width="5" height="3.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="9.5" y="11" width="5" height="3.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 5v3M4 11V8h8v3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg><span class="lbl">Layout</span></button>
+      <button class="btn only-class" id="layoutBtn" title="Auto layout"><svg viewBox="0 0 16 16"><rect x="5.5" y="1.5" width="5" height="3.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="1.5" y="11" width="5" height="3.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="9.5" y="11" width="5" height="3.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 5v3M4 11V8h8v3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg><span class="lbl">Layout</span></button>
       <button class="btn" id="importBtn" title="Import Java source"><svg viewBox="0 0 16 16"><path d="M5 4L1.5 8 5 12M11 4l3.5 4-3.5 4M9.3 2.5l-2.6 11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Java import</span></button>
       <button class="btn" id="exportBtn" title="Export"><svg viewBox="0 0 16 16"><path d="M8 2v8M4.5 6.5L8 10l3.5-3.5M2.5 11v2.5h11V11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Export</span></button>
       <button class="btn ib" id="themeBtn" title="Light / dark theme" aria-label="Theme"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 2.5a5.5 5.5 0 010 11z" fill="currentColor"/></svg></button>
     </div>
   </header>
 
+  <div class="body">
+  <nav class="side" id="side" aria-label="Projects">
+    <div class="side-head">
+      <span class="side-title">Projects</span>
+      <button class="btn ib" id="newProjectBtn" title="New project" aria-label="New project"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+      <button class="btn ib" id="sideClose" title="Hide sidebar (Ctrl+B)" aria-label="Hide sidebar"><svg viewBox="0 0 16 16"><path d="M10 3.5L5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+    <div class="tree" id="tree" role="tree" aria-label="Projects, folders and diagrams"></div>
+    <div class="side-foot muted" id="sideFoot">Stored in this browser. Save to file keeps a copy.</div>
+  </nav>
   <main id="stage">
     <svg id="svg" xmlns="http://www.w3.org/2000/svg">
       <defs><pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse"><circle class="grid-dot" cx="1" cy="1" r="1"/></pattern></defs>
@@ -51,9 +62,11 @@
       <g id="overlay"></g>
     </svg>
     <div class="empty" id="empty" hidden><div>
-      <button class="btn primary" data-add="class"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>New class</button>
-      <button class="btn ghost" id="emptyImport">Import Java</button>
+      <button class="btn primary only-class" data-add="class"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>New class</button>
+      <button class="btn ghost only-class" id="emptyImport">Import Java</button>
+      <div class="only-other empty-type"><p id="emptyTypeText"></p><button class="btn primary" data-add="note"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>New note</button></div>
     </div></div>
+    <aside class="legend" id="legend" hidden aria-label="Legend"></aside>
     <aside class="insp" id="insp" hidden></aside>
     <div class="notice" id="reminder" role="status" hidden><span id="remText"></span><button class="btn primary" id="remSave">Save to file</button><button class="btn" id="remLater">Later</button></div>
     <div class="notice" id="legacyBar" role="status" hidden><span id="legacyText"></span><button class="btn primary" id="legacyImport">Import</button><button class="btn" id="legacyDismiss">Not now</button></div>
@@ -61,9 +74,11 @@
       <button class="btn ib" id="zoomOut" title="Zoom out" aria-label="Zoom out"><svg viewBox="0 0 16 16"><path d="M3.5 8h9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
       <button class="pct" id="zoomPct" title="100%">100%</button>
       <button class="btn ib" id="zoomIn" title="Zoom in" aria-label="Zoom in"><svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+      <button class="btn ib" id="legendBtn" title="Legend" aria-label="Show or hide the legend" aria-controls="legend"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="3.5" height="3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="2" y="10" width="3.5" height="3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 4.5h6M8 11.5h6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
       <button class="btn ib" id="fsBtn" title="Fullscreen" aria-label="Fullscreen"></button>
     </div>
   </main>
+  </div>
 </div>
 
 <div class="modal" id="importModal" hidden>
