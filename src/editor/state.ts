@@ -20,6 +20,8 @@ export const S = {
   ends: new Map<string, EndRec>(),
   edgeRaw: new Map<string, Pt[]>(),
   view: { x: 0, y: 0, k: 1 },
+  /** thread diagrams: instance view is on (the open doc is then a derived copy, see instances.ts) */
+  inst: false,
 };
 
 /** the open diagram (always set once the app has started) */

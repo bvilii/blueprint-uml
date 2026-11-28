@@ -32,10 +32,14 @@
       <button class="btn only-arch" data-add="external" title="New external system"><span class="aic aic-external" data-aic="external"></span><span class="lbl">External</span></button>
       <button class="btn only-arch" data-add="person" title="New person"><span class="aic aic-person" data-aic="person"></span><span class="lbl">Person</span></button>
       <button class="btn only-arch" data-add="machine" title="New machine"><span class="aic aic-machine" data-aic="machine"></span><span class="lbl">Machine</span></button>
+      <button class="btn only-threads" data-add="lane" title="New lane (a thread type)"><span class="aic tic" data-tic="lane"></span><span class="lbl">Lane</span></button>
+      <button class="btn only-threads" data-add="step" title="New step (code that runs in a lane)"><span class="aic tic" data-tic="step"></span><span class="lbl">Step</span></button>
+      <button class="btn only-threads" data-add="shared" title="New shared object"><span class="aic tic" data-tic="shared"></span><span class="lbl">Shared</span></button>
       <button class="btn" data-add="note" title="New note"><i class="kdot note"></i><span class="lbl">Note</span></button>
       <button class="btn" id="groupBtn" title="New group (wraps the selected classes)"><i class="kdot grp"></i><span class="lbl">Group</span></button>
       <span class="sep only-lines"></span>
       <button class="btn etype only-lines" id="edgeTypeBtn" title="New relationship type"><span id="edgeTypeIcon"></span><span id="edgeTypeLbl"></span><svg class="chev" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="btn only-threads" id="instBtn" title="Instance view: two example threads for each &quot;1 per X&quot; lane" aria-pressed="false"><span class="aic tic" data-tic="inst"></span><span class="lbl">Instances</span></button>
       <button class="btn ib only-lines" id="routeBtn" title="Line style: orthogonal / straight"></button>
       <button class="btn ib" id="groupToggle" title="Show / hide groups" aria-label="Show or hide groups"></button>
     </div>
@@ -43,7 +47,7 @@
       <button class="btn ib" id="undoBtn" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 16 16"><path d="M5.5 3.5L2.5 6.5l3 3M3 6.5h6.5a4 4 0 010 8H7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button class="btn ib" id="redoBtn" title="Redo (Ctrl+Y)" aria-label="Redo"><svg viewBox="0 0 16 16"><path d="M10.5 3.5l3 3-3 3M13 6.5H6.5a4 4 0 000 8H9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <span class="sep"></span>
-      <button class="btn only-lines" id="layoutBtn" title="Auto layout"><svg viewBox="0 0 16 16"><rect x="5.5" y="1.5" width="5" height="3.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="1.5" y="11" width="5" height="3.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="9.5" y="11" width="5" height="3.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 5v3M4 11V8h8v3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg><span class="lbl">Layout</span></button>
+      <button class="btn only-layout" id="layoutBtn" title="Auto layout"><svg viewBox="0 0 16 16"><rect x="5.5" y="1.5" width="5" height="3.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="1.5" y="11" width="5" height="3.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="9.5" y="11" width="5" height="3.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 5v3M4 11V8h8v3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg><span class="lbl">Layout</span></button>
       <button class="btn" id="importBtn" title="Import Java source"><svg viewBox="0 0 16 16"><path d="M5 4L1.5 8 5 12M11 4l3.5 4-3.5 4M9.3 2.5l-2.6 11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Java import</span></button>
       <button class="btn" id="exportBtn" title="Export"><svg viewBox="0 0 16 16"><path d="M8 2v8M4.5 6.5L8 10l3.5-3.5M2.5 11v2.5h11V11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Export</span></button>
       <button class="btn ib" id="themeBtn" title="Light / dark theme" aria-label="Theme"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 2.5a5.5 5.5 0 010 11z" fill="currentColor"/></svg></button>
@@ -71,6 +75,7 @@
       <button class="btn primary only-class" data-add="class"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>New class</button>
       <button class="btn ghost only-class" id="emptyImport">Import Java</button>
       <div class="only-arch empty-type"><p><b>Architecture diagram</b>Components, containers, databases, external systems, people and machines. Connect them with arrows; put them in groups for VMs and networks.</p><button class="btn primary" data-add="component"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>New component</button></div>
+      <div class="only-threads empty-type"><p><b>Thread diagram</b>Add a lane for each thread type, put the code that runs on it in the lane as steps, and keep objects that several threads use in the shared zone.</p><button class="btn primary" data-add="lane"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>New lane</button></div>
       <div class="only-later empty-type"><p id="emptyTypeText"></p><button class="btn primary" data-add="note"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>New note</button></div>
     </div></div>
     <aside class="legend" id="legend" hidden aria-label="Legend"></aside>

@@ -8,6 +8,10 @@ export const F_NOTE = '400 13px "IBM Plex Sans", system-ui, sans-serif';
 export const F_GLABEL = '600 12px "IBM Plex Sans", system-ui, sans-serif';
 export const F_AKIND = '400 11px "IBM Plex Mono", ui-monospace, Consolas, monospace';
 export const F_ADESC = '400 12.5px "IBM Plex Sans", system-ui, sans-serif';
+export const F_LIFE = '400 11.5px "IBM Plex Sans", system-ui, sans-serif';
+export const F_STEPM = '600 12.5px "IBM Plex Mono", ui-monospace, Consolas, monospace';
+export const F_SNAME = '600 13px "IBM Plex Sans", system-ui, sans-serif';
+export const F_BADGE = '500 10.5px "IBM Plex Sans", system-ui, sans-serif';
 
 type Measurer = (text: string, font: string) => number;
 

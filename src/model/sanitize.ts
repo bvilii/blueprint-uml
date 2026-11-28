@@ -1,5 +1,5 @@
 import { uid } from './ids';
-import type { Anchor, Project } from './types';
+import { BADGES, MULTIPLICITIES, THREAD_KINDS, THREAD_LINKS, type Anchor, type Project } from './types';
 
 /* ------------------------------------------------------------------------------------------------
    Files come from other people. Before anything is drawn, every value is checked: ids may only use
@@ -54,13 +54,20 @@ export const safeGroupColor = (c: unknown) => oneOf(c, COLORS, 'blue');
 
 /** Cleans a project read from a file. References to things that do not exist are dropped. */
 export function sanitizeProject(p: Project): Project {
-  const els = new IdMap(), rels = new IdMap(), folders = new IdMap();
+  const els = new IdMap(), rels = new IdMap(), folders = new IdMap(), thr = new IdMap();
   const project: Project = {
     id: SAFE_ID.test(str(p.id)) ? str(p.id) : uid(),
     name: str(p.name, 'Untitled project') || 'Untitled project',
     created: num(p.created, Date.now()), updated: num(p.updated, Date.now()),
-    folders: [], elements: [], relations: [], threads: Array.isArray(p.threads) ? p.threads : [], diagrams: [],
+    folders: [], elements: [], relations: [], threads: [], diagrams: [],
   };
+  for (const t of (Array.isArray(p.threads) ? p.threads : []) as any[]) {
+    if (!t || typeof t !== 'object') continue;
+    project.threads.push({
+      id: thr.define(t.id), name: str(t.name), kind: oneOf(t.kind, THREAD_KINDS, 'platform'), multiplicity: oneOf(t.multiplicity, MULTIPLICITIES, 'app'),
+      of: str(t.of), color: safeGroupColor(t.color), startedBy: str(t.startedBy), endsWhen: str(t.endsWhen),
+    });
+  }
   for (const f of (Array.isArray(p.folders) ? p.folders : []) as any[]) if (f && typeof f === 'object') project.folders.push({ id: folders.define(f.id), name: str(f.name), parentId: null, _p: f.parentId } as any);
   for (const f of project.folders as any[]) { f.parentId = f._p == null ? null : folders.ref(f._p); delete f._p; }
   // a folder inside itself (directly or through others) would never end: such loops are cut at the top level
@@ -89,8 +96,19 @@ export function sanitizeProject(p: Project): Project {
   const diagIds = new IdMap();
   for (const d of p.diagrams as any[]) {
     if (!d || typeof d !== 'object') continue;
-    const ids = new IdMap();   // nodes, notes and groups share one id space per diagram
-    const nodes = (d.nodes as any[]).filter(n => n && typeof n === 'object' && els.ref(n.elementId)).map(n => ({ id: ids.define(n.id), elementId: els.ref(n.elementId)!, x: num(n.x), y: num(n.y), ...(n.z != null ? { z: num(n.z) } : {}), ...(n.linkTo != null ? { linkTo: str(n.linkTo) } : {}) }));
+    const ids = new IdMap();   // lanes, nodes, notes and groups share one id space per diagram
+    const lanes = (Array.isArray(d.lanes) ? d.lanes : []).filter((l: any) => l && typeof l === 'object' && thr.ref(l.threadId)).map((l: any) => ({
+      id: ids.define(l.id), threadId: thr.ref(l.threadId)!, x: num(l.x), y: num(l.y), w: Math.max(120, num(l.w, 240)), h: Math.max(120, num(l.h, 480)), ...(l.z != null ? { z: num(l.z) } : {}),
+    }));
+    const nodes = (d.nodes as any[]).filter(n => n && typeof n === 'object' && els.ref(n.elementId)).map(n => ({
+      id: ids.define(n.id), elementId: els.ref(n.elementId)!, x: num(n.x), y: num(n.y), ...(n.z != null ? { z: num(n.z) } : {}), ...(n.linkTo != null ? { linkTo: str(n.linkTo) } : {}),
+      ...(n.role === 'step' || n.role === 'shared' ? {
+        role: n.role, member: str(n.member),
+        ...(n.laneId != null ? { laneId: ids.ref(n.laneId) } : {}),
+        ...(n.badge != null ? { badge: (BADGES as string[]).includes(n.badge) ? n.badge : null } : {}),
+        ...(n.owner != null ? { owner: ids.ref(n.owner) } : {}),
+      } : {}),
+    }));
     const notes = (d.notes as any[]).filter(t => t && typeof t === 'object').map(t => ({
       id: ids.define(t.id), text: str(t.text), x: num(t.x), y: num(t.y), ...(t.z != null ? { z: num(t.z) } : {}),
       ...(t.w != null ? { w: num(t.w, 180) } : {}), ...(t.h != null ? { h: num(t.h) } : {}), ...(t.align ? { align: safeAlign(t.align) } : {}),
@@ -113,14 +131,30 @@ export function sanitizeProject(p: Project): Project {
       if (fa) out.fromAnchor = fa; if (ta) out.toAnchor = ta;
       return out;
     });
+    // thread arrows: both ends must exist; an instance arrow's end is "<id>~A" or "<id>~B"
+    const end = (raw: unknown, inst: boolean): string | null => {
+      const m = /^(.*)~([AB])$/.exec(str(raw));
+      if (m && inst) { const base = ids.ref(m[1]); return base ? base + '~' + m[2] : null; }
+      return ids.ref(raw);
+    };
+    const links = (Array.isArray(d.links) ? d.links : []).filter((l: any) => l && typeof l === 'object' && (THREAD_LINKS as string[]).includes(l.type)).flatMap((l: any) => {
+      const inst = l.instance === true, from = end(l.from, inst), to = end(l.to, inst);
+      if (!from || !to) return [];
+      const out: any = { id: edgeIds.define(l.id), type: l.type, from, to, label: str(l.label) };
+      if (inst) out.instance = true;
+      if (l.z != null) out.z = num(l.z);
+      const fa = anchor(l.fromAnchor), ta = anchor(l.toAnchor);
+      if (fa) out.fromAnchor = fa; if (ta) out.toAnchor = ta;
+      return [out];
+    });
     const v = d.view;
     project.diagrams.push({
       id: diagIds.define(d.id), name: str(d.name, 'Untitled diagram') || 'Untitled diagram', type: oneOf(d.type, DIAGRAM_TYPES, 'class'),
       folderId: d.folderId == null ? null : folders.ref(d.folderId), updated: num(d.updated, Date.now()),
       view: v && typeof v === 'object' && Number.isFinite(Number(v.k)) && Number(v.k) > 0 ? { x: num(v.x), y: num(v.y), k: num(v.k, 1) } : null,
       settings: { routing: d.settings?.routing === 'straight' ? 'straight' : 'ortho', showGroups: d.settings?.showGroups !== false },
-      nodes, notes, edges, noteLinks, groups,
-      lanes: Array.isArray(d.lanes) ? d.lanes : [], messages: Array.isArray(d.messages) ? d.messages : [], frames: Array.isArray(d.frames) ? d.frames : [],
+      nodes, notes, edges, noteLinks, groups, lanes, links,
+      messages: Array.isArray(d.messages) ? d.messages : [], frames: Array.isArray(d.frames) ? d.frames : [],
       ...(d.sample ? { sample: true } : {}),
     });
   }

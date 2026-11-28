@@ -1,0 +1,99 @@
+import type { Doc, REdge, RNode } from '../../src/core/doc';
+import { blankProject, collectGarbage, fromDoc } from '../../src/model/convert';
+import { computeGeom } from '../../src/core/geometry';
+import type { Project } from '../../src/model/types';
+
+/* The two thread diagrams from the Phase 3 brief: the chat server and the Swing client. */
+
+const W = 250, GAP = 30, H = 560;
+type LaneSpec = { id: string; name: string; tkind: RNode['tkind']; multi: RNode['multi']; of?: string; color: RNode['color']; startedBy: string; endsWhen: string };
+const lane = (i: number, s: LaneSpec): RNode => ({ ...s, kind: 'lane', threadId: 't-' + s.id, of: s.of || '', x: i * (W + GAP), y: 0, w: W, h: H });
+const step = (id: string, laneIx: number, row: number, cls: string, method: string): RNode => ({ id, kind: 'step', elementId: 'e-' + cls, name: cls, member: method, x: laneIx * (W + GAP) + 20, y: 110 + row * 80 });
+const shared = (id: string, row: number, cls: string, member: string, badge: RNode['badge'], owner: string | null = null, x = 4 * (W + GAP) + 100): RNode =>
+  ({ id, kind: 'shared', elementId: 'e-' + cls, name: cls, member, badge, owner, x, y: 80 + row * 150 });
+const link = (id: string, type: REdge['type'], from: string, to: string, label = '', instance = false): REdge =>
+  ({ id, type, from, to, label, fromMult: '', toMult: '', ...(instance ? { instance: true } : {}) });
+
+/** Example 1: the chat server */
+export function chatServerDoc(): Doc {
+  return {
+    id: 'chat-threads', name: 'Server threads', type: 'threads', routing: 'ortho', view: null, updated: 2,
+    nodes: [
+      lane(0, { id: 'main', name: 'main', tkind: 'platform', multi: 'app', color: 'gray', startedBy: 'java Main', endsWhen: 'the server shuts down' }),
+      lane(1, { id: 'accept', name: 'accept loop', tkind: 'platform', multi: 'app', color: 'blue', startedBy: 'ServerController.startServer()', endsWhen: 'the server socket closes' }),
+      lane(2, { id: 'reader', name: 'client reader', tkind: 'virtual', multi: 'per', of: 'client', color: 'green', startedBy: 'the accept loop, per connection', endsWhen: 'the client disconnects' }),
+      lane(3, { id: 'writer', name: 'client writer', tkind: 'virtual', multi: 'per', of: 'client', color: 'violet', startedBy: 'its client reader', endsWhen: 'its reader interrupts it' }),
+      step('s-main', 0, 0, 'Main', 'main()'),
+      step('s-start', 0, 1, 'ServerController', 'startServer()'),
+      step('s-accept', 1, 0, 'ServerController', 'acceptClientLoop()'),
+      step('s-run', 2, 0, 'ClientHandler', 'run()'),
+      step('s-handle', 2, 1, 'MessageController', 'handleMessage()'),
+      step('s-write', 3, 0, 'SocketWriter', 'run()'),
+      shared('o-registry', 0, 'ClientRegistry', 'clients : ConcurrentHashMap', 'concurrent'),
+      shared('o-queue', 1, 'SocketWriter', 'messageQueue : BlockingQueue', 'concurrent', 'writer'),
+      shared('o-user', 2.4, 'ClientHandler', 'user : User', 'volatile'),
+    ],
+    edges: [
+      link('h1', 'spawn', 's-start', 'accept', 'new Thread'),
+      link('h2', 'spawn', 's-accept', 'reader', 'per connection'),
+      link('h3', 'spawn', 's-run', 'writer', 'starts its writer'),
+      link('h4', 'signal', 's-run', 's-write', 'interrupt() on disconnect'),
+      link('h5', 'signal', 's-run', 'writer', 'closes the socket'),
+      link('a1', 'readwrite', 's-handle', 'o-registry', 'register, look up'),
+      link('a2', 'queue', 's-handle', 'o-queue', 'put(message)'),
+      link('a3', 'reads', 's-write', 'o-queue', 'take()'),
+      link('a4', 'writes', 's-run', 'o-user', 'on login'),
+      link('a5', 'reads', 's-handle', 'o-user', ''),
+      // instance view: client A's reader puts a chat message into client B's writer queue
+      link('i1', 'queue', 's-handle~A', 'o-queue~B', 'chat message to B', true),
+    ],
+    groups: [],
+  };
+}
+
+/** Example 2: the Swing client */
+export function swingClientDoc(): Doc {
+  return {
+    id: 'client-threads', name: 'Client threads', type: 'threads', routing: 'ortho', view: null, updated: 1,
+    nodes: [
+      lane(0, { id: 'cmain', name: 'main', tkind: 'platform', multi: 'app', color: 'gray', startedBy: 'java Main', endsWhen: 'after starting the UI and the connection' }),
+      lane(1, { id: 'edt', name: 'Swing EDT', tkind: 'edt', multi: 'app', color: 'amber', startedBy: 'the first invokeLater', endsWhen: 'the window closes' }),
+      lane(2, { id: 'creader', name: 'reader', tkind: 'virtual', multi: 'app', color: 'green', startedBy: 'ServerConnection.connect()', endsWhen: 'the connection closes' }),
+      lane(3, { id: 'cwriter', name: 'writer', tkind: 'virtual', multi: 'app', color: 'violet', startedBy: 'ClientController.start()', endsWhen: 'interrupted on disconnect' }),
+      step('c-main', 0, 0, 'Main', 'main()'),
+      step('c-ui', 1, 0, 'MainWindow', 'show()'),
+      step('c-update', 1, 1, 'ChatScreen', 'onMessage()'),
+      step('c-send', 1, 2, 'ChatPanel', 'send()'),
+      step('c-read', 2, 0, 'SocketReader', 'run()'),
+      step('c-observe', 2, 1, 'MessageController', 'handle()'),
+      step('c-write', 3, 0, 'SocketWriter', 'run()'),
+      shared('c-queue', 0, 'SocketWriter', 'messageQueue : BlockingQueue', 'concurrent'),
+    ],
+    edges: [
+      link('ch1', 'invokeLater', 'c-main', 'edt', 'build the UI'),
+      link('ch2', 'spawn', 'c-main', 'creader', 'connect()'),
+      link('ch3', 'spawn', 'c-main', 'cwriter', 'start()'),
+      link('ch4', 'invokeLater', 'c-observe', 'c-update', 'observers update the UI'),
+      link('ch5', 'queue', 'c-send', 'c-queue', 'put(text)'),
+      link('ch6', 'reads', 'c-write', 'c-queue', 'take()'),
+    ],
+    groups: [],
+  };
+}
+
+/** both diagrams in one project, as saved to a file, plus a class diagram that shows ClientHandler (it gets thread tags) */
+export function threadExamplesProject(): Project {
+  const p = blankProject('Chat app threads');
+  p.id = 'chat-app';
+  for (const d of [chatServerDoc(), swingClientDoc()]) { computeGeom(d); fromDoc(p, d); p.diagrams.find(x => x.id === d.id)!.type = 'threads'; }
+  fromDoc(p, { id: 'classes', name: 'Server classes', type: 'class', routing: 'ortho', view: null, updated: 3, groups: [], edges: [],
+    nodes: [{ id: 'k1', kind: 'class', name: 'ClientHandler', attrs: ['- user: User'], methods: ['+ run()'], x: 0, y: 0 }] });
+  // the class diagram shows the same ClientHandler the thread diagram uses
+  const k = p.diagrams.find(d => d.id === 'classes')!;
+  const own = p.elements.find(e => e.id === k.nodes[0].elementId)!, shared = p.elements.find(e => e.id === 'e-ClientHandler')!;
+  shared.attrs = own.attrs; shared.methods = own.methods;
+  k.nodes[0].elementId = 'e-ClientHandler';
+  collectGarbage(p);
+  p.created = p.updated = 1;   // fixed times, so the saved example file stays the same
+  return p;
+}

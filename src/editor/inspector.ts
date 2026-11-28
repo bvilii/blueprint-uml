@@ -2,6 +2,8 @@ import type { REdge, RGroup, RNode } from '../core/doc';
 import { F_MEM, tw } from '../core/measure';
 import { ALIGN_ICONS, ARCH, EDGE_TYPES_FOR, ETYPES, GCOLORS, KINDS, clamp, esc, safeColor } from '../core/vocab';
 import { ARCH_KINDS, isArchKind } from '../model/types';
+import { BADGE_TEXT, sharedStatus } from '../core/render';
+import { uid } from '../model/ids';
 import { ARCH_ICONS } from './icons';
 import { normalizeLine } from '../java/parser';
 import { prefs } from '../store/kv';
@@ -16,11 +18,15 @@ export const ICON_CLOSE = '<svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"
 export function edgeIcon(type: EdgeType): string {
   const T = ETYPES[type], W = 34, y = 6;
   let s = `<svg class="eicon" viewBox="0 0 ${W} 12">`;
-  const x1 = T.start ? 12 : 1, x2 = T.end === 'tri' ? W - 9 : W - 1;
-  s += `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="currentColor" stroke-width="1.3" ${T.dash ? 'stroke-dasharray="3 2.5"' : ''}/>`;
+  const x1 = T.start === 'arrow' ? 1 : T.start ? 12 : 1, x2 = T.end === 'tri' || T.end === 'triF' ? W - 9 : W - 1;
+  const dash = T.pattern ? `stroke-dasharray="${T.pattern.split(' ').map(v => +v * 0.45).join(' ')}"` : T.dash ? 'stroke-dasharray="3 2.5"' : '';
+  s += `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="currentColor" stroke-width="1.3" ${dash}${T.access ? ' opacity=".7"' : ''}/>`;
+  if (T.end === 'triF') s += `<polygon points="${W - 1},${y} ${W - 9},${y - 4} ${W - 9},${y + 4}" fill="currentColor" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>`;
+  if (T.start === 'arrow') s += `<polyline points="8,${y - 4} 1,${y} 8,${y + 4}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>`;
+  if (T.icon) s += `<g transform="translate(15,6) scale(.62)"><circle r="8.5" fill="var(--panel)" stroke="currentColor" stroke-width="1.6"/><path d="${T.icon}" fill="${type === 'signal' ? 'currentColor' : 'none'}" stroke="${type === 'signal' ? 'none' : 'currentColor'}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g>`;
   if (T.end === 'tri') s += `<polygon points="${W - 1},${y} ${W - 9},${y - 4.5} ${W - 9},${y + 4.5}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>`;
   if (T.end === 'arrow') s += `<polyline points="${W - 8},${y - 4} ${W - 1},${y} ${W - 8},${y + 4}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>`;
-  if (T.start) s += `<polygon points="1,${y} 6.5,${y - 3.8} 12,${y} 6.5,${y + 3.8}" fill="${T.start === 'diamondF' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>`;
+  if (T.start && T.start !== 'arrow') s += `<polygon points="1,${y} 6.5,${y - 3.8} 12,${y} 6.5,${y + 3.8}" fill="${T.start === 'diamondF' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>`;
   return s + '</svg>';
 }
 
@@ -66,6 +72,15 @@ function groupInspector(gp: RGroup, focusName?: boolean): void {
 
 function nodeInspector(n: RNode, focusName?: boolean): void {
   const kc = `var(--k-${n.kind})`;
+  if (S.inst) {
+    // instance view shows example copies; their content is edited in the type view
+    insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--accent)">${n.inst ? 'instance ' + n.inst : 'instance view'}</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
+      <p class="muted" style="margin:0;font-size:13px;line-height:1.5"></p>`;
+    (insp().querySelector('p') as HTMLElement).textContent = `${n.name || 'This'} is shown as an example instance. Switch back to the type view to change it; arrows you draw here between instances are kept.`;
+    $('#iClose').onclick = () => { S.selN.clear(); render(); buildInspector(); };
+    return;
+  }
+  if (n.kind === 'lane' || n.kind === 'step' || n.kind === 'shared') { threadInspector(n, focusName); return; }
   if (isArchKind(n.kind)) {
     const k = n.kind;
     insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--${ARCH[k].color})">${KINDS[k].label.toLowerCase()}</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
@@ -125,6 +140,96 @@ function nodeInspector(n: RNode, focusName?: boolean): void {
   $('#iDup').onclick = duplicate;
 }
 
+/* ---------- thread diagrams ---------- */
+const TKIND_LABEL: Record<string, string> = { platform: 'Platform', virtual: 'Virtual', edt: 'Swing EDT', pool: 'Pool' };
+const MULTI_LABEL: Record<string, string> = { app: '1 per app', per: '1 per …', pool: 'Pool of …' };
+const BADGE_HELP: Record<string, string> = {
+  immutable: 'never changes after it is built', volatile: 'a volatile field: writes are seen by other threads',
+  concurrent: 'a concurrent collection or queue (ConcurrentHashMap, BlockingQueue…)', locked: 'guarded by synchronized or a lock',
+  confined: 'only one thread ever uses it',
+};
+/** a text field that picks one of the project's classes, or names a new one */
+function classField(n: RNode): string {
+  const names = [...new Set(hooks.elements().map(e => e.name).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  return `<label class="fld"><span>Class<em>pick one, or type a new name</em></span><input class="in" id="iCls" list="clsList" spellcheck="false" value="${esc(n.name || '')}"></label>
+    <datalist id="clsList">${names.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
+}
+function bindClass(n: RNode): void {
+  const el = $<HTMLInputElement>('#iCls');
+  bindText(el, v => { n.name = v; });
+  // on commit: an existing class is linked (so renaming it anywhere updates it here); a new name makes a new class
+  el.addEventListener('change', () => {
+    const v = el.value.trim(), hit = hooks.elements().find(x => x.name === v);
+    if (hit) { n.elementId = hit.id; n.name = hit.name; }
+    else if (v) { n.elementId = uid(); n.name = v; }
+    changed();
+  });
+}
+function threadInspector(n: RNode, focusName?: boolean): void {
+  const close = `<button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button>`;
+  const actions = `<div class="row"><button class="btn ghost" id="iDup">Duplicate</button><button class="btn ghost danger" id="iDel">Delete</button></div>`;
+  if (n.kind === 'lane') {
+    const cur = safeColor(n.color);
+    insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--gt-${cur})">thread</span><h3></h3>${close}</div>
+      <label class="fld"><span>Name</span><input class="in" id="iName" spellcheck="false" value="${esc(n.name || '')}"></label>
+      <div class="fld"><span>Kind</span><div class="seg" id="iTKind" style="grid-template-columns:repeat(4,1fr)">${(['platform', 'virtual', 'edt', 'pool'] as const).map(k => `<button data-v="${k}" class="${(n.tkind || 'platform') === k ? 'on' : ''}">${TKIND_LABEL[k]}</button>`).join('')}</div></div>
+      <div class="fld"><span>How many</span><div class="seg" id="iMulti" style="grid-template-columns:repeat(3,1fr)">${(['app', 'per', 'pool'] as const).map(k => `<button data-v="${k}" class="${(n.multi || 'app') === k ? 'on' : ''}">${MULTI_LABEL[k]}</button>`).join('')}</div></div>
+      ${n.multi === 'per' || n.multi === 'pool' ? `<label class="fld"><span>${n.multi === 'per' ? '1 per what' : 'Pool size'}</span><input class="in" id="iOf" spellcheck="false" placeholder="${n.multi === 'per' ? 'client, connection, request…' : '8, N, cores…'}" value="${esc(n.of || '')}"></label>` : ''}
+      <div class="fld"><span>Color</span><div class="swatches" id="iTColor">${GCOLORS.map(c => `<button class="sw${c === cur ? ' on' : ''}" data-c="${c}" style="--sw:var(--gs-${c});--swb:var(--gb-${c})" title="${c[0].toUpperCase() + c.slice(1)}" aria-label="${c}"></button>`).join('')}</div></div>
+      <label class="fld"><span>Started by</span><input class="in" id="iStart" spellcheck="false" placeholder="main(), accept loop, executor.submit…" value="${esc(n.startedBy || '')}"></label>
+      <label class="fld"><span>Ends when</span><input class="in" id="iEnd" spellcheck="false" placeholder="the socket closes, on shutdown…" value="${esc(n.endsWhen || '')}"></label>
+      ${actions}`;
+    const nm = $<HTMLInputElement>('#iName');
+    bindText(nm, v => { n.name = v; });
+    bindText($<HTMLInputElement>('#iStart'), v => { n.startedBy = v; });
+    bindText($<HTMLInputElement>('#iEnd'), v => { n.endsWhen = v; });
+    const of = $<HTMLInputElement>('#iOf'); if (of) bindText(of, v => { n.of = v; });
+    const seg = (sel: string, key: 'tkind' | 'multi') => { $(sel).onclick = ev => {
+      const b = (ev.target as Element).closest<HTMLElement>('[data-v]'); if (!b || b.dataset.v === n[key]) return;
+      pushUndo(); (n as any)[key] = b.dataset.v; changed(); buildInspector();
+    }; };
+    seg('#iTKind', 'tkind'); seg('#iMulti', 'multi');
+    $('#iTColor').onclick = ev => {
+      const b = (ev.target as Element).closest<HTMLElement>('[data-c]'); if (!b || b.dataset.c === cur) return;
+      pushUndo(); n.color = safeColor(b.dataset.c); changed(); buildInspector();
+    };
+    if (focusName) setTimeout(() => { nm.focus(); nm.select(); }, 0);
+  } else if (n.kind === 'step') {
+    const lane = n.lane ? nodeById(n.lane) : null;
+    insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--ink)">step</span><h3></h3>${close}</div>
+      ${classField(n)}
+      <label class="fld"><span>Method</span><input class="in" id="iMember" spellcheck="false" placeholder="run(), handleMessage()…" value="${esc(n.member || '')}"></label>
+      <p class="muted" id="iWhere" style="margin:0;font-size:12.5px"></p>
+      ${actions}`;
+    $('#iWhere').textContent = lane ? `Runs on: ${lane.name || 'thread'}` : 'Drag it into a lane to say which thread runs it.';
+    bindClass(n);
+    bindText($<HTMLInputElement>('#iMember'), v => { n.member = v; });
+    if (focusName) setTimeout(() => { const c = $<HTMLInputElement>('#iCls'); c.focus(); c.select(); }, 0);
+  } else {
+    const st = sharedStatus(doc(), n), lanes = doc().nodes.filter(x => x.kind === 'lane');
+    insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--ink)">shared object</span><h3></h3>${close}</div>
+      ${classField(n)}
+      <label class="fld"><span>Field or instance</span><input class="in" id="iMember" spellcheck="false" placeholder="messageQueue : BlockingQueue" value="${esc(n.member || '')}"></label>
+      <div class="fld"><span>Thread-safety</span><div class="elist" id="iBadge">${(['', 'immutable', 'volatile', 'concurrent', 'locked', 'confined'] as const).map(b => `<button class="eopt${(n.badge || '') === b ? ' on' : ''}" data-b="${b}">${b ? BADGE_TEXT[b] : 'none yet'}<small>${b ? esc(BADGE_HELP[b]) : ''}</small></button>`).join('')}</div></div>
+      <label class="fld"><span>Each thread has its own copy</span><select class="in" id="iOwner"><option value="">no, one shared object</option>${lanes.map(l => `<option value="${esc(l.id)}"${n.owner === l.id ? ' selected' : ''}>yes, one per ${esc(l.name || 'thread')}</option>`).join('')}</select></label>
+      <p class="muted" id="iStatus" style="margin:0;font-size:12.5px"></p>
+      ${actions}`;
+    $('#iStatus').textContent = st.tip;
+    if (st.cls === 'bd-warn') $('#iStatus').style.color = 'var(--danger)';
+    bindClass(n);
+    bindText($<HTMLInputElement>('#iMember'), v => { n.member = v; });
+    $('#iBadge').onclick = ev => {
+      const b = (ev.target as Element).closest<HTMLElement>('[data-b]'); if (!b || b.dataset.b === (n.badge || '')) return;
+      pushUndo(); n.badge = (b.dataset.b || null) as RNode['badge']; changed(); buildInspector();
+    };
+    $<HTMLSelectElement>('#iOwner').onchange = ev => { pushUndo(); n.owner = (ev.target as HTMLSelectElement).value || null; changed(); buildInspector(); };
+    if (focusName) setTimeout(() => { const c = $<HTMLInputElement>('#iCls'); c.focus(); c.select(); }, 0);
+  }
+  $('#iClose').onclick = () => { S.selN.clear(); render(); buildInspector(); };
+  $('#iDel').onclick = deleteSelection;
+  $('#iDup').onclick = duplicate;
+}
+
 function edgeInspector(e: REdge): void {
   const a = nodeById(e.from) || groupById(e.from), b = nodeById(e.to) || groupById(e.to);
   const nm = (n: any) => esc(n?.kind === 'note' ? 'note' : (n?.name || n?.label || '?'));
@@ -136,11 +241,17 @@ function edgeInspector(e: REdge): void {
     $('#iDel').onclick = deleteSelection;
     return;
   }
-  const arch = doc().type === 'architecture', types = EDGE_TYPES_FOR[doc().type || 'class'];
-  insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--edge)">${arch ? 'arrow' : 'relationship'}</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
+  const threads = doc().type === 'threads', arch = doc().type === 'architecture' || threads, types = EDGE_TYPES_FOR[doc().type || 'class'];
+  if (e.derived) {
+    insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--edge)">${esc(ETYPES[e.type].label.toLowerCase())}</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
+      <p class="muted" style="margin:0;font-size:13px;line-height:1.5">This arrow comes from the type view and is repeated for each example instance. Edit it there.</p>`;
+    $('#iClose').onclick = () => { S.selE.clear(); render(); buildInspector(); };
+    return;
+  }
+  insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--edge)">${threads ? (ETYPES[e.type].access ? 'access' : 'hand-off') + (e.instance ? ' · instances' : '') : arch ? 'arrow' : 'relationship'}</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
     <div class="ends"><b>${nm(a)}</b><span class="muted">→</span><b>${nm(b)}</b><button class="btn ib" id="iRev" title="Reverse direction" aria-label="Reverse direction"><svg viewBox="0 0 16 16"><path d="M3 5.5h9.5L10 3M13 10.5H3.5L6 13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
     <div class="elist" id="iType">${(types.length ? types : (Object.keys(ETYPES) as EdgeType[]).filter(k => k !== 'note')).map(k => `<button class="eopt${k === e.type ? ' on' : ''}" data-t="${k}">${edgeIcon(k)}${ETYPES[k].label}<small>${esc(ETYPES[k].hint)}</small></button>`).join('')}</div>
-    <label class="fld"><span>Label</span><input class="in" id="iLabel" spellcheck="false" placeholder="${arch ? 'HTTPS, JDBC, publishes…' : ''}" value="${esc(e.label || '')}"></label>
+    <label class="fld"><span>Label</span><input class="in" id="iLabel" spellcheck="false" placeholder="${threads ? 'put(message), interrupt()…' : arch ? 'HTTPS, JDBC, publishes…' : ''}" value="${esc(e.label || '')}"></label>
     <div class="two"${arch ? ' hidden' : ''}><label class="fld"><span>Source end</span><input class="in" id="iFM" list="multList" spellcheck="false" placeholder="1" value="${esc(e.fromMult || '')}"></label>
     <label class="fld"><span>Target end</span><input class="in" id="iTM" list="multList" spellcheck="false" placeholder="0..*" value="${esc(e.toMult || '')}"></label></div>
     <datalist id="multList"><option value="1"><option value="0..1"><option value="*"><option value="1..*"><option value="0..*"></datalist>

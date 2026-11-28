@@ -15,6 +15,7 @@ import { applyType, initLegend } from './editor/legend';
 import { S, initRefs } from './editor/state';
 import { SVG_CSS } from './core/render';
 import { prefs } from './store/kv';
+import { CLASS_KINDS } from './model/types';
 
 /* Start-up: styles and fonts, wiring between the modules, then the last open project. */
 
@@ -27,6 +28,7 @@ const em = prefs.get('edge'); if (em && em in ETYPES && em !== 'note') S.edgeMod
 
 initRefs();
 Object.assign(hooks, {
+  elements: () => session.currentProject().elements.filter(e => (CLASS_KINDS as string[]).includes(e.kind)).map(e => ({ id: e.id, name: e.name })),
   buildInspector, scheduleSave: session.scheduleSave, updateRouteBtn, updateEdgeBtn, updateGroupToggle, persistView: session.persistViewSoon,
 });
 Object.assign(ui, { closeMenus, closeImport, importOpen, toggleZen, saveToFile: () => void session.saveToFile() });
@@ -39,6 +41,7 @@ initMenus();
 initSidebar();
 initLegend();
 session.treeHooks.applyType = applyType;
+document.getElementById('instBtn')!.addEventListener('click', () => session.setInstanceView(!S.inst));
 updateEdgeBtn();
 
 session.boot().then(() => {

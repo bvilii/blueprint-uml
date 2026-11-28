@@ -1,6 +1,6 @@
 import type { Doc, RNode, RGroup } from './doc';
 import { ARCH, KINDS } from './vocab';
-import { F_ADESC, F_AKIND, F_MEM, F_NAME, F_NAME_I, F_NOTE, F_STEREO, tw } from './measure';
+import { F_ADESC, F_AKIND, F_BADGE, F_LIFE, F_MEM, F_NAME, F_NAME_I, F_NOTE, F_SNAME, F_STEPM, F_STEREO, tw } from './measure';
 import { isArchKind, type ArchKind } from '../model/types';
 
 /* Sizes of boxes, member lines and notes. Ported unchanged from the single-file version. */
@@ -14,6 +14,37 @@ export interface Geom {
   group?: boolean;
   /** architecture boxes: the text lines and where they sit */
   arch?: { kindLine: string; desc: NoteLine[]; nameY: number; kindY: number; descY: number; depth: number };
+  /** lanes: the header (name, kind and multiplicity, lifecycle) */
+  lane?: { headH: number; info: string; life: NoteLine[] };
+  /** steps and shared objects: their text lines */
+  step?: { cls: string; method: string };
+  shared?: { name: string; member: string; owner: string };
+}
+
+export const LANE_MIN_W = 160;
+const KIND_WORD: Record<string, string> = { platform: 'platform', virtual: 'virtual', edt: 'Swing EDT', pool: 'pool' };
+/** "1 per app", "1 per client", "pool of 8" */
+export const multiplicityText = (n: Pick<RNode, 'multi' | 'of'>): string =>
+  n.multi === 'per' ? `1 per ${(n.of || '').trim() || 'X'}` : n.multi === 'pool' ? `pool of ${(n.of || '').trim() || 'N'}` : '1 per app';
+export const laneInfo = (n: RNode): string => `${KIND_WORD[n.tkind || 'platform']} · ${multiplicityText(n)}`;
+export const lifeText = (n: RNode): string => [n.startedBy?.trim() && 'starts: ' + n.startedBy.trim(), n.endsWhen?.trim() && 'ends: ' + n.endsWhen.trim()].filter(Boolean).join('\n');
+
+function laneGeom(n: RNode): Geom {
+  const w = Math.max(LANE_MIN_W, n.w || 240);
+  const life = lifeText(n) ? wrapText(lifeText(n), w - 28, F_LIFE) : [];
+  const headH = 52 + (life.length ? 6 + life.length * 15 : 0);
+  return { x: n.x, y: n.y, w, h: Math.max(headH + 60, n.h || 480), lane: { headH, info: laneInfo(n), life } };
+}
+function stepGeom(n: RNode): Geom {
+  const cls = n.name || 'Class', method = (n.member || '').trim();
+  const w = Math.ceil(Math.max(140, tw(cls, F_AKIND) + 30, tw(method, F_STEPM) + 30) / 10) * 10;
+  return { x: n.x, y: n.y, w, h: method ? 46 : 32, step: { cls, method } };
+}
+function sharedGeom(n: RNode, owner: string): Geom {
+  const name = n.name || 'Object', member = (n.member || '').trim();
+  const w = Math.ceil(Math.max(170, tw(name, F_SNAME) + 34, tw(member, F_AKIND) + 34, tw(owner, F_BADGE) + 34) / 10) * 10;
+  const h = 26 + (member ? 16 : 0) + (owner ? 15 : 0) + 30;
+  return { x: n.x, y: n.y, w, h, shared: { name, member, owner } };
 }
 
 export function parseLine(raw: string): MemberLine {
@@ -54,7 +85,13 @@ function archGeom(n: RNode & { kind: ArchKind }): Geom {
   return { x: n.x, y: n.y, w, h: Math.ceil(h / 2) * 2, arch: { kindLine, desc, nameY, kindY, descY, depth } };
 }
 
-export function nodeGeom(n: RNode): Geom {
+export function nodeGeom(n: RNode, doc?: Doc): Geom {
+  if (n.kind === 'lane') return laneGeom(n);
+  if (n.kind === 'step') return stepGeom(n);
+  if (n.kind === 'shared') {
+    const lane = n.owner ? doc?.nodes.find(x => x.id === n.owner || x.base === n.owner && x.inst === n.inst) : null;
+    return sharedGeom(n, lane ? (n.inst ? `of ${lane.name || 'thread'}` : `one per ${lane.name || 'thread'}`) : '');
+  }
   if (isArchKind(n.kind)) return archGeom(n as RNode & { kind: ArchKind });
   if (n.kind === 'note') {
     // a note keeps the width the user gave it (n.w) and wraps its text to fit; without one it grows to its longest line
@@ -106,10 +143,30 @@ export function wrapText(text: string, maxW: number, font: string): NoteLine[] {
 export const visibleGroups = (doc: Doc): RGroup[] => (doc.hideGroups ? [] : doc.groups || []);
 
 export function computeGeom(doc: Doc): Map<string, Geom> {
-  const geom = new Map<string, Geom>(doc.nodes.map(n => [n.id, nodeGeom(n)]));
+  const geom = new Map<string, Geom>(doc.nodes.map(n => [n.id, nodeGeom(n, doc)]));
+  assignLanes(doc, geom);
   // a note can be linked to a group frame; hidden groups drop out, and so do their note links
   visibleGroups(doc).forEach(gp => geom.set(gp.id, { x: gp.x, y: gp.y, w: gp.w, h: gp.h, group: true }));
   return geom;
+}
+
+/** a step belongs to the lane its centre sits in (the frontmost one, if lanes overlap) */
+export function assignLanes(doc: Doc, geom: Map<string, Geom>): void {
+  const lanes = doc.nodes.filter(n => n.kind === 'lane');
+  if (!lanes.length && !doc.nodes.some(n => n.kind === 'step')) return;
+  for (const n of doc.nodes) {
+    if (n.kind !== 'step') continue;
+    const g = geom.get(n.id)!, cx = g.x + g.w / 2, cy = g.y + g.h / 2;
+    let found: string | null = null;
+    for (const l of lanes) { const lg = geom.get(l.id)!; if (cx > lg.x && cx < lg.x + lg.w && cy > lg.y + lg.lane!.headH && cy < lg.y + lg.h) found = l.id; }
+    n.lane = found;
+  }
+}
+/** the area the shared objects sit in (drawn as a dashed frame behind them) */
+export function sharedZone(doc: Doc, geom: Map<string, Geom>): Box | null {
+  const shared = doc.nodes.filter(n => n.kind === 'shared');
+  const b = bbox(shared, geom);
+  return b ? { x1: b.x1 - 22, y1: b.y1 - 40, x2: b.x2 + 22, y2: b.y2 + 22 } : null;
 }
 
 export interface Box { x1: number; y1: number; x2: number; y2: number }

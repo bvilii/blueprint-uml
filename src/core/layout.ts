@@ -92,7 +92,7 @@ export function layoutClusters(clusters: { group: RGroup | null; nodes: RNode[] 
   for (const c of clusters) {
     if (!c.nodes.length) continue;
     autoLayout(c.nodes, edges);
-    const gs = c.nodes.map(nodeGeom);
+    const gs = c.nodes.map(n => nodeGeom(n));
     const b = { x1: Math.min(...gs.map(g => g.x)), y1: Math.min(...gs.map(g => g.y)), x2: Math.max(...gs.map(g => g.x + g.w)), y2: Math.max(...gs.map(g => g.y + g.h)) };
     const pad = c.group ? PAD : 0, top = c.group ? TABSPACE : 0;
     const w = Math.ceil((b.x2 - b.x1 + pad * 2) / 10) * 10, h = Math.ceil((b.y2 - b.y1 + pad * 2) / 10) * 10 + top;

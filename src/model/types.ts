@@ -15,6 +15,36 @@ export type ClassRelationType = 'inherit' | 'realize' | 'assoc' | 'directed' | '
 /** Phase 2: architecture arrows: solid (calls, connects) and dashed (asynchronous: events, queues). */
 export type ArchRelationType = 'flow' | 'async';
 export type RelationType = ClassRelationType | ArchRelationType;
+
+/* ---------- Phase 3: thread diagrams ---------- */
+/** what runs the code: a platform thread, a virtual thread, the Swing event thread, a thread pool */
+export type ThreadKind = 'platform' | 'virtual' | 'edt' | 'pool';
+/** how many there are: one per app, one per something (client, connection…), or a pool of N */
+export type Multiplicity = 'app' | 'per' | 'pool';
+/** A thread type, defined once per project and shown as a lane on thread diagrams. */
+export interface ThreadType {
+  id: string; name: string; kind: ThreadKind; multiplicity: Multiplicity;
+  /** "client" for 1 per client, "8" or "N" for a pool */
+  of: string;
+  color: GroupColor;
+  /** lifecycle: what starts it, and when it ends */
+  startedBy: string; endsWhen: string;
+}
+/** how a shared object is kept thread-safe */
+export type Badge = 'immutable' | 'volatile' | 'concurrent' | 'locked' | 'confined';
+/** hand-offs between threads */
+export type HandoffType = 'spawn' | 'queue' | 'invokeLater' | 'signal' | 'sharedVar' | 'wait';
+/** a thread reading or writing a shared object */
+export type AccessType = 'reads' | 'writes' | 'readwrite';
+export type ThreadLinkType = HandoffType | AccessType;
+export const THREAD_KINDS: ThreadKind[] = ['platform', 'virtual', 'edt', 'pool'];
+export const MULTIPLICITIES: Multiplicity[] = ['app', 'per', 'pool'];
+export const BADGES: Badge[] = ['immutable', 'volatile', 'concurrent', 'locked', 'confined'];
+export const HANDOFFS: HandoffType[] = ['spawn', 'queue', 'invokeLater', 'signal', 'sharedVar', 'wait'];
+export const ACCESSES: AccessType[] = ['reads', 'writes', 'readwrite'];
+export const THREAD_LINKS: ThreadLinkType[] = [...HANDOFFS, ...ACCESSES];
+/** the two example instances a "1 per X" or pool lane shows in instance view */
+export const INSTANCES = ['A', 'B'] as const;
 export type DiagramType = 'class' | 'architecture' | 'threads' | 'sequence' | 'state';
 export type GroupColor = 'blue' | 'green' | 'amber' | 'violet' | 'gray' | 'lemon' | 'rose' | 'teal';
 export type Side = 'top' | 'bottom' | 'left' | 'right';
@@ -52,7 +82,26 @@ export interface Folder { id: string; name: string; parentId: string | null }
 
 /** A placed element on a diagram. */
 /** z: drawing order on the diagram (nodes and notes share one order, as do edges and note links). */
-export interface DiagramNode { id: string; elementId: string; x: number; y: number; z?: number; linkTo?: string | null }
+export interface DiagramNode {
+  id: string; elementId: string; x: number; y: number; z?: number; linkTo?: string | null;
+  /** thread diagrams: a step (code that runs in a lane) or a shared object */
+  role?: 'step' | 'shared';
+  /** the method of a step ("run()") or the field / instance of a shared object ("messageQueue") */
+  member?: string;
+  /** a step's lane */
+  laneId?: string | null;
+  /** a shared object's thread-safety */
+  badge?: Badge | null;
+  /** a shared object that each instance of this lane has its own copy of (e.g. each writer's queue) */
+  owner?: string | null;
+}
+/** A lane: one thread type placed on a thread diagram. */
+export interface DiagramLane { id: string; threadId: string; x: number; y: number; w: number; h: number; z?: number }
+/** A hand-off or an access arrow on a thread diagram. Instance arrows join example instances ("id~A"). */
+export interface DiagramLink {
+  id: string; type: ThreadLinkType; from: string; to: string; label: string; z?: number;
+  instance?: boolean; fromAnchor?: Anchor | null; toAnchor?: Anchor | null;
+}
 /** Notes belong to one diagram only. */
 export interface DiagramNote { id: string; text: string; x: number; y: number; z?: number; w?: number; h?: number; align?: Align }
 /** A drawn relation: the relation itself lives in the project, the edge only stores routing. */
@@ -74,8 +123,10 @@ export interface Diagram {
   edges: DiagramEdge[];
   noteLinks: DiagramNoteLink[];
   groups: DiagramGroup[];
-  /** Reserved for Phases 3–4 (thread lanes, sequence messages, alt/loop/opt frames). */
-  lanes: unknown[];
+  /** Phase 3: thread lanes and the arrows between lanes, steps and shared objects. */
+  lanes: DiagramLane[];
+  links: DiagramLink[];
+  /** Reserved for Phase 4 (sequence messages, alt/loop/opt frames). */
   messages: unknown[];
   frames: unknown[];
   /** true while it is the untouched example diagram. */
@@ -90,14 +141,15 @@ export interface Project {
   folders: Folder[];
   elements: Element[];
   relations: Relation[];
-  /** Reserved for Phase 3 thread definitions. */
-  threads: unknown[];
+  /** Phase 3: thread types, shown as lanes on thread diagrams. */
+  threads: ThreadType[];
   diagrams: Diagram[];
 }
 
 export const FILE_FORMAT = 'blueprint-project';
-/** 2: architecture elements (component, container, …) and arrows (flow, async). */
-export const SCHEMA_VERSION = 2;
+/** 2: architecture elements (component, container, …) and arrows (flow, async).
+ *  3: thread types, lanes, steps, shared objects and thread arrows. */
+export const SCHEMA_VERSION = 3;
 
 export const CLASS_KINDS: ClassKind[] = ['class', 'interface', 'abstract', 'enum', 'record'];
 export const ARCH_KINDS: ArchKind[] = ['component', 'container', 'database', 'external', 'person', 'machine'];

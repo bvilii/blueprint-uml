@@ -1,5 +1,5 @@
 import { isArchKind } from '../model/types';
-import { contents, NOTE_MIN_W } from '../core/geometry';
+import { contents, LANE_MIN_W, NOTE_MIN_W } from '../core/geometry';
 import { clipRect, perimeterAnchor, sidePoint, type Pt } from '../core/routing';
 import { KINDS, clamp } from '../core/vocab';
 import {
@@ -41,11 +41,11 @@ export function initPointer(): void {
     const t = ev.target as Element, p = toWorld(ev.clientX, ev.clientY);
     const port = t.closest<HTMLElement>('[data-port]'), nodeEl = t.closest<HTMLElement>('[data-node]'), edgeEl = t.closest<HTMLElement>('[data-edge]'), eh = t.closest<HTMLElement>('[data-ehandle]');
     const rh = t.closest<HTMLElement>('[data-rhandle]'), gh = t.closest<HTMLElement>('[data-ghandle]'), grEl = t.closest<HTMLElement>('[data-group]');
-    if (gh && ev.button === 0 && !spaceDown) {
+    if (gh && ev.button === 0 && !spaceDown && !S.inst) {
       const gp = groupById(gh.dataset.ghandle!);
       if (gp) { drag = { type: 'gresize', id: gp.id, corner: gh.dataset.corner || 'se', start: p, x0: gp.x, y0: gp.y, w0: gp.w, h0: gp.h, moved: false, snap: snap() }; ev.preventDefault(); return; }
     }
-    if (rh && ev.button === 0 && !spaceDown) {
+    if (rh && ev.button === 0 && !spaceDown && !S.inst) {
       const n = nodeById(rh.dataset.rhandle!), g = S.geom.get(rh.dataset.rhandle!);
       if (n && g) { drag = { type: 'resize', id: n.id, start: p, w0: g.w, h0: g.h, hManual: n.h ?? null, moved: false, snap: snap() }; ev.preventDefault(); return; }
     }
@@ -64,7 +64,19 @@ export function initPointer(): void {
       if (ev.shiftKey || ev.ctrlKey || ev.metaKey) { S.selN.has(id) ? S.selN.delete(id) : S.selN.add(id); }
       else if (!S.selN.has(id)) { S.selN = new Set([id]); S.selE.clear(); S.selG.clear(); }
       const orig = new Map<string, Pt>(); S.selN.forEach(i => { const n = nodeById(i); if (n) orig.set(i, [n.x, n.y]); });
-      drag = { type: 'move', start: p, orig, moved: false, snap: snap() };
+      // a lane carries the steps and notes inside it
+      S.selN.forEach(i => {
+        const l = nodeById(i), lg = l?.kind === 'lane' ? S.geom.get(i) : null;
+        if (!lg) return;
+        doc().nodes.forEach(o => {
+          if (o.kind !== 'step' && o.kind !== 'note' && o.kind !== 'shared') return;
+          const g = S.geom.get(o.id); if (!g) return;
+          const cx = g.x + g.w / 2, cy = g.y + g.h / 2;
+          if (cx > lg.x && cx < lg.x + lg.w && cy > lg.y && cy < lg.y + lg.h) orig.set(o.id, [o.x, o.y]);
+        });
+      });
+      // instance view shows example copies: they cannot be moved (switch to the type view for that)
+      drag = S.inst ? null : { type: 'move', start: p, orig, moved: false, snap: snap() };
       render(); buildInspector(); return;
     }
     if (edgeEl) {
@@ -89,7 +101,7 @@ export function initPointer(): void {
       svg.classList.add('panning');
       return;
     }
-    if (grEl && ev.button === 0 && !spaceDown && !(inside && (ev.shiftKey || ev.ctrlKey || ev.metaKey))) {
+    if (grEl && ev.button === 0 && !spaceDown && !S.inst && !(inside && (ev.shiftKey || ev.ctrlKey || ev.metaKey))) {
       const id = grEl.dataset.group!;
       if (ev.shiftKey || ev.ctrlKey || ev.metaKey) { S.selG.has(id) ? S.selG.delete(id) : S.selG.add(id); }
       else if (!S.selG.has(id)) { S.selG = new Set([id]); S.selN.clear(); S.selE.clear(); }
@@ -165,6 +177,7 @@ export function initPointer(): void {
         // dropped on empty canvas: a new box of the same family, already connected
         const before = snap();
         const n = addNode(newBoxKind(d.from)!, d.cur);
+        if (!n) return;
         S.undo.pop(); pushUndo(before);
         const e = addEdge(d.from, n.id);
         S.selN = new Set([n.id]); S.selE.clear(); S.selG.clear();
@@ -284,6 +297,12 @@ function dragTo(clientX: number, clientY: number, alt: boolean): void {
     const dx = p[0] - drag.start[0], dy = p[1] - drag.start[1];
     if (!drag.moved) { if (Math.hypot(dx, dy) * S.view.k < 2) return; pushUndo(drag.snap); drag.moved = true; }
     const r = (v: number) => alt ? Math.round(v) : Math.round(v / 10) * 10;
+    if (n.kind === 'lane') {
+      // a lane keeps room for its header and at least one step
+      const head = S.geom.get(n.id)?.lane?.headH || 60;
+      n.w = Math.max(LANE_MIN_W, r(drag.w0 + dx)); n.h = Math.max(head + 60, r(drag.h0 + dy));
+      render(); return;
+    }
     n.w = Math.max(NOTE_MIN_W, r(drag.w0 + dx));
     // a mostly sideways drag keeps whatever height the user set before, so the text can reflow freely
     if (Math.abs(dy) * S.view.k < 6) { if (drag.hManual == null) delete n.h; else n.h = drag.hManual; }
@@ -330,7 +349,7 @@ function newBoxKind(from: string): RNode['kind'] | null {
 
 function linkTarget(cx: number, cy: number, from: string): { id: string; group?: boolean } | null {
   const el = document.elementFromPoint(cx, cy);
-  const nid = el?.closest<HTMLElement>('[data-node]')?.dataset.node;
+  const nid = el?.closest<HTMLElement>('[data-node]')?.dataset.node || el?.closest<HTMLElement>('[data-lanebody]')?.dataset.lanebody;
   if (nid) return { id: nid };
   const gid = el?.closest<HTMLElement>('[data-group]')?.dataset.group;
   if (gid && nodeById(from)?.kind === 'note') return { id: gid, group: true };

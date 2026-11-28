@@ -38,3 +38,11 @@ export const ARCH_ICONS: Record<import('../model/types').ArchKind, string> = {
   person: svg(`<circle cx="8" cy="4.5" r="2.6" ${S}/><path d="M2.5 14c0-3.2 2.5-5.3 5.5-5.3s5.5 2.1 5.5 5.3z" ${S}/>`),
   machine: svg(`<path d="M2 5.5h9.5v8.5H2z M2 5.5L4.5 3h9.5l-2.5 2.5 M14 3v8.5l-2.5 2.5" ${S}/>`),
 };
+
+/** thread diagram tools */
+export const THREAD_ICONS: Record<'lane' | 'step' | 'shared' | 'inst', string> = {
+  lane: svg(`<rect x="2" y="1.5" width="5" height="13" rx="1" ${S}/><rect x="9" y="1.5" width="5" height="13" rx="1" ${S}/><path d="M2 4.5h5M9 4.5h5" ${S}/>`),
+  step: svg(`<rect x="2" y="4.5" width="12" height="7" rx="1.5" ${S}/><path d="M4 4.5v7" ${S} stroke-width="2"/>`),
+  shared: svg(`<rect x="3.5" y="5" width="9" height="6" rx="2" ${S}/><path d="M1 3l2.5 2M15 3l-2.5 2M1 13l2.5-2M15 13l-2.5-2" ${S}/>`),
+  inst: svg(`<rect x="4.5" y="1.5" width="10" height="7" rx="1.2" ${S}/><rect x="1.5" y="7.5" width="10" height="7" rx="1.2" ${S}/><path d="M4 10.5h5M4 12.5h3" ${S}/>`),
+};

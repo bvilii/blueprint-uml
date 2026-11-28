@@ -1,5 +1,6 @@
 import type { Doc } from '../core/doc';
-import { contents, groupedNodes, parseLine, visibleGroups, type Geom } from '../core/geometry';
+import { contents, groupedNodes, laneInfo, parseLine, visibleGroups, type Geom } from '../core/geometry';
+import { sharedStatus } from '../core/render';
 import type { RNode } from '../core/doc';
 import { ARCH, KINDS, baseName } from '../core/vocab';
 import { ARCH_KINDS, isArchKind, type ArchKind } from '../model/types';
@@ -157,5 +158,60 @@ export function toMermaidFlow(doc: Doc, geom: Map<string, Geom>): string {
     L.push(`  classDef ${k} ${FLOW_STYLE[k]},color:#171E2C`);
     L.push(`  class ${of.join(',')} ${k}`);
   }
+  return L.join('\n');
+}
+
+/* ---------- thread diagrams: a Mermaid flowchart, one subgraph per lane and one for shared objects ---------- */
+
+const LANE_STYLE: Record<string, string> = {
+  blue: 'fill:#E9EEFC,stroke:#A5B6EC', green: 'fill:#E6F3EC,stroke:#9ACDB4', amber: 'fill:#FAF1E0,stroke:#DDBE85', violet: 'fill:#F1EAFA,stroke:#C5ABE6',
+  gray: 'fill:#EEF0F3,stroke:#BCC3CE', lemon: 'fill:#FBF7D2,stroke:#D9CA4E', rose: 'fill:#FCEBEE,stroke:#E6A4B0', teal: 'fill:#E0F2F8,stroke:#7FC2D9',
+};
+/** the Mermaid arrow for each thread arrow: [arrow, word shown before the label, reversed (points from the object to the thread)] */
+const THREAD_ARROW: Record<string, [string, string, boolean]> = {
+  spawn: ['-->', 'spawn', false], queue: ['==>', 'queue', false], invokeLater: ['-.->', 'invokeLater', false], signal: ['-.->', 'signal', false],
+  sharedVar: ['-.->', 'volatile', false], wait: ['-->', 'wait', false],
+  reads: ['-.->', 'reads', true], writes: ['-.->', 'writes', false], readwrite: ['<-.->', 'reads / writes', false],
+};
+
+export function toMermaidThreads(doc: Doc, geom: Map<string, Geom>): string {
+  const L = ['flowchart LR'], ids: Record<string, string> = {};
+  const lanes = doc.nodes.filter(n => n.kind === 'lane').sort((a, b) => a.x - b.x);
+  lanes.forEach((l, i) => { ids[l.id] = 'L' + (i + 1); });
+  doc.nodes.filter(n => n.kind === 'step').forEach((n, i) => { ids[n.id] = 'S' + (i + 1); });
+  const shared = doc.nodes.filter(n => n.kind === 'shared');
+  shared.forEach((n, i) => { ids[n.id] = 'O' + (i + 1); });
+  const warn: string[] = [];
+  for (const l of lanes) {
+    L.push(`  subgraph ${ids[l.id]}["${mq(l.name || 'thread')}<br/>${mq(laneInfo(l))}"]`);
+    L.push('    direction TB');
+    const steps = doc.nodes.filter(n => n.kind === 'step' && n.lane === l.id).sort((a, b) => a.y - b.y);
+    for (const s of steps) L.push(`    ${ids[s.id]}["${mq((s.name || 'Class') + (s.member ? '.' + s.member : ''))}"]`);
+    L.push('  end');
+    L.push(`  style ${ids[l.id]} ${LANE_STYLE[l.color || 'blue'] || LANE_STYLE.blue}`);
+  }
+  // steps outside every lane still appear
+  for (const s of doc.nodes.filter(n => n.kind === 'step' && !n.lane)) L.push(`  ${ids[s.id]}["${mq((s.name || 'Class') + (s.member ? '.' + s.member : ''))}"]`);
+  if (shared.length) {
+    L.push('  subgraph SHARED["Shared objects"]');
+    for (const o of shared) {
+      const st = sharedStatus(doc, o), g = geom.get(o.id)?.shared;
+      const parts = [mq(o.name || 'Object')];
+      if (o.member) parts.push(mq(o.member));
+      if (g?.owner) parts.push(mq(g.owner));
+      parts.push(mq(st.cls === 'bd-warn' ? '⚠ ' + st.text : '[' + st.text + ']'));
+      L.push(`    ${ids[o.id]}(["${parts.join('<br/>')}"])`);
+      if (st.cls === 'bd-warn') warn.push(ids[o.id]);
+    }
+    L.push('  end');
+  }
+  for (const e of doc.edges) {
+    const a = ids[e.from], b = ids[e.to], m = THREAD_ARROW[e.type];
+    if (!a || !b || !m) continue;
+    const text = m[1] + (e.label ? ': ' + e.label : '');
+    const [x, y] = m[2] ? [b, a] : [a, b];
+    L.push(`  ${x} ${m[0]}|"${mq(text)}"| ${y}`);
+  }
+  if (warn.length) { L.push('  classDef warn stroke:#C2371F,stroke-width:2px,color:#171E2C'); L.push(`  class ${warn.join(',')} warn`); }
   return L.join('\n');
 }

@@ -1,4 +1,4 @@
-import type { Align, Anchor, DiagramGroup, DiagramType, ElementKind, RelationType, Routing, View } from '../model/types';
+import type { Align, Anchor, Badge, DiagramGroup, DiagramType, ElementKind, GroupColor, Multiplicity, RelationType, Routing, ThreadKind, ThreadLinkType, View } from '../model/types';
 
 /* ------------------------------------------------------------------------------------------------
    The editor's working shape of ONE open diagram. It is the same shape the single-file version
@@ -6,8 +6,9 @@ import type { Align, Anchor, DiagramGroup, DiagramType, ElementKind, RelationTyp
    model/convert.ts turns it into the persisted project model and back.
    ------------------------------------------------------------------------------------------------ */
 
-export type NodeKind = ElementKind | 'note';
-export type EdgeType = RelationType | 'note';
+/** lane, step and shared are the parts of thread diagrams (Phase 3) */
+export type NodeKind = ElementKind | 'note' | 'lane' | 'step' | 'shared';
+export type EdgeType = RelationType | 'note' | ThreadLinkType;
 
 export interface RNode {
   id: string;
@@ -20,6 +21,27 @@ export interface RNode {
   /** architecture boxes: technology label (e.g. "Java 21", "PostgreSQL 16") and an optional description */
   tech?: string;
   description?: string;
+  /** lanes: the thread type they show (its fields are edited here and stored once per project) */
+  threadId?: string;
+  tkind?: ThreadKind;
+  multi?: Multiplicity;
+  of?: string;
+  color?: GroupColor;
+  startedBy?: string;
+  endsWhen?: string;
+  /** steps and shared objects: the project element they belong to, and the method / field */
+  elementId?: string;
+  member?: string;
+  /** steps: the lane they sit in (kept up to date while drawing) */
+  lane?: string | null;
+  /** shared objects: thread-safety, and the lane each of whose instances has its own copy */
+  badge?: Badge | null;
+  owner?: string | null;
+  /** class diagrams: the threads this class runs in (worked out from thread diagrams; not stored) */
+  tags?: { name: string; color: GroupColor }[];
+  /** instance view only: which example instance this copy is, and the id it is a copy of */
+  inst?: 'A' | 'B';
+  base?: string;
   /** notes only */
   text?: string;
   w?: number;
@@ -37,6 +59,10 @@ export interface REdge {
   toMult?: string;
   fromAnchor?: Anchor | null;
   toAnchor?: Anchor | null;
+  /** thread diagrams: an arrow between example instances (drawn in instance view) */
+  instance?: boolean;
+  /** instance view only: a copy of a type-view arrow, not stored */
+  derived?: boolean;
 }
 
 export type RGroup = DiagramGroup;

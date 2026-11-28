@@ -1,6 +1,6 @@
 import type { Doc, RNode, REdge } from '../core/doc';
 import { uid } from './ids';
-import { ARCH_KINDS, CLASS_KINDS, isArchKind, type Diagram, type DiagramType, type Element, type ElementKind, type Project, type Relation, type RelationType } from './types';
+import { ARCH_KINDS, CLASS_KINDS, THREAD_LINKS, isArchKind, type ThreadLinkType, type ThreadType, type Diagram, type DiagramType, type Element, type ElementKind, type Project, type Relation, type RelationType } from './types';
 
 /* Converting between the persisted project model and the editor's working diagram (Doc). */
 
@@ -10,14 +10,33 @@ const ELEMENT_KINDS = new Set<string>([...CLASS_KINDS, ...ARCH_KINDS]);
 export function toDoc(project: Project, diagram: Diagram): Doc {
   const el = new Map(project.elements.map(e => [e.id, e]));
   const rel = new Map(project.relations.map(r => [r.id, r]));
-  const nodeOfElement = new Map(diagram.nodes.map(n => [n.elementId, n.id]));
+  const nodeOfElement = new Map(diagram.nodes.filter(n => !n.role).map(n => [n.elementId, n.id]));
   const placed: [number, RNode][] = [];
+  const threads = new Map(project.threads.map(t => [t.id, t]));
+  // lanes come first, so they lie behind everything else
+  diagram.lanes.forEach((l, i) => {
+    const t = threads.get(l.threadId);
+    if (!t) return;
+    placed.push([(l.z ?? i) - 1e6, {
+      id: l.id, kind: 'lane', threadId: t.id, name: t.name, tkind: t.kind, multi: t.multiplicity, of: t.of, color: t.color,
+      startedBy: t.startedBy, endsWhen: t.endsWhen, x: l.x, y: l.y, w: l.w, h: l.h,
+    }]);
+  });
+  const tags = diagram.type === 'class' ? threadTags(project) : null;
   for (const n of diagram.nodes) {
     const e = el.get(n.elementId);
     if (!e) continue;
+    if (n.role) {
+      const r: RNode = { id: n.id, kind: n.role, elementId: e.id, name: e.name, member: n.member || '', x: n.x, y: n.y };
+      if (n.role === 'step') r.lane = n.laneId ?? null; else { r.badge = n.badge ?? null; r.owner = n.owner ?? null; }
+      placed.push([n.z ?? placed.length, r]);
+      continue;
+    }
     const rn: RNode = isArchKind(e.kind)
       ? { id: n.id, kind: e.kind, name: e.name, tech: e.tech || '', description: e.description || '', x: n.x, y: n.y }
       : { id: n.id, kind: e.kind, name: e.name, attrs: [...e.attrs], methods: [...e.methods], x: n.x, y: n.y };
+    const tg = tags?.get(e.id);
+    if (tg?.length) rn.tags = tg.map(t => ({ name: t.name, color: t.color }));
     placed.push([n.z ?? placed.length, rn]);
   }
   for (const t of diagram.notes) {
@@ -40,6 +59,13 @@ export function toDoc(project: Project, diagram: Diagram): Doc {
   }
   for (const l of diagram.noteLinks) {
     const e: REdge = { id: l.id, type: 'note', from: l.from, to: l.to, label: '', fromMult: '', toMult: '' };
+    if (l.fromAnchor) e.fromAnchor = { ...l.fromAnchor };
+    if (l.toAnchor) e.toAnchor = { ...l.toAnchor };
+    drawn.push([l.z ?? drawn.length, e]);
+  }
+  for (const l of diagram.links) {
+    const e: REdge = { id: l.id, type: l.type, from: l.from, to: l.to, label: l.label, fromMult: '', toMult: '' };
+    if (l.instance) e.instance = true;
     if (l.fromAnchor) e.fromAnchor = { ...l.fromAnchor };
     if (l.toAnchor) e.toAnchor = { ...l.toAnchor };
     drawn.push([l.z ?? drawn.length, e]);
@@ -74,9 +100,31 @@ export function fromDoc(project: Project, doc: Doc): void {
   diagram.groups = (doc.groups || []).map(g => ({ ...g }));
   if (doc.sample) diagram.sample = true; else delete diagram.sample;
 
-  diagram.nodes = []; diagram.notes = []; diagram.edges = []; diagram.noteLinks = [];
+  diagram.nodes = []; diagram.notes = []; diagram.edges = []; diagram.noteLinks = []; diagram.lanes = []; diagram.links = [];
   const elementOfNode = new Map<string, string>();
+  const threads = new Map(project.threads.map(t => [t.id, t]));
   doc.nodes.forEach((n, z) => {
+    if (n.kind === 'lane') {
+      // the thread type is stored once per project; every lane showing it shares its name, kind and colour
+      const id = n.threadId || uid();
+      n.threadId = id;
+      threads.set(id, {
+        id, name: n.name || '', kind: n.tkind || 'platform', multiplicity: n.multi || 'app', of: n.of || '', color: n.color || 'blue',
+        startedBy: n.startedBy || '', endsWhen: n.endsWhen || '',
+      });
+      diagram.lanes.push({ id: n.id, threadId: id, x: n.x, y: n.y, w: n.w || 240, h: n.h || 480, z });
+      return;
+    }
+    if (n.kind === 'step' || n.kind === 'shared') {
+      // steps and shared objects point at project elements: a class they share with class diagrams
+      let e = n.elementId ? elements.get(n.elementId) : undefined;
+      if (!e) { e = { id: n.elementId || uid(), kind: 'class', name: n.name || '', attrs: [], methods: [] }; elements.set(e.id, e); n.elementId = e.id; }
+      e.name = n.name || e.name;
+      const dn: Diagram['nodes'][number] = { id: n.id, elementId: e.id, x: n.x, y: n.y, z, role: n.kind, member: n.member || '' };
+      if (n.kind === 'step') dn.laneId = n.lane ?? null; else { dn.badge = n.badge ?? null; dn.owner = n.owner ?? null; }
+      diagram.nodes.push(dn);
+      return;
+    }
     if (n.kind === 'note') {
       const t: Diagram['notes'][number] = { id: n.id, text: n.text || '', x: n.x, y: n.y, z };
       if (n.w != null) t.w = n.w;
@@ -105,6 +153,15 @@ export function fromDoc(project: Project, doc: Doc): void {
     diagram.nodes.push(dn);
   });
   doc.edges.forEach((e, z) => {
+    if ((THREAD_LINKS as string[]).includes(e.type)) {
+      if (e.derived) return;
+      const l: Diagram['links'][number] = { id: e.id, type: e.type as ThreadLinkType, from: e.from, to: e.to, label: e.label || '', z };
+      if (e.instance) l.instance = true;
+      if (e.fromAnchor) l.fromAnchor = { ...e.fromAnchor };
+      if (e.toAnchor) l.toAnchor = { ...e.toAnchor };
+      diagram.links.push(l);
+      return;
+    }
     if (e.type === 'note') {
       const l: Diagram['noteLinks'][number] = { id: e.id, from: e.from, to: e.to, z };
       if (e.fromAnchor) l.fromAnchor = { ...e.fromAnchor };
@@ -128,6 +185,7 @@ export function fromDoc(project: Project, doc: Doc): void {
   if (i >= 0) project.diagrams[i] = diagram; else project.diagrams.push(diagram);
   project.elements = [...elements.values()];
   project.relations = [...relations.values()];
+  project.threads = [...threads.values()];
   collectGarbage(project);
   project.updated = Date.now();
 }
@@ -140,13 +198,31 @@ export function collectGarbage(project: Project): void {
   const usedRel = new Set(project.diagrams.flatMap(d => d.edges.map(e => e.relationId)));
   project.elements = project.elements.filter(e => usedEl.has(e.id));
   project.relations = project.relations.filter(r => usedRel.has(r.id) && usedEl.has(r.from) && usedEl.has(r.to));
+  const usedThreads = new Set(project.diagrams.flatMap(d => d.lanes.map(l => l.threadId)));
+  project.threads = project.threads.filter(t => usedThreads.has(t.id));
+}
+
+/** for each element, the thread types it has steps in (on any thread diagram of the project) */
+export function threadTags(project: Project): Map<string, ThreadType[]> {
+  const out = new Map<string, ThreadType[]>(), threads = new Map(project.threads.map(t => [t.id, t]));
+  for (const d of project.diagrams) {
+    const laneThread = new Map(d.lanes.map(l => [l.id, l.threadId]));
+    for (const n of d.nodes) {
+      const t = n.role === 'step' && n.laneId ? threads.get(laneThread.get(n.laneId) || '') : undefined;
+      if (!t) continue;
+      const list = out.get(n.elementId) || [];
+      if (!list.includes(t)) list.push(t);
+      out.set(n.elementId, list);
+    }
+  }
+  return out;
 }
 
 export function blankDiagram(id: string, name: string): Diagram {
   return {
     id, name, type: 'class', folderId: null, updated: Date.now(), view: null,
     settings: { routing: 'ortho', showGroups: true },
-    nodes: [], notes: [], edges: [], noteLinks: [], groups: [], lanes: [], messages: [], frames: [],
+    nodes: [], notes: [], edges: [], noteLinks: [], groups: [], lanes: [], links: [], messages: [], frames: [],
   };
 }
 

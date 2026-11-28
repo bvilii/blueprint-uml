@@ -6,7 +6,7 @@ import { EDGE_TYPES_FOR, GCOLORS, NODE_KINDS_FOR, clamp } from '../core/vocab';
 import { isArchKind } from '../model/types';
 import { $, S, doc, refs, nodeById, edgeById, groupById, clearSel, toast } from './state';
 import type { EdgeType } from '../core/doc';
-import type { RGroup } from '../core/doc';
+import type { RGroup, REdge } from '../core/doc';
 
 /* Drawing, view, history and the basic editing operations, ported from the single-file version. */
 
@@ -18,6 +18,8 @@ export const hooks = {
   updateEdgeBtn: (): void => {},
   updateGroupToggle: (): void => {},
   persistView: (): void => {},
+  /** the project's classes, for picking the class of a step or shared object */
+  elements: (): { id: string; name: string }[] => [],
 };
 
 /* ---------- render ---------- */
@@ -95,9 +97,11 @@ export function fitView(): void {
 }
 
 /* ---------- editing ops ---------- */
-export function addNode(kind: RNode['kind'], at?: [number, number]): RNode {
+export function addNode(kind: RNode['kind'], at?: [number, number]): RNode | null {
+  if (S.inst) { toast('Switch back to the type view to add things'); return null; }
   pushUndo();
   const p = at || centerWorld();
+  if (kind === 'lane' || kind === 'step' || kind === 'shared') return addThreadPart(kind, at);
   const names: Record<string, string> = {
     class: 'NewClass', interface: 'NewInterface', abstract: 'AbstractClass', enum: 'NewEnum', record: 'NewRecord',
     component: 'Component', container: 'Container', database: 'Database', external: 'External system', person: 'User', machine: 'Server',
@@ -117,6 +121,44 @@ export function addNode(kind: RNode['kind'], at?: [number, number]): RNode {
 /** the plain line of the open diagram's type, and whether a line type belongs to it */
 const lineTypes = () => EDGE_TYPES_FOR[doc().type || 'class'];
 const plainLine = (): EdgeType => (doc().type === 'architecture' ? 'flow' : 'assoc');
+/** lanes line up to the right of the last lane; a step goes into the selected lane; shared objects sit to the right of the lanes */
+function addThreadPart(kind: 'lane' | 'step' | 'shared', at?: [number, number]): RNode {
+  const d = doc(), lanes = d.nodes.filter(n => n.kind === 'lane');
+  const geo = (n: RNode) => S.geom.get(n.id) || nodeGeom(n, d);
+  const right = lanes.length ? Math.max(...lanes.map(l => geo(l).x + geo(l).w)) : null;
+  const top = lanes.length ? Math.min(...lanes.map(l => l.y)) : null;
+  const c = centerWorld();
+  let n: RNode;
+  if (kind === 'lane') {
+    const used = new Set(lanes.map(l => l.color));
+    n = { id: uid(), kind, threadId: uid(), name: 'New thread', tkind: 'platform', multi: 'app', of: '', color: GCOLORS.find(x => !used.has(x)) || 'blue', startedBy: '', endsWhen: '', w: 240, h: 480, x: 0, y: 0 };
+    const [x, y] = at || (right != null ? [right + 30, top!] : [c[0] - 120, c[1] - 240]);
+    n.x = Math.round(x / 10) * 10; n.y = Math.round(y / 10) * 10;
+  } else if (kind === 'step') {
+    n = { id: uid(), kind, name: 'MyClass', member: 'run()', x: 0, y: 0 };
+    const lane = lanes.find(l => S.selN.has(l.id)) || d.nodes.find(x => S.selN.has(x.id) && x.kind === 'step' && x.lane) && lanes.find(l => l.id === d.nodes.find(x => S.selN.has(x.id) && x.kind === 'step')!.lane);
+    let x: number, y: number;
+    if (at) [x, y] = [at[0] - 70, at[1] - 23];
+    else if (lane) {
+      const lg = geo(lane), inLane = d.nodes.filter(x => x.kind === 'step' && x.lane === lane.id);
+      x = lg.x + 20; y = Math.max(lg.y + lg.lane!.headH + 20, ...inLane.map(s => geo(s).y + geo(s).h + 20));
+      n.lane = lane.id;
+    } else [x, y] = [c[0] - 70, c[1] - 23];
+    n.x = Math.round(x / 10) * 10; n.y = Math.round(y / 10) * 10;
+  } else {
+    n = { id: uid(), kind, name: 'SharedObject', member: '', badge: null, owner: null, x: 0, y: 0 };
+    const shared = d.nodes.filter(x => x.kind === 'shared');
+    const [x, y] = at ? [at[0] - 85, at[1] - 35]
+      : shared.length ? [shared[shared.length - 1].x, geo(shared[shared.length - 1]).y + geo(shared[shared.length - 1]).h + 30]
+      : right != null ? [right + 90, top! + 80] : [c[0] - 85, c[1] - 35];
+    n.x = Math.round(x / 10) * 10; n.y = Math.round(y / 10) * 10;
+  }
+  d.nodes.push(n);
+  S.selN = new Set([n.id]); S.selE.clear(); S.selG.clear();
+  changed(); hooks.buildInspector(true);
+  return n;
+}
+
 function smartType(type: EdgeType, from: string, to: string): EdgeType {
   const a = nodeById(from), b = nodeById(to);
   if (!a || !b) return type;
@@ -129,18 +171,29 @@ function smartType(type: EdgeType, from: string, to: string): EdgeType {
 export function addEdge(from: string, to: string, type?: EdgeType) {
   const t = smartType(type || S.edgeMode, from, to);
   if (doc().edges.some(e => e.from === from && e.to === to && e.type === t)) return null;
-  const e = { id: uid(), type: t, from, to, label: '', fromMult: '', toMult: '' };
+  const e: REdge = { id: uid(), type: t, from, to, label: '', fromMult: '', toMult: '' };
+  if (S.inst) e.instance = true;   // drawn in instance view: it joins single instances
   doc().edges.push(e);
   return e;
 }
 export function deleteSelection(): void {
   const { selN, selE, selG } = S;
   if (!selN.size && !selE.size && !selG.size) return;
-  pushUndo();
   const d = doc();
+  if (S.inst) {
+    // instance view: only the arrows drawn here can go; boxes and type-view arrows belong to the type view
+    const mine = d.edges.filter(e => selE.has(e.id) && !e.derived);
+    if (!mine.length) { toast('Switch back to the type view to delete this'); return; }
+    pushUndo();
+    d.edges = d.edges.filter(e => !mine.includes(e));
+    clearSel(); changed(); hooks.buildInspector(); return;
+  }
+  pushUndo();
   d.groups = (d.groups || []).filter(g => !selG.has(g.id));
   d.nodes = d.nodes.filter(n => !selN.has(n.id));
-  d.edges = d.edges.filter(e => !selE.has(e.id) && !selN.has(e.from) && !selN.has(e.to) && !selG.has(e.from) && !selG.has(e.to));
+  d.nodes.forEach(n => { if (n.owner && selN.has(n.owner)) n.owner = null; });
+  const base = (id: string) => id.split('~')[0];   // instance arrows end at "<id>~A"
+  d.edges = d.edges.filter(e => !selE.has(e.id) && !selN.has(base(e.from)) && !selN.has(base(e.to)) && !selG.has(e.from) && !selG.has(e.to));
   clearSel();
   changed(); hooks.buildInspector();
 }
@@ -163,6 +216,10 @@ export function paste(): void {
   }
   pushUndo(); S.pasteN++;
   clearSel();
+  o.nodes.forEach((n: RNode) => {
+    // a pasted lane next to its original becomes a new thread type; elsewhere it shows the same one
+    if (n.kind === 'lane' && doc().nodes.some(x => x.kind === 'lane' && x.threadId === n.threadId)) { n.threadId = uid(); n.name = (n.name || 'Thread') + ' (copy)'; }
+  });
   o.nodes.forEach((n: RNode) => { map[n.id] = uid(); n.id = map[n.id]; n.x += 30 * S.pasteN; n.y += 30 * S.pasteN; doc().nodes.push(n); S.selN.add(n.id); });
   o.edges.filter((e: any) => map[e.from] && map[e.to]).forEach((e: any) => { e.id = uid(); e.from = map[e.from]; e.to = map[e.to]; doc().edges.push(e); });
   changed(); hooks.buildInspector();

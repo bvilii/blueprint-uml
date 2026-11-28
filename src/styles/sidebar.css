@@ -47,8 +47,14 @@ body.side-off .side, body.zen .side{display:none}
 /* ---------- diagram types ---------- */
 body:not([data-dtype="class"]) .only-class{display:none!important}
 body:not([data-dtype="architecture"]) .only-arch{display:none!important}
-body:not([data-dtype="class"]):not([data-dtype="architecture"]) .only-lines{display:none!important}
-body[data-dtype="class"] .only-later, body[data-dtype="architecture"] .only-later{display:none!important}
+body:not([data-dtype="threads"]) .only-threads{display:none!important}
+body:not([data-dtype="class"]):not([data-dtype="architecture"]):not([data-dtype="threads"]) .only-lines{display:none!important}
+body:not([data-dtype="class"]):not([data-dtype="architecture"]) .only-layout{display:none!important}
+body[data-dtype="class"] .only-later, body[data-dtype="architecture"] .only-later, body[data-dtype="threads"] .only-later{display:none!important}
+#instBtn.on{background:var(--accent-soft);color:var(--accent)}
+body.inst-view #tools [data-add], body.inst-view #groupBtn, body.inst-view #layoutBtn{opacity:.4;pointer-events:none}
+.tic{color:var(--muted)}
+.inst-banner{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:4;padding:6px 12px;border-radius:8px;background:var(--accent-soft);color:var(--accent);font-size:12.5px;font-weight:500;box-shadow:var(--shadow);pointer-events:none}
 .aic{width:16px;height:16px;display:inline-flex;flex:none}
 .aic svg{width:16px;height:16px}
 .aic-component{color:var(--k-class)}.aic-container{color:var(--k-record)}.aic-database{color:var(--k-interface)}
@@ -91,3 +97,11 @@ body[data-dtype="class"] .only-later, body[data-dtype="architecture"] .only-late
 .legend .li.arch{align-items:flex-start;padding:3px 0}
 .legend .li.arch .aic{margin-top:1px}
 .legend .li.arch .kdot{margin:3px 12px 0}
+.legend .lg-chip{display:inline-block;flex:none;margin:1px 0;padding:1px 8px;border-radius:9px;font-size:10.5px;font-weight:500;border:1px solid;white-space:nowrap}
+.legend .lg-chip.safe{background:var(--kb-interface);border-color:var(--k-interface);color:var(--k-interface)}
+.legend .lg-chip.confined{background:var(--gb-gray);border-color:var(--gs-gray);color:var(--gt-gray)}
+.legend .lg-chip.warn{background:var(--gb-rose);border-color:var(--danger);color:var(--danger)}
+.legend .li.arch .lg-chip + .meaning{margin-left:6px}
+.legend .lg-dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+.legend .li.arch > span:last-child{min-width:0;flex:1}
+.legend .li small{white-space:normal;text-align:right}

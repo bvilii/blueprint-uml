@@ -16,6 +16,8 @@ export class FileFormatError extends Error {}
 export const MIGRATIONS: Record<number, (file: any) => any> = {
   // 1 → 2 adds architecture elements and arrows; nothing in a version 1 file changes
   1: file => file,
+  // 2 → 3 adds thread types, lanes and thread arrows; diagrams get an empty list of arrows
+  2: file => ({ ...file, project: { ...file.project, diagrams: (file.project?.diagrams || []).map((d: any) => ({ ...d, lanes: Array.isArray(d.lanes) ? d.lanes : [], links: Array.isArray(d.links) ? d.links : [] })) } }),
 };
 
 export type Opened = { kind: 'project'; project: Project } | { kind: 'legacy'; doc: Doc };
@@ -71,7 +73,8 @@ export function normalizeProject(p: any): Project {
  */
 export function neededSchemaVersion(p: Project): number {
   const arch = p.elements.some(e => isArchKind(e.kind)) || p.relations.some(r => (ARCH_RELATIONS as string[]).includes(r.type));
-  return arch ? 2 : 1;
+  const threads = p.threads.length > 0 || p.diagrams.some(d => d.lanes.length || d.links.length || d.nodes.some(n => n.role));
+  return threads ? 3 : arch ? 2 : 1;
 }
 
 export function toProjectFile(project: Project): ProjectFile {

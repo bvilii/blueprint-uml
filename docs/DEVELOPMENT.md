@@ -42,7 +42,7 @@ A `.blueprint.json` file:
 ```jsonc
 {
   "format": "blueprint-project",
-  "schemaVersion": 2,                    // 1 = class diagrams only; 2 adds architecture elements and arrows
+  "schemaVersion": 3,                    // 1 = class diagrams only; 2 adds architecture; 3 adds threads
   "savedAt": "2026-11-28T14:00:00.000Z",
   "app": "0.1.0",
   "project": {
@@ -62,6 +62,8 @@ A `.blueprint.json` file:
   }
 }
 ```
+
+Thread diagrams (format 3): `project.threads` holds thread types once per project (`name`, `kind`: platform / virtual / edt / pool, `multiplicity`: app / per / pool with `of`, `color`, `startedBy`, `endsWhen`). A thread diagram has `lanes` (`threadId` and a rectangle), steps and shared objects as `nodes` with `role: "step" | "shared"` pointing at project elements (`member` is the method or field; steps have `laneId`, shared objects have `badge` and `owner`, the lane each of whose threads has its own copy), and `links`: hand-offs (`spawn`, `queue`, `invokeLater`, `signal`, `sharedVar`, `wait`) and access arrows (`reads`, `writes`, `readwrite`). Links with `instance: true` belong to the instance view and end at `"<id>~A"` / `"<id>~B"`; `src/core/instances.ts` builds that view.
 
 Element kinds: `class`, `interface`, `abstract`, `enum`, `record` (class diagrams) and `component`, `container`, `database`, `external`, `person`, `machine` (architecture diagrams). Relation types: `inherit`, `realize`, `assoc`, `directed`, `aggr`, `comp`, `dep`, and for architecture `flow` (solid arrow) and `async` (dashed arrow). A file is written in the oldest format that can hold it (`neededSchemaVersion`), so older copies of the app still open class-only projects and refuse the rest with a clear message.
 

@@ -1,7 +1,7 @@
 import type { Doc, REdge, RGroup, RNode } from './doc';
-import { CP, DB_RY, GTAB, LH, PX, VIS_CLASS, visibleGroups, type Geom, type MemberLine } from './geometry';
+import { CP, DB_RY, GTAB, LH, PX, VIS_CLASS, sharedZone, visibleGroups, type Geom, type MemberLine } from './geometry';
 import { ARCH_KINDS, isArchKind } from '../model/types';
-import { F_GLABEL, F_NOTE, tw } from './measure';
+import { F_BADGE, F_GLABEL, F_NOTE, tw } from './measure';
 import { computeEnds, edgePoints, MARK_LEN, unit, type EndRec, type Pt } from './routing';
 import { ARCH, ETYPES, GCOLORS, esc, safeColor } from './vocab';
 
@@ -15,6 +15,7 @@ const nm = (v: unknown): number => { const n = Number(v); return Number.isFinite
 
 const groupCss = GCOLORS.map(c => `.ng-${c} .nt-box{stroke:var(--gt-${c});stroke-width:1.6}.ng-${c} .nt-fold{fill:var(--gt-${c});opacity:.45}.eg-${c} .ed-line{stroke:var(--gt-${c})}`).join('\n');
 const archCss = ARCH_KINDS.map(k => `.k-${k} .ak-shape{fill:var(--${ARCH[k].fill});stroke:var(--${ARCH[k].color})}.k-${k} .ak-k{fill:var(--${ARCH[k].color})}`).join('\n');
+const laneCss = GCOLORS.map(c => `.lc-${c} .ln-body{fill:var(--gb-${c});stroke:var(--gs-${c})}.lc-${c} .ln-head{stroke:var(--gs-${c})}.lc-${c} .ln-stripe,.lc-${c} .st-bar{fill:var(--gt-${c})}.lc-${c} .ln-card{fill:var(--gb-${c});stroke:var(--gs-${c})}.tg-${c}{fill:var(--gt-${c})}`).join('\n');
 const groupFrameCss = GCOLORS.map(c => `.gc-${c} .gr-box,.gc-${c} .gr-tab{fill:var(--gb-${c});stroke:var(--gs-${c})}.gc-${c} .gr-label{fill:var(--gt-${c})}`).join('\n');
 
 /** styles of everything drawn on the canvas; exports embed them with the theme colours filled in */
@@ -43,6 +44,35 @@ ${archCss}
 .ak-glyph{fill:var(--node);stroke:var(--k-class);stroke-width:1.1}
 .ak-kind{font:400 11px var(--f-mono);fill:var(--muted)}
 .ak-desc{font:400 12.5px var(--f-ui);fill:var(--ink);fill-opacity:.82}
+${laneCss}
+.ln-body{stroke-width:1.2;fill-opacity:.55}
+.ln-head{fill:var(--node);stroke-width:1.2}
+.ln-card{stroke-width:1.2}
+.ln-name{font:600 14px var(--f-ui);fill:var(--ink)}
+.ln-info{font:400 11px var(--f-mono);fill:var(--muted)}
+.ln-life{font:400 11.5px var(--f-ui);fill:var(--muted)}
+.st-box{fill:var(--node);stroke:var(--node-stroke);stroke-width:1}
+.st-cls{font:400 11px var(--f-mono);fill:var(--muted)}
+.st-m{font:600 12.5px var(--f-mono);fill:var(--ink)}
+.sh-box{fill:var(--node);stroke:var(--ink);stroke-width:1.4}
+.sh-name{font:600 13px var(--f-ui);fill:var(--ink)}
+.sh-mem{font:400 11px var(--f-mono);fill:var(--muted)}
+.sh-owner{font:500 10.5px var(--f-ui);fill:var(--muted)}
+.bd{font:500 10.5px var(--f-ui)}
+.bd-safe .bd-chip{fill:var(--kb-interface);stroke:var(--k-interface)}.bd-safe .bd{fill:var(--k-interface)}
+.bd-confined .bd-chip{fill:var(--gb-gray);stroke:var(--gs-gray)}.bd-confined .bd{fill:var(--gt-gray)}
+.bd-none .bd-chip{fill:none;stroke:var(--node-stroke);stroke-dasharray:3 2}.bd-none .bd{fill:var(--muted)}
+.bd-warn .bd-chip{fill:var(--gb-rose);stroke:var(--danger)}.bd-warn .bd{fill:var(--danger)}.bd-warn .bd-icon{fill:var(--danger)}
+.bd-chip{stroke-width:1}
+.sz-box{fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:5 4;stroke-opacity:.7}
+.sz-label{font:600 11px var(--f-ui);fill:var(--muted);letter-spacing:.06em}
+.ed-icon circle{fill:var(--bg);stroke:var(--edge);stroke-width:1.2}
+.ed-icon path{fill:none;stroke:var(--edge);stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
+.ed-icon path.f{fill:var(--edge);stroke:none}
+.ed.acc .ed-line,.ed.acc .ed-open{stroke:var(--muted);stroke-width:1.2}
+.ed.inst .ed-line,.ed.inst .ed-open,.ed.inst .ed-icon circle,.ed.inst .ed-icon path{stroke:var(--accent)}
+.ed.inst .ed-solid,.ed.inst .ed-icon path.f{fill:var(--accent);stroke:var(--accent)}
+.ed.derived{opacity:.55}
 .ed-line{fill:none;stroke:var(--edge);stroke-width:1.4;stroke-linejoin:round}
 .dash{stroke-dasharray:6 4}
 .ed-hollow{fill:var(--node);stroke:var(--edge);stroke-width:1.4;stroke-linejoin:round}
@@ -94,7 +124,8 @@ function noteGroupColor(doc: Doc, noteId: string): string | null {
 function renderNode(ctx: RenderCtx, n: RNode, g: Geom): string {
   const sel = ctx.interactive && !!ctx.selN?.has(n.id);
   const ngc = n.kind === 'note' ? noteGroupColor(ctx.doc, n.id) : null;
-  let s = `<g class="nd k-${esc(n.kind)}${ngc ? ' ng-' + ngc : ''}${sel ? ' sel' : ''}" data-node="${esc(n.id)}" transform="translate(${nm(n.x)},${nm(n.y)})">`, grip = '';
+  const lc = n.kind === 'lane' ? safeColor(n.color) : n.kind === 'step' ? laneColor(ctx.doc, n) : null;
+  let s = `<g class="nd k-${esc(n.kind)}${ngc ? ' ng-' + ngc : ''}${lc ? ' lc-' + lc : ''}${sel ? ' sel' : ''}" data-node="${esc(n.id)}" transform="translate(${nm(n.x)},${nm(n.y)})">`, grip = '';
   if (n.kind === 'note') {
     const f = 12;
     s += `<path class="nt-box" d="M0,0 H${g.w - f} L${g.w},${f} V${g.h} H0 Z"/><path class="nt-fold" d="M${g.w - f},0 V${f} H${g.w} Z"/>`;
@@ -111,6 +142,15 @@ function renderNode(ctx: RenderCtx, n: RNode, g: Geom): string {
       } else s += `<text class="nt-text" x="14" y="${y}">${esc(l.text)}</text>`;
     });
     if (sel && ctx.selN!.size === 1) grip = `<g class="rhandle" data-rhandle="${esc(n.id)}"><rect x="${g.w - 14}" y="${g.h - 14}" width="18" height="18" fill="transparent"/><path d="M${g.w - 9},${g.h + 1} L${g.w + 1},${g.h - 9} M${g.w - 4},${g.h + 1} L${g.w + 1},${g.h - 4}"/></g>`;
+  } else if (n.kind === 'lane' && g.lane) {
+    s += laneHead(n, g);
+    if (sel && ctx.selN!.size === 1) grip = `<g class="rhandle" data-rhandle="${esc(n.id)}"><rect x="${g.w - 14}" y="${g.h - 14}" width="18" height="18" fill="transparent"/><path d="M${g.w - 9},${g.h + 1} L${g.w + 1},${g.h - 9} M${g.w - 4},${g.h + 1} L${g.w + 1},${g.h - 4}"/></g>`;
+  } else if (n.kind === 'step' && g.step) {
+    s += `<rect class="st-box" width="${g.w}" height="${g.h}" rx="6"/><rect class="st-bar" width="4" height="${g.h}" rx="2"/>`;
+    if (g.step.method) s += `<text class="st-cls" x="14" y="18">${esc(g.step.cls)}</text><text class="st-m" x="14" y="36">${esc(g.step.method)}</text>`;
+    else s += `<text class="st-m" x="14" y="21">${esc(g.step.cls)}</text>`;
+  } else if (n.kind === 'shared' && g.shared) {
+    s += sharedBox(ctx, n, g);
   } else if (isArchKind(n.kind) && g.arch) {
     s += archShape(n, g);
   } else {
@@ -122,6 +162,8 @@ function renderNode(ctx: RenderCtx, n: RNode, g: Geom): string {
     let y = 12;
     if (g.stereo) { s += `<text class="nd-stereo" x="${w / 2}" y="${y + 10}" text-anchor="middle">«${esc(g.stereo)}»</text>`; y += 15; }
     s += `<text class="nd-name${n.kind === 'abstract' ? ' it' : ''}" x="${w / 2}" y="${y + 14}" text-anchor="middle">${esc(n.name || ' ')}</text>`;
+    // thread tags: the threads this class has steps in, as small dots in their colours
+    (n.tags || []).forEach((t, i) => { s += `<circle class="tg-${safeColor(t.color)}" cx="${w - 11 - i * 12}" cy="11" r="4.5"><title>${esc('Runs on: ' + t.name)}</title></circle>`; });
     s += memRows(g.attrs!, hh);
     s += memRows(g.methods!, hh + g.aH!);
   }
@@ -158,10 +200,69 @@ function archShape(n: RNode, g: Geom): string {
   a.desc.forEach((l, i) => { s += `<text class="ak-desc" x="${cx}" y="${a.descY + i * 17}" text-anchor="middle">${esc(l.text)}</text>`; });
   return s;
 }
+/* ---------- thread diagrams ---------- */
+function laneColor(doc: Doc, n: RNode): string | null {
+  const l = n.lane ? doc.nodes.find(x => x.id === n.lane) : null;
+  return l ? safeColor(l.color) : null;
+}
+function laneHead(n: RNode, g: Geom): string {
+  const L = g.lane!, w = g.w, hh = L.headH;
+  let s = '';
+  // several threads of this type at once: a stack of cards behind the header
+  if (n.multi && n.multi !== 'app') s += `<rect class="ln-card" x="8" y="8" width="${w}" height="${hh}" rx="6"/><rect class="ln-card" x="4" y="4" width="${w}" height="${hh}" rx="6"/>`;
+  s += `<rect class="ln-head" width="${w}" height="${hh}" rx="6"/><rect class="ln-stripe" width="${w}" height="5" rx="2.5"/>`;
+  s += `<text class="ln-name" x="14" y="27">${esc(n.name || 'Thread')}</text>`;
+  s += `<text class="ln-info" x="14" y="44">${esc(L.info)}</text>`;
+  L.life.forEach((l, i) => { s += `<text class="ln-life" x="14" y="${62 + i * 15}">${esc(l.text)}</text>`; });
+  return s;
+}
+const lanePart = (ctx: RenderCtx, n: RNode): string => {
+  const g = ctx.geom.get(n.id)!;
+  return `<g class="lane lc-${safeColor(n.color)}" data-lanebody="${esc(n.id)}" transform="translate(${nm(n.x)},${nm(n.y)})"><rect class="ln-body" width="${g.w}" height="${g.h}" rx="6"/></g>`;
+};
+
+export const BADGE_TEXT: Record<string, string> = { immutable: 'immutable', volatile: 'volatile', concurrent: 'concurrent collection', locked: 'synchronized / locked', confined: 'confined' };
+
+/** how many threads use a shared object: one per lane, and a "per X" or pool lane counts as several (unless each has its own copy) */
+export function sharedUse(doc: Doc, id: string): { threads: number; lanes: string[] } {
+  const me = doc.nodes.find(n => n.id === id), lanes = new Map<string, RNode>();
+  for (const e of doc.edges) {
+    if (e.type === 'note' || (e.from !== id && e.to !== id)) continue;
+    const other = doc.nodes.find(n => n.id === (e.from === id ? e.to : e.from));
+    const lane = other?.kind === 'lane' ? other : other?.kind === 'step' && other.lane ? doc.nodes.find(n => n.id === other.lane) : undefined;
+    if (lane) lanes.set(lane.id, lane);
+  }
+  let threads = lanes.size;
+  for (const l of lanes.values()) if (l.multi && l.multi !== 'app' && !l.inst && me?.owner !== l.id) threads++;
+  return { threads, lanes: [...lanes.values()].map(l => l.name || 'thread') };
+}
+export function sharedStatus(doc: Doc, n: RNode): { cls: string; text: string; tip: string } {
+  const use = sharedUse(doc, n.id), many = use.threads >= 2;
+  const who = use.lanes.length ? ' (' + use.lanes.join(', ') + ')' : '';
+  if (many && !n.badge) return { cls: 'bd-warn', text: 'no thread-safety', tip: `Several threads use this${who}, but it has no thread-safety badge.` };
+  if (many && n.badge === 'confined') return { cls: 'bd-warn', text: 'confined, but shared', tip: `Marked confined, but several threads use it${who}.` };
+  if (!n.badge) return { cls: 'bd-none', text: 'no badge', tip: 'One thread uses this so far.' };
+  return { cls: n.badge === 'confined' ? 'bd-confined' : 'bd-safe', text: BADGE_TEXT[n.badge], tip: 'Thread-safety: ' + BADGE_TEXT[n.badge] };
+}
+function sharedBox(ctx: RenderCtx, n: RNode, g: Geom): string {
+  const S2 = g.shared!, w = g.w, h = g.h, st = sharedStatus(ctx.doc, n);
+  let s = `<rect class="sh-box" width="${w}" height="${h}" rx="10"/>`;
+  let y = 21;
+  s += `<text class="sh-name" x="${w / 2}" y="${y}" text-anchor="middle">${esc(S2.name)}</text>`;
+  if (S2.member) { y += 16; s += `<text class="sh-mem" x="${w / 2}" y="${y}" text-anchor="middle">${esc(S2.member)}</text>`; }
+  if (S2.owner) { y += 15; s += `<text class="sh-owner" x="${w / 2}" y="${y}" text-anchor="middle">${esc(S2.owner)}</text>`; }
+  const warn = st.cls === 'bd-warn', cw = Math.ceil(tw(st.text, F_BADGE)) + (warn ? 30 : 16), cx = (w - cw) / 2, cy = h - 25;
+  s += `<g class="${st.cls}"><title>${esc(st.tip)}</title><rect class="bd-chip" x="${cx}" y="${cy}" width="${cw}" height="17" rx="8.5"/>`;
+  if (warn) s += `<path class="bd-icon" d="M${cx + 13},${cy + 3.5} L${cx + 18},${cy + 13} H${cx + 8} Z M${cx + 12.4},${cy + 7} V${cy + 10} H${cx + 13.6} V${cy + 7} Z" fill-rule="evenodd"/>`;
+  s += `<text class="bd" x="${cx + (warn ? 22 : 8)}" y="${cy + 12.3}">${esc(st.text)}</text></g>`;
+  return s;
+}
+
 function markerShape(kind: string, P: Pt, u: Pt): string {
   const n: Pt = [-u[1], u[0]], at = (d: number, s: number): Pt => [P[0] - u[0] * d + n[0] * s, P[1] - u[1] * d + n[1] * s];
   const pts = (a: Pt[]) => a.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
   if (kind === 'tri') return `<polygon class="ed-hollow" points="${pts([P, at(13, 7.5), at(13, -7.5)])}"/>`;
+  if (kind === 'triF') return `<polygon class="ed-solid" points="${pts([P, at(13, 6.5), at(13, -6.5)])}"/>`;
   if (kind === 'arrow') return `<polyline class="ed-open" points="${pts([at(11, 6), P, at(11, -6)])}"/>`;
   if (kind === 'diamond' || kind === 'diamondF')
     return `<polygon class="${kind === 'diamond' ? 'ed-hollow' : 'ed-solid'}" points="${pts([P, at(9, 5.5), at(18, 0), at(9, -5.5)])}"/>`;
@@ -206,9 +307,10 @@ function renderEdge(ctx: RenderCtx, e: REdge): string {
   const d = roundedPath(pts);
   const sel = ctx.interactive && !!ctx.selE?.has(e.id);
   const egc = e.type === 'note' ? (groupColorOf(ctx.doc, e.to) || groupColorOf(ctx.doc, e.from)) : null;
-  let s = `<g class="ed${egc ? ' eg-' + egc : ''}${sel ? ' sel' : ''}" data-edge="${esc(e.id)}">`;
+  const extra = (T.access ? ' acc' : '') + (e.instance ? ' inst' : '') + (e.derived ? ' derived' : '');
+  let s = `<g class="ed${egc ? ' eg-' + egc : ''}${extra}${sel ? ' sel' : ''}" data-edge="${esc(e.id)}">`;
   if (ctx.interactive) s += `<path class="ed-hit" d="${d}"/>`;
-  s += `<path class="ed-line${T.dash ? ' dash' : ''}" d="${d}"/>`;
+  s += T.pattern ? `<path class="ed-line" stroke-dasharray="${T.pattern}" d="${d}"/>` : `<path class="ed-line${T.dash ? ' dash' : ''}" d="${d}"/>`;
   if (T.end) s += markerShape(T.end, P1, uEnd);
   if (T.start) s += markerShape(T.start, P0, uStart);
   const multAt = (P: Pt, u: Pt, txt: string) => {
@@ -219,10 +321,13 @@ function renderEdge(ctx: RenderCtx, e: REdge): string {
   };
   if (e.fromMult) s += multAt(P0, uStart, e.fromMult);
   if (e.toMult) s += multAt(P1, uEnd, e.toMult);
+  // hand-offs carry their icon in the middle of the line
+  const mid = T.icon ? midOf(raw) : null;
+  if (mid && T.icon) s += `<g class="ed-icon" transform="translate(${mid.p[0].toFixed(1)},${mid.p[1].toFixed(1)})"><circle r="8.5"/><path${e.type === 'signal' ? ' class="f"' : ''} d="${T.icon}"/></g>`;
   if (e.label) {
-    const m = midOf(raw);
+    const m = mid || midOf(raw);
     const horiz = Math.abs(m.u[0]) > Math.abs(m.u[1]);
-    const x = m.p[0] + (horiz ? 0 : 8), y = m.p[1] + (horiz ? -7 : 4);
+    const x = m.p[0] + (horiz ? 0 : 8 + (mid ? 6 : 0)), y = m.p[1] + (horiz ? -7 - (mid ? 6 : 0) : 4);
     s += `<text class="ed-label" x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${horiz ? 'middle' : 'start'}">${esc(e.label)}</text>`;
   }
   return s + '</g>';
@@ -255,6 +360,10 @@ export function renderWorld(ctx: RenderCtx): string {
   ctx.edgeRaw?.clear();
   let s = '';
   // larger frames first: a group that sits inside another is always smaller, so it is drawn (and clicked) on top, at any depth
+  // thread diagrams: lane bodies and the shared zone lie behind everything
+  for (const n of doc.nodes) if (n.kind === 'lane') s += lanePart(ctx, n);
+  const zone = sharedZone(doc, ctx.geom);
+  if (zone) s += `<g class="szone" pointer-events="none"><rect class="sz-box" x="${zone.x1}" y="${zone.y1}" width="${zone.x2 - zone.x1}" height="${zone.y2 - zone.y1}" rx="12"/><text class="sz-label" x="${zone.x1 + 14}" y="${zone.y1 + 20}">SHARED OBJECTS</text></g>`;
   for (const gp of [...visibleGroups(doc)].sort((a, b) => b.w * b.h - a.w * a.h)) s += renderGroup(ctx, gp);
   for (const e of doc.edges) s += renderEdge(ctx, e);
   for (const n of doc.nodes) s += renderNode(ctx, n, ctx.geom.get(n.id)!);
