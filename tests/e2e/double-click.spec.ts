@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { APP_URL, dropFiles, expectSaved, fixtureText, guardNetwork, nodeCount, openApp, settle } from './util';
+import { APP_URL, dropFiles, expectSaved, fixtureText, guardNetwork, nodeCount, openApp, settle, captureDownload, waitReady } from './util';
 
 /* The release opens from disk with no network, saves in the browser, and reads and writes files. */
 
@@ -26,7 +25,7 @@ test('changes are saved in the browser and are still there after reopening', asy
   await name.fill('PersistMe');
   await expectSaved(page);
   await page.reload();
-  await page.waitForFunction(() => (window as any).__blueprintReady === true);
+  await waitReady(page);
   await settle(page);
   await expect(page.locator('#world .nd-name', { hasText: 'PersistMe' })).toHaveCount(1);
   expect(outside).toEqual([]);
@@ -41,26 +40,10 @@ test('an old exported diagram opens, and a project file round-trips', async ({ p
   expect(await nodeCount(page)).toBe(raw.nodes.length);
 
   // export this diagram as a project file, then open that file again
-  let fileName: string, text: string;
-  if (test.info().project.name === 'edge') {
-    // Edge's updater closes Edge after a completed download under test automation, so read the file from the download link instead
-    await page.evaluate(() => {
-      const orig = HTMLAnchorElement.prototype.click;
-      HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
-        if (this.download) { const a = this; fetch(a.href).then(r => r.text()).then(t => { (window as any).__download = { name: a.download, text: t }; }); return; }
-        orig.call(this);
-      };
-    });
+  const { name: fileName, text } = await captureDownload(page, async () => {
     await page.click('#exportBtn');
     await page.click('.menu [data-a="json"]');
-    const got = await (await page.waitForFunction(() => (window as any).__download)).jsonValue() as { name: string; text: string };
-    ({ name: fileName, text } = got);
-  } else {
-    await page.click('#exportBtn');
-    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('.menu [data-a="json"]')]);
-    fileName = dl.suggestedFilename();
-    text = readFileSync((await dl.path())!, 'utf8');
-  }
+  }, test.info().project.name === 'edge');
   expect(fileName).toBe('server.blueprint.json');
   const file = JSON.parse(text);
   expect(file).toMatchObject({ format: 'blueprint-project', schemaVersion: 1 });
@@ -95,7 +78,7 @@ test('diagrams left by the old version in this browser are offered for import', 
   await page.keyboard.press('Escape');
   // not offered again
   await page.reload();
-  await page.waitForFunction(() => (window as any).__blueprintReady === true);
+  await waitReady(page);
   await expect(page.locator('#legacyBar')).toBeHidden();
   expect(outside).toEqual([]);
 });

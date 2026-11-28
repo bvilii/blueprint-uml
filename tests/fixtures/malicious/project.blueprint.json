@@ -1,0 +1,124 @@
+{
+  "format": "blueprint-project",
+  "schemaVersion": 1,
+  "savedAt": "2026-01-01T00:00:00.000Z",
+  "app": "0.1.0",
+  "project": {
+    "id": "x\" onmouseover=\"window.__pwned='projectid'\" data-x=\"",
+    "name": "Evil project <img src=x onerror=\"window.__pwned='projname'\"><script>window.__pwned='projname'</script>",
+    "created": 1700000000000,
+    "updated": 1700000000000,
+    "folders": [
+      {
+        "id": "x\" onmouseover=\"window.__pwned='folderid'\" data-x=\"",
+        "name": "<img src=x onerror=\"window.__pwned='folder'\"><script>window.__pwned='folder'</script>",
+        "parentId": null
+      }
+    ],
+    "elements": [
+      {
+        "id": "x\" onmouseover=\"window.__pwned='elemid'\" data-x=\"",
+        "kind": "class",
+        "name": "<img src=x onerror=\"window.__pwned='pclass'\"><script>window.__pwned='pclass'</script>",
+        "attrs": [
+          "<img src=x onerror=\"window.__pwned='pattr'\"><script>window.__pwned='pattr'</script>"
+        ],
+        "methods": [
+          "<img src=x onerror=\"window.__pwned='pmethod'\"><script>window.__pwned='pmethod'</script>"
+        ]
+      },
+      {
+        "id": "el2",
+        "kind": "enum\" onclick=\"window.__pwned='pkind'",
+        "name": "Other",
+        "attrs": [],
+        "methods": []
+      }
+    ],
+    "relations": [
+      {
+        "id": "x\" onmouseover=\"window.__pwned='relid'\" data-x=\"",
+        "type": "inherit",
+        "from": "x\" onmouseover=\"window.__pwned='elemid'\" data-x=\"",
+        "to": "el2",
+        "label": "<img src=x onerror=\"window.__pwned='plabel'\"><script>window.__pwned='plabel'</script>",
+        "fromMult": "",
+        "toMult": ""
+      }
+    ],
+    "threads": [],
+    "diagrams": [
+      {
+        "id": "x\" onmouseover=\"window.__pwned='diagid'\" data-x=\"",
+        "name": "<img src=x onerror=\"window.__pwned='diagname'\"><script>window.__pwned='diagname'</script>",
+        "type": "class",
+        "folderId": "x\" onmouseover=\"window.__pwned='folderid'\" data-x=\"",
+        "updated": 1700000000000,
+        "view": {
+          "x": "0\" onclick=\"window.__pwned='view'",
+          "y": 0,
+          "k": 1
+        },
+        "settings": {
+          "routing": "ortho",
+          "showGroups": true
+        },
+        "nodes": [
+          {
+            "id": "x\" onmouseover=\"window.__pwned='dnode'\" data-x=\"",
+            "elementId": "x\" onmouseover=\"window.__pwned='elemid'\" data-x=\"",
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          {
+            "id": "dn2",
+            "elementId": "el2",
+            "x": "200\" onclick=\"window.__pwned='px'",
+            "y": 220,
+            "z": 1
+          }
+        ],
+        "notes": [
+          {
+            "id": "x\" onmouseover=\"window.__pwned='dnote'\" data-x=\"",
+            "text": "<img src=x onerror=\"window.__pwned='pnote'\"><script>window.__pwned='pnote'</script>",
+            "x": 400,
+            "y": 0,
+            "z": 2,
+            "align": "center"
+          }
+        ],
+        "edges": [
+          {
+            "id": "x\" onmouseover=\"window.__pwned='dedge'\" data-x=\"",
+            "relationId": "x\" onmouseover=\"window.__pwned='relid'\" data-x=\"",
+            "z": 0
+          }
+        ],
+        "noteLinks": [
+          {
+            "id": "nl1",
+            "from": "x\" onmouseover=\"window.__pwned='dnote'\" data-x=\"",
+            "to": "x\" onmouseover=\"window.__pwned='dnode'\" data-x=\"",
+            "z": 1
+          }
+        ],
+        "groups": [
+          {
+            "id": "g1",
+            "label": "<img src=x onerror=\"window.__pwned='pgroup'\"><script>window.__pwned='pgroup'</script>",
+            "color": "rose\" onclick=\"window.__pwned='pcolor'",
+            "x": -40,
+            "y": -40,
+            "w": 700,
+            "h": 400
+          }
+        ],
+        "lanes": [],
+        "messages": [],
+        "frames": []
+      }
+    ]
+  }
+}

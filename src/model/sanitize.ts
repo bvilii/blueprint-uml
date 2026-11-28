@@ -1,0 +1,117 @@
+import { uid } from './ids';
+import type { Anchor, Project } from './types';
+
+/* ------------------------------------------------------------------------------------------------
+   Files come from other people. Before anything is drawn, every value is checked: ids may only use
+   letters, digits, "_" and "-" (anything else gets a fresh id, and every reference follows it),
+   kinds and types must be known values, numbers must be real numbers, text must be text.
+   The renderer escapes everything as well; this is the first of the two layers.
+   ------------------------------------------------------------------------------------------------ */
+
+export const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const CLASS_KINDS = ['class', 'interface', 'abstract', 'enum', 'record'];
+const NODE_KINDS = [...CLASS_KINDS, 'note'];
+const RELATION_TYPES = ['inherit', 'realize', 'assoc', 'directed', 'aggr', 'comp', 'dep'];
+const EDGE_TYPES = [...RELATION_TYPES, 'note'];
+const SIDES = ['top', 'bottom', 'left', 'right'];
+const ALIGNS = ['left', 'center', 'right', 'justify'];
+const COLORS = ['blue', 'green', 'amber', 'violet', 'gray', 'lemon', 'rose', 'teal'];
+const DIAGRAM_TYPES = ['class', 'architecture', 'threads', 'sequence', 'state'];
+
+export const num = (v: unknown, dflt = 0): number => { const n = typeof v === 'number' ? v : Number(v); return Number.isFinite(n) ? n : dflt; };
+export const str = (v: unknown, dflt = ''): string => (typeof v === 'string' ? v : v == null ? dflt : String(v));
+export const oneOf = <T extends string>(v: unknown, allowed: readonly string[], dflt: T): T => (allowed.includes(v as string) ? (v as T) : dflt);
+export const strList = (v: unknown): string[] => (Array.isArray(v) ? v.map(x => str(x)) : []);
+
+/** Maps unsafe or repeated ids to fresh ones; the same original id always maps to the same new id. */
+export class IdMap {
+  private map = new Map<string, string>();
+  private used = new Set<string>();
+  /** a fresh id for a definition (repeats of the same id get their own fresh id) */
+  define(raw: unknown): string {
+    const s = str(raw);
+    const id = SAFE_ID.test(s) && !this.used.has(s) ? s : uid();
+    this.used.add(id);
+    if (!this.map.has(s)) this.map.set(s, id);
+    return id;
+  }
+  /** the id a reference points to now, or null if it points at nothing that was defined */
+  ref(raw: unknown): string | null { return this.map.get(str(raw)) ?? null; }
+}
+
+export function anchor(a: any): Anchor | null {
+  if (!a || typeof a !== 'object' || !SIDES.includes(a.side)) return null;
+  return { side: a.side, t: Math.min(1, Math.max(0, num(a.t, 0.5))) };
+}
+export const safeKind = (k: unknown) => oneOf(k, NODE_KINDS, 'class');
+export const safeClassKind = (k: unknown) => oneOf(k, CLASS_KINDS, 'class');
+export const safeEdgeType = (t: unknown) => oneOf(t, EDGE_TYPES, 'assoc');
+export const safeRelationType = (t: unknown) => oneOf(t, RELATION_TYPES, 'assoc');
+export const safeAlign = (a: unknown) => oneOf(a, ALIGNS, 'left');
+export const safeGroupColor = (c: unknown) => oneOf(c, COLORS, 'blue');
+
+/** Cleans a project read from a file. References to things that do not exist are dropped. */
+export function sanitizeProject(p: Project): Project {
+  const els = new IdMap(), rels = new IdMap(), folders = new IdMap();
+  const project: Project = {
+    id: SAFE_ID.test(str(p.id)) ? str(p.id) : uid(),
+    name: str(p.name, 'Untitled project') || 'Untitled project',
+    created: num(p.created, Date.now()), updated: num(p.updated, Date.now()),
+    folders: [], elements: [], relations: [], threads: Array.isArray(p.threads) ? p.threads : [], diagrams: [],
+  };
+  for (const f of p.folders as any[]) if (f && typeof f === 'object') project.folders.push({ id: folders.define(f.id), name: str(f.name), parentId: null, _p: f.parentId } as any);
+  for (const f of project.folders as any[]) { f.parentId = f._p == null ? null : folders.ref(f._p); delete f._p; }
+  for (const e of p.elements as any[]) {
+    if (!e || typeof e !== 'object') continue;
+    project.elements.push({
+      id: els.define(e.id), kind: safeClassKind(e.kind), name: str(e.name), attrs: strList(e.attrs), methods: strList(e.methods),
+      ...(e.tech != null ? { tech: str(e.tech) } : {}), ...(e.description != null ? { description: str(e.description) } : {}),
+      ...(Array.isArray(e.threadIds) ? { threadIds: strList(e.threadIds) } : {}),
+    });
+  }
+  for (const r of p.relations as any[]) {
+    if (!r || typeof r !== 'object') continue;
+    const from = els.ref(r.from), to = els.ref(r.to);
+    if (!from || !to) continue;
+    project.relations.push({ id: rels.define(r.id), type: safeRelationType(r.type), from, to, label: str(r.label), fromMult: str(r.fromMult), toMult: str(r.toMult) });
+  }
+  const diagIds = new IdMap();
+  for (const d of p.diagrams as any[]) {
+    if (!d || typeof d !== 'object') continue;
+    const ids = new IdMap();   // nodes, notes and groups share one id space per diagram
+    const nodes = (d.nodes as any[]).filter(n => n && typeof n === 'object' && els.ref(n.elementId)).map(n => ({ id: ids.define(n.id), elementId: els.ref(n.elementId)!, x: num(n.x), y: num(n.y), ...(n.z != null ? { z: num(n.z) } : {}), ...(n.linkTo != null ? { linkTo: str(n.linkTo) } : {}) }));
+    const notes = (d.notes as any[]).filter(t => t && typeof t === 'object').map(t => ({
+      id: ids.define(t.id), text: str(t.text), x: num(t.x), y: num(t.y), ...(t.z != null ? { z: num(t.z) } : {}),
+      ...(t.w != null ? { w: num(t.w, 180) } : {}), ...(t.h != null ? { h: num(t.h) } : {}), ...(t.align ? { align: safeAlign(t.align) } : {}),
+    }));
+    const groups = (d.groups as any[]).filter(g => g && typeof g === 'object').map(g => ({
+      id: ids.define(g.id), label: str(g.label), color: safeGroupColor(g.color), x: num(g.x), y: num(g.y), w: Math.max(1, num(g.w, 120)), h: Math.max(1, num(g.h, 70)),
+    }));
+    const edgeIds = new IdMap();
+    const edges = (d.edges as any[]).filter(e => e && typeof e === 'object' && rels.ref(e.relationId)).map(e => {
+      const out: any = { id: edgeIds.define(e.id), relationId: rels.ref(e.relationId)! };
+      if (e.z != null) out.z = num(e.z);
+      const fa = anchor(e.fromAnchor), ta = anchor(e.toAnchor);
+      if (fa) out.fromAnchor = fa; if (ta) out.toAnchor = ta;
+      return out;
+    });
+    const noteLinks = (d.noteLinks as any[]).filter(l => l && typeof l === 'object' && ids.ref(l.from) && ids.ref(l.to)).map(l => {
+      const out: any = { id: edgeIds.define(l.id), from: ids.ref(l.from)!, to: ids.ref(l.to)! };
+      if (l.z != null) out.z = num(l.z);
+      const fa = anchor(l.fromAnchor), ta = anchor(l.toAnchor);
+      if (fa) out.fromAnchor = fa; if (ta) out.toAnchor = ta;
+      return out;
+    });
+    const v = d.view;
+    project.diagrams.push({
+      id: diagIds.define(d.id), name: str(d.name, 'Untitled diagram') || 'Untitled diagram', type: oneOf(d.type, DIAGRAM_TYPES, 'class'),
+      folderId: d.folderId == null ? null : folders.ref(d.folderId), updated: num(d.updated, Date.now()),
+      view: v && typeof v === 'object' && Number.isFinite(Number(v.k)) && Number(v.k) > 0 ? { x: num(v.x), y: num(v.y), k: num(v.k, 1) } : null,
+      settings: { routing: d.settings?.routing === 'straight' ? 'straight' : 'ortho', showGroups: d.settings?.showGroups !== false },
+      nodes, notes, edges, noteLinks, groups,
+      lanes: Array.isArray(d.lanes) ? d.lanes : [], messages: Array.isArray(d.messages) ? d.messages : [], frames: Array.isArray(d.frames) ? d.frames : [],
+      ...(d.sample ? { sample: true } : {}),
+    });
+  }
+  return project;
+}

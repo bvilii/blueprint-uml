@@ -36,13 +36,15 @@ export async function saveText(text: string, suggested: string, handle: FileHand
 }
 
 /** Asks for a project file. Returns its text, name and (where supported) a handle for saving back. */
-export async function pickProjectFile(): Promise<{ text: string; name: string; handle: FileHandle | null } | null> {
+export async function pickProjectFile(maxBytes: number): Promise<{ text: string; name: string; handle: FileHandle | null } | null> {
+  const tooBig = (f: File) => { if (f.size > maxBytes) throw new Error(`${f.name} is larger than ${Math.round(maxBytes / 2 ** 20)} MB.`); };
   if (canPickFiles()) {
     const [h] = (await w.showOpenFilePicker({ types: TYPES, multiple: false })) as FileHandle[];
-    const f = await h.getFile();
+    const f = await h.getFile(); tooBig(f);
     return { text: await f.text(), name: f.name, handle: h };
   }
   const f = await pickWithInput('#projectInput');
+  if (f) tooBig(f);
   return f ? { text: await f.text(), name: f.name, handle: null } : null;
 }
 

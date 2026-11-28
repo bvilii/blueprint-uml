@@ -254,7 +254,7 @@ export async function saveToFile(asNew = false): Promise<void> {
 
 export async function openFromFile(): Promise<void> {
   try {
-    const f = await pickProjectFile();
+    const f = await pickProjectFile(MAX_OPEN_BYTES);
     if (f) await openText(f.text, f.name, f.handle);
   } catch (e) {
     if (!isAbort(e)) toast('Could not open the file: ' + ((e as Error)?.message || 'unknown error'));
@@ -276,7 +276,11 @@ export async function openText(text: string, name: string, handle: FileHandle | 
   toast(`Opened “${p.name}”`);
 }
 
-export function openJsonFile(f: File): void { f.text().then(t => openText(t, f.name, null)); }
+const MAX_OPEN_BYTES = 50 * 2 ** 20;
+export function openJsonFile(f: File): void {
+  if (f.size > MAX_OPEN_BYTES) { toast('That file is larger than 50 MB, so it was not opened.'); return; }
+  f.text().then(t => openText(t, f.name, null));
+}
 
 /** the open diagram on its own, as a one-project file */
 export function diagramAsProjectText(): string {

@@ -1,0 +1,74 @@
+# Developing Blueprint UML
+
+Only Node.js (18+) is needed.
+
+```bash
+npm install
+npm run dev        # live development server
+npm test           # unit tests (data model, migrations, your fixtures, Java parser, exports)
+npm run build      # type check + single-file build + self-contained check → dist/blueprint.html
+npm run test:e2e   # build, then open dist/blueprint.html from file:// in Chrome
+npm run test:e2e:edge   # the same tests in Edge (optional)
+```
+
+`npm run build` fails if `dist/` holds anything but `blueprint.html`, or if that file references anything outside itself (scripts, stylesheets, fonts, web addresses, network calls). The end-to-end tests block and count every network request and expect none.
+
+The end-to-end tests use the Chrome (and optionally Edge) installed on the machine. The comparison with the old app (`tests/e2e/same-as-old.spec.ts`) uses `legacy/index.html`, which is kept out of git; it is skipped when that file is missing.
+
+## Project structure
+
+```
+blueprint.html        entry page (top bar, canvas, dialogs)
+src/
+  main.ts             start-up and wiring
+  model/              persisted data model, file format, migrations, import of old data
+  core/               geometry, arrow routing, SVG drawing, layout (no DOM state)
+  editor/             canvas interaction, inspector, menus, Java import dialog, projects and saving
+  java/               Java source reader and .zip reader
+  export/             PNG/SVG and Mermaid/PlantUML
+  store/              browser storage and files
+  styles/             design tokens and styles (unchanged from the single-file version), fonts
+scripts/add-csp.mjs     adds the Content-Security-Policy to the built file
+scripts/check-single-file.mjs   fails the build unless the file is self-contained and the policy is strict
+tests/unit, tests/e2e, tests/fixtures/legacy (real diagrams), tests/fixtures/malicious
+```
+
+## Data format
+
+A `.blueprint.json` file:
+
+```jsonc
+{
+  "format": "blueprint-project",
+  "schemaVersion": 1,
+  "savedAt": "2026-11-28T14:00:00.000Z",
+  "app": "0.1.0",
+  "project": {
+    "id": "…", "name": "Yapper",
+    "folders": [],                       // Phase 1
+    "elements": [ { "id": "…", "kind": "class", "name": "ServerConnection", "attrs": [], "methods": [] } ],
+    "relations": [ { "id": "…", "type": "dep", "from": "<element>", "to": "<element>", "label": "", "fromMult": "", "toMult": "" } ],
+    "threads": [],                       // Phase 3
+    "diagrams": [ {
+      "id": "…", "name": "Overview", "type": "class", "folderId": null,
+      "view": { "x": 0, "y": 0, "k": 1 }, "settings": { "routing": "ortho", "showGroups": true },
+      "nodes": [ { "id": "…", "elementId": "…", "x": 40, "y": 40, "z": 0 } ],
+      "notes": [], "edges": [ { "id": "…", "relationId": "…", "z": 0 } ], "noteLinks": [], "groups": [],
+      "lanes": [], "messages": [], "frames": []   // Phases 3–4
+    } ]
+  }
+}
+```
+
+Elements and relations are defined once per project; diagrams hold views of them. Each schema change gets a migration step in `src/model/migrate.ts` (`MIGRATIONS[n]` upgrades version *n* to *n + 1*), and files from a newer version are refused with a clear message instead of being half-read.
+
+## Security
+
+Diagrams and project files may come from someone else, so everything read from a file is treated as untrusted:
+
+- Opened files are checked field by field (`src/model/sanitize.ts`): ids that are not plain ids get fresh ones (references follow), kinds, colours and line types must be known values, numbers must be numbers. All text is escaped when drawn; nothing from a file is written to the page as markup.
+- The built file carries a strict Content-Security-Policy: no network at all, images and fonts only from `data:`/`blob:`, and scripts only if their SHA-256 hash matches the app's own inline script (computed at build time by `scripts/add-csp.mjs`). An injected `<script>` or `onerror=` would not run. The build fails if the policy is missing or weaker.
+- Zip imports are limited (100 MB archive, 20 000 entries, 5 MB per file, 50 MB of Java in total), and unpacking stops as soon as a limit is passed, so a zip bomb cannot freeze the tab. Project files over 50 MB are not opened.
+- `tests/fixtures/malicious` holds files with HTML and script in every field; unit and browser tests check that nothing in them runs, on screen or in the SVG export.
+
+Because of the policy, Playwright's `page.waitForFunction` (which evaluates a string in the page) cannot be used in the browser tests; use `waitInPage` from `tests/e2e/util.ts`.

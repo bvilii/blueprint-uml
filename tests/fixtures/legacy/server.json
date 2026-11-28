@@ -1,0 +1,601 @@
+{
+  "app": "tervrajz",
+  "version": 1,
+  "name": "server",
+  "routing": "ortho",
+  "nodes": [
+    {
+      "id": "4rwenf2u",
+      "kind": "class",
+      "name": "Main",
+      "attrs": [],
+      "methods": [
+        "static + main(args: String[])"
+      ],
+      "x": 20,
+      "y": -290
+    },
+    {
+      "id": "otg5zc4h",
+      "kind": "class",
+      "name": "Server",
+      "attrs": [
+        "- serverSocketRef: AtomicReference<ServerSocket>",
+        "- config: ServerConfig"
+      ],
+      "methods": [
+        "+ Server(config: ServerConfig)",
+        "+ open()",
+        "+ acceptClient(): ClientConnection",
+        "+ shutdown()"
+      ],
+      "x": 0,
+      "y": 60
+    },
+    {
+      "id": "s5miajxz",
+      "kind": "record",
+      "name": "ServerConfig",
+      "attrs": [
+        "- port: int",
+        "- dbUrl: String",
+        "- dbUser: String",
+        "- dbPassword: String"
+      ],
+      "methods": [],
+      "x": -330,
+      "y": -500
+    },
+    {
+      "id": "0p75mvfm",
+      "kind": "class",
+      "name": "ServerConfigFactory",
+      "attrs": [
+        "static - DEFAULT_ENV_PORT_KEY: String",
+        "static - DB_URL_KEY: String",
+        "static - DB_USER_KEY: String",
+        "static - DB_PASSWORD_KEY: String",
+        "static ~ DEFAULT_PORT: int"
+      ],
+      "methods": [
+        "static + load(): ServerConfig",
+        "static ~ load(env: Map<String, String>): ServerConfig",
+        "static - parsePort(env: Map<String, String>): int",
+        "static - requireEnv(env: Map<String, String>, key: String): void"
+      ],
+      "x": -100,
+      "y": -570
+    },
+    {
+      "id": "v0hn7lpm",
+      "kind": "class",
+      "name": "ServerController",
+      "attrs": [
+        "- executor: Executor"
+      ],
+      "methods": [
+        "+ startServer(): void",
+        "- acceptClientLoop(): void",
+        "- handleClient(): void",
+        "- disconnectAllClients()"
+      ],
+      "x": 80,
+      "y": -160
+    },
+    {
+      "id": "oc61g676",
+      "kind": "class",
+      "name": "ClientHandler",
+      "attrs": [],
+      "methods": [
+        "+ run(): void",
+        "+ readFromClientLoop",
+        "+ send(message: String): void",
+        ""
+      ],
+      "x": 680,
+      "y": -250
+    },
+    {
+      "id": "fq7b6lr2",
+      "kind": "class",
+      "name": "SocketWriter",
+      "attrs": [],
+      "methods": [
+        "+ run(): void",
+        "- sendToClient(message: String): void",
+        "+ addToQueue(message: String): void"
+      ],
+      "x": 1090,
+      "y": 10
+    },
+    {
+      "id": "hsbrgkr9",
+      "kind": "class",
+      "name": "SocketReader",
+      "attrs": [],
+      "methods": [
+        "+ readFromClient(): String"
+      ],
+      "x": 650,
+      "y": 130
+    },
+    {
+      "id": "48gwlgmp",
+      "kind": "note",
+      "text": "Every client has it's own ClientHandler running on a virtual thread.\n\nTHIS IS THE MAIN CONTROLLER OF A CLIENT / CLIENT",
+      "w": 180,
+      "x": 1020,
+      "y": -240
+    },
+    {
+      "id": "tyfjx6ba",
+      "kind": "class",
+      "name": "MessageController",
+      "attrs": [],
+      "methods": [
+        "+ handleMessage(message: String): void"
+      ],
+      "x": 830,
+      "y": -390
+    },
+    {
+      "id": "ldjxfpz2",
+      "kind": "class",
+      "name": "AuthService",
+      "attrs": [],
+      "methods": [
+        "+ handleRegister(): void",
+        "+ handleLogin(): void"
+      ],
+      "x": 660,
+      "y": -710
+    },
+    {
+      "id": "4ly9gh57",
+      "kind": "class",
+      "name": "RoomService",
+      "attrs": [],
+      "methods": [],
+      "x": 930,
+      "y": -550
+    },
+    {
+      "id": "8n60f6ax",
+      "kind": "class",
+      "name": "ClientRegistry",
+      "attrs": [],
+      "methods": [
+        ""
+      ],
+      "x": 880,
+      "y": -770
+    },
+    {
+      "id": "6dij8udb",
+      "kind": "class",
+      "name": "ChatService",
+      "attrs": [],
+      "methods": [],
+      "x": 1160,
+      "y": -540
+    },
+    {
+      "id": "7op9li4y",
+      "kind": "note",
+      "text": "====REGISTER====\n\nChecks the Database if a user with the same username already exist. \n\nOn successful registering AuthService saves the User in the Database.",
+      "w": 180,
+      "x": 610,
+      "y": -560,
+      "h": 90
+    },
+    {
+      "id": "kzk5qhei",
+      "kind": "note",
+      "text": "Stores active connections (ClientHandler-s).\n\nAuthService can use this to defend agaist a user being logged in multiple times at the same time.\n\nAuthService saves user on successful authentication.\n\nChatService uses it to write to the correct users. ",
+      "w": 180,
+      "x": 1110,
+      "y": -890
+    },
+    {
+      "id": "jfch6e0o",
+      "kind": "note",
+      "text": "Responsible for routing the messages the server recives from the clients.\n\nUntil a client is not authenticted the server only processes auth requests.",
+      "w": 180,
+      "x": 1250,
+      "y": -390
+    },
+    {
+      "id": "onow8494",
+      "kind": "class",
+      "name": "ClientConnection",
+      "attrs": [
+        "- br: BufferedReader",
+        "- bw: BufferedWriter",
+        ""
+      ],
+      "methods": [
+        "+ startWriter(): void",
+        "+ writeToClient(message: String): void"
+      ],
+      "x": 600,
+      "y": -70
+    },
+    {
+      "id": "nb0lmq13",
+      "kind": "class",
+      "name": "DataSourceFactory",
+      "attrs": [],
+      "methods": [
+        "- DataSourceFactory()",
+        "static + create(config: ServerConfig): HikariDataSource"
+      ],
+      "x": -330,
+      "y": -130
+    },
+    {
+      "id": "jqdgtgbb",
+      "kind": "class",
+      "name": "JdbcUserRepository",
+      "attrs": [
+        "static - FIND_BY_USERNAME: String",
+        "static - INSERT: String",
+        "- dataSource: DataSource"
+      ],
+      "methods": [
+        "+ JdbcUserRepository(dataSource: DataSource)",
+        "+ findByUsername(username: String): Optional<User>",
+        "+ save(username: String, email: String, passwordHash: String): User",
+        "- mapUser(rs: ResultSet): User"
+      ],
+      "x": 570,
+      "y": -1250
+    },
+    {
+      "id": "yw3eh1lp",
+      "kind": "record",
+      "name": "User",
+      "attrs": [
+        "- id: long",
+        "- username: String",
+        "- email: String",
+        "- passwordHash: String",
+        "- createdAt: Instant"
+      ],
+      "methods": [],
+      "x": 1200,
+      "y": -1250
+    },
+    {
+      "id": "5bqai5xv",
+      "kind": "interface",
+      "name": "UserRepository",
+      "attrs": [],
+      "methods": [
+        "+ findByUsername(username: String): Optional<User>",
+        "+ save(username: String, email: String, passwordHash: String): User"
+      ],
+      "x": 580,
+      "y": -1410
+    },
+    {
+      "id": "zs88utg2",
+      "kind": "note",
+      "text": "===LOGIN===\nA User can not be logged in more then once at the same time. \nUses ClientRegistery to check active connections.",
+      "w": 180,
+      "x": 220,
+      "y": -790
+    }
+  ],
+  "edges": [
+    {
+      "id": "s8hps4kx",
+      "type": "dep",
+      "from": "0p75mvfm",
+      "to": "s5miajxz",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    },
+    {
+      "id": "di7lp1zv",
+      "type": "dep",
+      "from": "4rwenf2u",
+      "to": "0p75mvfm",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    },
+    {
+      "id": "jnc5v8j5",
+      "type": "directed",
+      "from": "v0hn7lpm",
+      "to": "otg5zc4h",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    },
+    {
+      "id": "9ioqepdc",
+      "type": "dep",
+      "from": "v0hn7lpm",
+      "to": "oc61g676",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    },
+    {
+      "id": "z2nkfefp",
+      "type": "note",
+      "from": "48gwlgmp",
+      "to": "oc61g676",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    },
+    {
+      "id": "pcnq75wa",
+      "type": "directed",
+      "from": "oc61g676",
+      "to": "tyfjx6ba",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    },
+    {
+      "id": "7jgj6uu5",
+      "type": "directed",
+      "from": "tyfjx6ba",
+      "to": "ldjxfpz2",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "toAnchor": {
+        "side": "bottom",
+        "t": 0.8095238095238095
+      },
+      "fromAnchor": {
+        "side": "top",
+        "t": 0.06
+      }
+    },
+    {
+      "id": "mcc98t1a",
+      "type": "directed",
+      "from": "tyfjx6ba",
+      "to": "4ly9gh57",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "toAnchor": {
+        "side": "bottom",
+        "t": 0.4666666666666667
+      },
+      "fromAnchor": {
+        "side": "top",
+        "t": 0.5714285714285714
+      }
+    },
+    {
+      "id": "3gn289it",
+      "type": "directed",
+      "from": "tyfjx6ba",
+      "to": "6dij8udb",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "fromAnchor": {
+        "side": "top",
+        "t": 0.94
+      },
+      "toAnchor": {
+        "side": "bottom",
+        "t": 0.2
+      }
+    },
+    {
+      "id": "nrnzklyx",
+      "type": "note",
+      "from": "kzk5qhei",
+      "to": "8n60f6ax",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "fromAnchor": {
+        "side": "left",
+        "t": 0.5
+      },
+      "toAnchor": {
+        "side": "top",
+        "t": 0.9333333333333333
+      }
+    },
+    {
+      "id": "60g4lz4x",
+      "type": "directed",
+      "from": "4rwenf2u",
+      "to": "v0hn7lpm",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    },
+    {
+      "id": "75jqzfhs",
+      "type": "note",
+      "from": "jfch6e0o",
+      "to": "tyfjx6ba",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "fromAnchor": {
+        "side": "left",
+        "t": 0.5
+      },
+      "toAnchor": {
+        "side": "right",
+        "t": 0.36585365853658536
+      }
+    },
+    {
+      "id": "wjp7v8xm",
+      "type": "directed",
+      "from": "oc61g676",
+      "to": "onow8494",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "fromAnchor": {
+        "side": "bottom",
+        "t": 0.34375
+      },
+      "toAnchor": {
+        "side": "top",
+        "t": 0.5185546875
+      }
+    },
+    {
+      "id": "8ux8c6e6",
+      "type": "directed",
+      "from": "onow8494",
+      "to": "hsbrgkr9",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    },
+    {
+      "id": "3774d7vu",
+      "type": "directed",
+      "from": "onow8494",
+      "to": "fq7b6lr2",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    },
+    {
+      "id": "k5hy6fl7",
+      "type": "dep",
+      "from": "8n60f6ax",
+      "to": "4rwenf2u",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    },
+    {
+      "id": "ofnq9fu4",
+      "type": "dep",
+      "from": "jqdgtgbb",
+      "to": "5bqai5xv",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    },
+    {
+      "id": "9jb26p7q",
+      "type": "directed",
+      "from": "4rwenf2u",
+      "to": "nb0lmq13",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "toAnchor": {
+        "side": "top",
+        "t": 0.5
+      },
+      "fromAnchor": {
+        "side": "bottom",
+        "t": 0.06
+      }
+    },
+    {
+      "id": "x538l1jt",
+      "type": "dep",
+      "from": "jqdgtgbb",
+      "to": "yw3eh1lp",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    },
+    {
+      "id": "zpcw2luf",
+      "type": "directed",
+      "from": "ldjxfpz2",
+      "to": "jqdgtgbb",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "toAnchor": {
+        "side": "bottom",
+        "t": 0.5555555555555556
+      },
+      "fromAnchor": {
+        "side": "top",
+        "t": 0.4666666666666667
+      }
+    },
+    {
+      "id": "9olja3hi",
+      "type": "note",
+      "from": "7op9li4y",
+      "to": "ldjxfpz2",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "fromAnchor": {
+        "side": "top",
+        "t": 0.5
+      },
+      "toAnchor": {
+        "side": "bottom",
+        "t": 0.19047619047619047
+      }
+    },
+    {
+      "id": "whlnx5c4",
+      "type": "note",
+      "from": "zs88utg2",
+      "to": "ldjxfpz2",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    }
+  ],
+  "groups": [
+    {
+      "x": 1060,
+      "y": -20,
+      "w": 390,
+      "h": 200,
+      "id": "96halicy",
+      "label": "writer virtual thread / client",
+      "color": "blue"
+    },
+    {
+      "x": 510,
+      "y": -960,
+      "w": 1000,
+      "h": 1210,
+      "id": "mt4lnq4o",
+      "label": "receiver virtual thread / client",
+      "color": "green"
+    },
+    {
+      "x": 610,
+      "y": -790,
+      "w": 720,
+      "h": 370,
+      "id": "qg215jdr",
+      "label": "Created by Main",
+      "color": "violet"
+    },
+    {
+      "x": -370,
+      "y": -610,
+      "w": 840,
+      "h": 890,
+      "id": "2ba2y75d",
+      "label": "main thread",
+      "color": "gray"
+    }
+  ],
+  "hideGroups": false
+}

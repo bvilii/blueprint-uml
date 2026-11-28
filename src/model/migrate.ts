@@ -1,4 +1,5 @@
 import { blankDiagram } from './convert';
+import { sanitizeProject } from './sanitize';
 import { legacyDocFromJson, looksLikeLegacyDiagram } from './legacy';
 import type { Doc } from '../core/doc';
 import { FILE_FORMAT, SCHEMA_VERSION, type Diagram, type Project, type ProjectFile } from './types';
@@ -58,7 +59,7 @@ export function normalizeProject(p: any): Project {
     }),
   };
   project.elements.forEach(e => { e.attrs = arr(e.attrs); e.methods = arr(e.methods); });
-  return project;
+  return sanitizeProject(project);
 }
 
 export function toProjectFile(project: Project): ProjectFile {

@@ -41,7 +41,7 @@ function docMenu(anchor: HTMLElement): void {
   const rows = [...p.diagrams].sort((a, b) => (b.updated || 0) - (a.updated || 0));
   const projects = [...ws.projects].sort((a, b) => b.updated - a.updated);
   const fileNote = fm?.savedAt ? `${esc(fm.name || '')} · ${session.fmtTime(fm.savedAt)}` : 'not saved yet';
-  showMenu(anchor, `<div class="mh">Diagrams in ${esc(p.name)}</div>${rows.map(r => `<button class="mi${r.id === doc().id ? ' on' : ''}" data-a="open:${r.id}"><span class="nm">${esc(r.name)}</span><small>${session.fmtTime(r.updated)}</small></button>`).join('')}
+  showMenu(anchor, `<div class="mh">Diagrams in ${esc(p.name)}</div>${rows.map(r => `<button class="mi${r.id === doc().id ? ' on' : ''}" data-a="open:${esc(r.id)}"><span class="nm">${esc(r.name)}</span><small>${session.fmtTime(r.updated)}</small></button>`).join('')}
     <div class="msep"></div>
     <button class="mi" data-a="new">${I.plus}New blank diagram</button>
     <button class="mi" data-a="dup">${I.dup}Duplicate diagram</button>
@@ -51,7 +51,7 @@ function docMenu(anchor: HTMLElement): void {
     ${canPickFiles() ? `<button class="mi" data-a="saveas">${I.save}Save to a new file…</button>` : ''}
     <button class="mi" data-a="openfile">${I.open}Open file…<small>.blueprint.json, old .json</small></button>
     <div class="msep"></div><div class="mh">Projects in this browser</div>
-    ${projects.map(r => `<button class="mi${r.id === p.id ? ' on' : ''}" data-a="proj:${r.id}"><span class="nm">${esc(r.name)}</span><small>${session.fmtTime(r.updated)}</small></button>`).join('')}
+    ${projects.map(r => `<button class="mi${r.id === p.id ? ' on' : ''}" data-a="proj:${esc(r.id)}"><span class="nm">${esc(r.name)}</span><small>${session.fmtTime(r.updated)}</small></button>`).join('')}
     <button class="mi" data-a="newproj">${I.plus}New project</button>
     <button class="mi danger" data-a="delproj">${I.del}<span>Delete project from this browser</span></button>`, (a, it) => {
     if (a.startsWith('open:')) { closeMenus(); session.openDiagram(a.slice(5)); }

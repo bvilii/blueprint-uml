@@ -1,0 +1,81 @@
+{
+  "app": "blueprint",
+  "version": 1,
+  "name": "Evil <img src=x onerror=\"window.__pwned='docname'\"><script>window.__pwned='docname'</script>",
+  "routing": "ortho",
+  "nodes": [
+    {
+      "id": "x\" onmouseover=\"window.__pwned='nodeid'\" data-x=\"",
+      "kind": "class",
+      "name": "<img src=x onerror=\"window.__pwned='classname'\"><script>window.__pwned='classname'</script><T extends <img src=x onerror=\"window.__pwned='generic'\"><script>window.__pwned='generic'</script>>",
+      "attrs": [
+        "- <img src=x onerror=\"window.__pwned='attr'\"><script>window.__pwned='attr'</script>: int"
+      ],
+      "methods": [
+        "+ <img src=x onerror=\"window.__pwned='method'\"><script>window.__pwned='method'</script>()"
+      ],
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "b2",
+      "kind": "class\" onclick=\"window.__pwned='kind'",
+      "name": "</text></svg><svg onload=\"window.__pwned='svg'\">",
+      "attrs": [],
+      "methods": [],
+      "x": "1e3\" onmouseover=\"window.__pwned='x'",
+      "y": 40
+    },
+    {
+      "id": "n3",
+      "kind": "note",
+      "text": "<img src=x onerror=\"window.__pwned='note'\"><script>window.__pwned='note'</script>\n]]><!-- <img src=x onerror=\"window.__pwned='cdata'\"><script>window.__pwned='cdata'</script>",
+      "w": "180\" onclick=\"window.__pwned='w'",
+      "x": 300,
+      "y": 200,
+      "align": "left\" onclick=\"window.__pwned='align'"
+    }
+  ],
+  "edges": [
+    {
+      "id": "x\" onmouseover=\"window.__pwned='edgeid'\" data-x=\"",
+      "type": "directed",
+      "from": "x\" onmouseover=\"window.__pwned='nodeid'\" data-x=\"",
+      "to": "b2",
+      "label": "<img src=x onerror=\"window.__pwned='label'\"><script>window.__pwned='label'</script>",
+      "fromMult": "<img src=x onerror=\"window.__pwned='fromMult'\"><script>window.__pwned='fromMult'</script>",
+      "toMult": "<img src=x onerror=\"window.__pwned='toMult'\"><script>window.__pwned='toMult'</script>"
+    },
+    {
+      "id": "e2",
+      "type": "assoc\" onclick=\"window.__pwned='etype'",
+      "from": "b2",
+      "to": "x\" onmouseover=\"window.__pwned='nodeid'\" data-x=\"",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "fromAnchor": {
+        "side": "top\" onclick=\"window.__pwned='side'",
+        "t": "0.5\" onclick=\"window.__pwned='t'"
+      }
+    },
+    {
+      "id": "e3",
+      "type": "note",
+      "from": "n3",
+      "to": "b2",
+      "label": ""
+    }
+  ],
+  "groups": [
+    {
+      "id": "x\" onmouseover=\"window.__pwned='groupid'\" data-x=\"",
+      "label": "<img src=x onerror=\"window.__pwned='group'\"><script>window.__pwned='group'</script>",
+      "color": "blue\" onclick=\"window.__pwned='color'",
+      "x": -40,
+      "y": -60,
+      "w": 600,
+      "h": 400
+    }
+  ]
+}

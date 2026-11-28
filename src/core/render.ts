@@ -4,6 +4,9 @@ import { F_GLABEL, F_NOTE, tw } from './measure';
 import { computeEnds, edgePoints, MARK_LEN, unit, type EndRec, type Pt } from './routing';
 import { ETYPES, GCOLORS, esc, safeColor } from './vocab';
 
+/** numbers going into attributes: a real number, printed exactly as before */
+const nm = (v: unknown): number => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+
 /* ------------------------------------------------------------------------------------------------
    SVG markup for a diagram, ported unchanged so the new app draws exactly what the old one drew.
    The same function draws the interactive canvas (handles, ports, hit areas) and exports.
@@ -83,7 +86,7 @@ function noteGroupColor(doc: Doc, noteId: string): string | null {
 function renderNode(ctx: RenderCtx, n: RNode, g: Geom): string {
   const sel = ctx.interactive && !!ctx.selN?.has(n.id);
   const ngc = n.kind === 'note' ? noteGroupColor(ctx.doc, n.id) : null;
-  let s = `<g class="nd k-${n.kind}${ngc ? ' ng-' + ngc : ''}${sel ? ' sel' : ''}" data-node="${n.id}" transform="translate(${n.x},${n.y})">`, grip = '';
+  let s = `<g class="nd k-${esc(n.kind)}${ngc ? ' ng-' + ngc : ''}${sel ? ' sel' : ''}" data-node="${esc(n.id)}" transform="translate(${nm(n.x)},${nm(n.y)})">`, grip = '';
   if (n.kind === 'note') {
     const f = 12;
     s += `<path class="nt-box" d="M0,0 H${g.w - f} L${g.w},${f} V${g.h} H0 Z"/><path class="nt-fold" d="M${g.w - f},0 V${f} H${g.w} Z"/>`;
@@ -99,7 +102,7 @@ function renderNode(ctx: RenderCtx, n: RNode, g: Geom): string {
         s += `<text class="nt-text" y="${y}">` + words.map((w, k) => { const t = `<tspan x="${x.toFixed(1)}">${esc(w)}</tspan>`; x += widths[k] + gap; return t; }).join('') + '</text>';
       } else s += `<text class="nt-text" x="14" y="${y}">${esc(l.text)}</text>`;
     });
-    if (sel && ctx.selN!.size === 1) grip = `<g class="rhandle" data-rhandle="${n.id}"><rect x="${g.w - 14}" y="${g.h - 14}" width="18" height="18" fill="transparent"/><path d="M${g.w - 9},${g.h + 1} L${g.w + 1},${g.h - 9} M${g.w - 4},${g.h + 1} L${g.w + 1},${g.h - 4}"/></g>`;
+    if (sel && ctx.selN!.size === 1) grip = `<g class="rhandle" data-rhandle="${esc(n.id)}"><rect x="${g.w - 14}" y="${g.h - 14}" width="18" height="18" fill="transparent"/><path d="M${g.w - 9},${g.h + 1} L${g.w + 1},${g.h - 9} M${g.w - 4},${g.h + 1} L${g.w + 1},${g.h - 4}"/></g>`;
   } else {
     const r = 6, w = g.w, hh = g.headH!;
     s += `<rect class="nd-box" width="${w}" height="${g.h}" rx="${r}"/>`;
@@ -115,7 +118,7 @@ function renderNode(ctx: RenderCtx, n: RNode, g: Geom): string {
   if (ctx.interactive) {
     s += `<rect class="ring" x="-4" y="-4" width="${g.w + 8}" height="${g.h + 8}" rx="9"/>`;
     [[g.w / 2, 0], [g.w, g.h / 2], [g.w / 2, g.h], [0, g.h / 2]].forEach(([px, py]) => {
-      s += `<circle class="port" data-port="${n.id}" cx="${px}" cy="${py}" r="5"/>`;
+      s += `<circle class="port" data-port="${esc(n.id)}" cx="${px}" cy="${py}" r="5"/>`;
     });
   }
   return s + grip + '</g>';
@@ -169,7 +172,7 @@ function renderEdge(ctx: RenderCtx, e: REdge): string {
   const d = roundedPath(pts);
   const sel = ctx.interactive && !!ctx.selE?.has(e.id);
   const egc = e.type === 'note' ? (groupColorOf(ctx.doc, e.to) || groupColorOf(ctx.doc, e.from)) : null;
-  let s = `<g class="ed${egc ? ' eg-' + egc : ''}${sel ? ' sel' : ''}" data-edge="${e.id}">`;
+  let s = `<g class="ed${egc ? ' eg-' + egc : ''}${sel ? ' sel' : ''}" data-edge="${esc(e.id)}">`;
   if (ctx.interactive) s += `<path class="ed-hit" d="${d}"/>`;
   s += `<path class="ed-line${T.dash ? ' dash' : ''}" d="${d}"/>`;
   if (T.end) s += markerShape(T.end, P1, uEnd);
@@ -195,17 +198,18 @@ function renderEdge(ctx: RenderCtx, e: REdge): string {
 function renderGroup(ctx: RenderCtx, gp: RGroup): string {
   const sel = ctx.interactive && !!ctx.selG?.has(gp.id);
   const lw = Math.ceil(tw(gp.label || ' ', F_GLABEL)) + 22;
-  let s = `<g class="grp gc-${safeColor(gp.color)}${sel ? ' sel' : ''}" data-group="${gp.id}" transform="translate(${gp.x},${gp.y})">`;
-  s += `<rect class="gr-box" width="${gp.w}" height="${gp.h}" rx="4" pointer-events="none"/>`;
+  const gw = nm(gp.w), gh = nm(gp.h);
+  let s = `<g class="grp gc-${safeColor(gp.color)}${sel ? ' sel' : ''}" data-group="${esc(gp.id)}" transform="translate(${nm(gp.x)},${nm(gp.y)})">`;
+  s += `<rect class="gr-box" width="${gw}" height="${gh}" rx="4" pointer-events="none"/>`;
   s += `<path class="gr-tab" d="M0,0 V-${GTAB - 4} Q0,-${GTAB} 4,-${GTAB} H${lw - 4} Q${lw},-${GTAB} ${lw},-${GTAB - 4} V0 Z"/>`;
   s += `<text class="gr-label" x="11" y="-7"${ctx.interactive ? ' pointer-events="none"' : ''}>${esc(gp.label || '')}</text>`;
   if (ctx.interactive) {
-    s += `<rect class="gr-in" width="${gp.w}" height="${gp.h}" rx="4"/>`;
-    s += `<rect class="gr-hit" width="${gp.w}" height="${gp.h}" rx="4"/>`;
-    s += `<rect class="gr-ring" x="-4" y="-${GTAB + 4}" width="${gp.w + 8}" height="${gp.h + GTAB + 8}" rx="7" pointer-events="none"/>`;
+    s += `<rect class="gr-in" width="${gw}" height="${gh}" rx="4"/>`;
+    s += `<rect class="gr-hit" width="${gw}" height="${gh}" rx="4"/>`;
+    s += `<rect class="gr-ring" x="-4" y="-${GTAB + 4}" width="${gw + 8}" height="${gh + GTAB + 8}" rx="7" pointer-events="none"/>`;
     // a square grip on each corner; the opposite corner stays put while dragging
-    if (sel && ctx.selG!.size === 1) ([['nw', 0, 0], ['ne', gp.w, 0], ['sw', 0, gp.h], ['se', gp.w, gp.h]] as const).forEach(([c, cx, cy]) => {
-      s += `<g class="ghandle gh-${c}" data-ghandle="${gp.id}" data-corner="${c}"><rect x="${cx - 9}" y="${cy - 9}" width="18" height="18" fill="transparent"/><rect class="gh-dot" x="${cx - 4.5}" y="${cy - 4.5}" width="9" height="9" rx="2"/></g>`;
+    if (sel && ctx.selG!.size === 1) ([['nw', 0, 0], ['ne', gw, 0], ['sw', 0, gh], ['se', gw, gh]] as const).forEach(([c, cx, cy]) => {
+      s += `<g class="ghandle gh-${c}" data-ghandle="${esc(gp.id)}" data-corner="${c}"><rect x="${cx - 9}" y="${cy - 9}" width="18" height="18" fill="transparent"/><rect class="gh-dot" x="${cx - 4.5}" y="${cy - 4.5}" width="9" height="9" rx="2"/></g>`;
     });
   }
   return s + '</g>';
@@ -223,7 +227,7 @@ export function renderWorld(ctx: RenderCtx): string {
   if (ctx.interactive && ctx.selE?.size === 1 && !ctx.selN?.size) {
     const id = [...ctx.selE][0], e = doc.edges.find(x => x.id === id), raw = e && ctx.edgeRaw?.get(e.id);
     if (e && raw && e.from !== e.to) {
-      const h = (P: Pt, which: string, locked: boolean) => `<circle class="ehandle${locked ? ' locked' : ''}" data-ehandle="${which}" data-edge="${e.id}" cx="${P[0].toFixed(1)}" cy="${P[1].toFixed(1)}" r="${6 / Math.max(ctx.k ?? 1, 0.6)}"/>`;
+      const h = (P: Pt, which: string, locked: boolean) => `<circle class="ehandle${locked ? ' locked' : ''}" data-ehandle="${which}" data-edge="${esc(e.id)}" cx="${P[0].toFixed(1)}" cy="${P[1].toFixed(1)}" r="${6 / Math.max(ctx.k ?? 1, 0.6)}"/>`;
       s += h(raw[0], 'from', !!e.fromAnchor) + h(raw[raw.length - 1], 'to', !!e.toAnchor);
     }
   }

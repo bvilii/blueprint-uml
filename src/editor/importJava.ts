@@ -3,7 +3,7 @@ import { bbox, computeGeom } from '../core/geometry';
 import { autoLayout, layoutClusters } from '../core/layout';
 import { GCOLORS, baseName } from '../core/vocab';
 import { javaRelations, parseJava, type ParseOptions } from '../java/parser';
-import { unzipJava } from '../java/zip';
+import { ZIP_LIMITS, ZipLimitError, unzipJava } from '../java/zip';
 import { uid } from '../model/ids';
 import { changed, fitView, pushUndo } from './canvas';
 import { $, S, doc, nodeById, toast } from './state';
@@ -65,9 +65,11 @@ async function addFiles(list: (File & { relPath?: string })[]): Promise<void> {
   };
   for (const f of [...list]) {
     try {
-      if (/\.java$/i.test(f.name)) push(f.webkitRelativePath || f.relPath || f.name, await f.text());
-      else if (/\.zip$/i.test(f.name)) (await unzipJava(f)).forEach(e => push(e.path, e.text));
-    } catch { impNote = `Could not read ${f.name}`; }
+      if (/\.java$/i.test(f.name)) {
+        if (f.size > ZIP_LIMITS.maxFileBytes) { impNote = `${f.name} is larger than 5 MB and was skipped`; continue; }
+        push(f.webkitRelativePath || f.relPath || f.name, await f.text());
+      } else if (/\.zip$/i.test(f.name)) (await unzipJava(f)).forEach(e => push(e.path, e.text));
+    } catch (e) { impNote = e instanceof ZipLimitError ? `${f.name}: ${e.message} Nothing was imported from it.` : `Could not read ${f.name}`; }
   }
   if (impFiles.length === before && !impNote) impNote = dup ? 'Those files are already loaded' : 'No .java files found in that selection';
   updateParseInfo();

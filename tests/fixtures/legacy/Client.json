@@ -1,0 +1,835 @@
+{
+  "app": "tervrajz",
+  "version": 1,
+  "name": "Client",
+  "routing": "ortho",
+  "nodes": [
+    {
+      "id": "rx1xaoxd",
+      "kind": "class",
+      "name": "ClientController",
+      "attrs": [
+        "- connection: ServerConnection",
+        "- router: MessageController"
+      ],
+      "methods": [
+        "+ ClientController(ServerConnection, MessageRouter):",
+        "+ start(): void",
+        "- startReadingFromServer(): void",
+        "+ send(line: String): void",
+        ""
+      ],
+      "x": -950,
+      "y": 310
+    },
+    {
+      "id": "8okyqebe",
+      "kind": "class",
+      "name": "ServerConnection",
+      "attrs": [
+        "- executor: Executor",
+        "- br: BufferedReader",
+        "- bw: BufferedWriter",
+        "- writer: SocketWriter",
+        "- reader: SocketReader"
+      ],
+      "methods": [
+        "+ connect(): void",
+        "+ startWriterThread(): void",
+        "+ readFromServer(): String",
+        "+ writeToServer(message: String): void"
+      ],
+      "x": -470,
+      "y": 340
+    },
+    {
+      "id": "7ye6kbe7",
+      "kind": "class",
+      "name": "SocketReader",
+      "attrs": [
+        "- br: BufferedReader"
+      ],
+      "methods": [
+        "+ SocketReader(br: BufferedReader):",
+        "+ readLine(): String"
+      ],
+      "x": -90,
+      "y": 400
+    },
+    {
+      "id": "16a8rgiq",
+      "kind": "class",
+      "name": "SocketWriter",
+      "attrs": [
+        "- messagesQueue: BlockingQueue<String>",
+        "- bw: BufferedWriter"
+      ],
+      "methods": [
+        "+ SocketWriter(bw: BufferedWriter):",
+        "+ run(): void",
+        "- send(line: String): void",
+        "+ addToQueue(line: String): void"
+      ],
+      "x": -340,
+      "y": 100
+    },
+    {
+      "id": "9ujrpb3n",
+      "kind": "note",
+      "text": "Connects to the server.\n\nStarts a new virtual thread for writing to the server.\n\nStarts reading from the server on receiver virtual thread.\n\nHandle Message logic and tells UI what to do.",
+      "w": 300,
+      "x": -510,
+      "y": 600,
+      "h": 150
+    },
+    {
+      "id": "ys2rtmrk",
+      "kind": "note",
+      "text": "Only job is to read from the queue and sends the strings to the server.",
+      "w": 180,
+      "x": -170,
+      "y": -30
+    },
+    {
+      "id": "vas7t5l1",
+      "kind": "class",
+      "name": "ChatScreen",
+      "attrs": [],
+      "methods": [],
+      "x": -2070,
+      "y": 430
+    },
+    {
+      "id": "f9rqyvld",
+      "kind": "class",
+      "name": "LoginPanel",
+      "attrs": [],
+      "methods": [],
+      "x": -1790,
+      "y": -110
+    },
+    {
+      "id": "czlnrzhd",
+      "kind": "class",
+      "name": "ConnectionScreen",
+      "attrs": [],
+      "methods": [],
+      "x": -2580,
+      "y": -20
+    },
+    {
+      "id": "qn176y7b",
+      "kind": "interface",
+      "name": "ChatObserver",
+      "attrs": [],
+      "methods": [],
+      "x": -1930,
+      "y": 190
+    },
+    {
+      "id": "wyunpfzf",
+      "kind": "interface",
+      "name": "AuthObserver",
+      "attrs": [],
+      "methods": [],
+      "x": -1380,
+      "y": -100
+    },
+    {
+      "id": "licksunw",
+      "kind": "interface",
+      "name": "ConnectionObserver",
+      "attrs": [],
+      "methods": [],
+      "x": -2590,
+      "y": -150
+    },
+    {
+      "id": "bxky39j9",
+      "kind": "class",
+      "name": "RegisterPanel",
+      "attrs": [],
+      "methods": [],
+      "x": -1790,
+      "y": 60
+    },
+    {
+      "id": "cqz9qn74",
+      "kind": "class",
+      "name": "AuthScreen",
+      "attrs": [],
+      "methods": [],
+      "x": -2000,
+      "y": 0
+    },
+    {
+      "id": "t7rsvxca",
+      "kind": "class",
+      "name": "RoomsPanel",
+      "attrs": [],
+      "methods": [],
+      "x": -2190,
+      "y": 320
+    },
+    {
+      "id": "rynsk29g",
+      "kind": "class",
+      "name": "ChatPanel",
+      "attrs": [],
+      "methods": [],
+      "x": -1920,
+      "y": 310
+    },
+    {
+      "id": "apsfa33e",
+      "kind": "class",
+      "name": "MainWindow",
+      "attrs": [],
+      "methods": [
+        "+ MainWindow(service: AuthService):",
+        "+ show(): void",
+        "+ onLoginSuccess(username: String): void",
+        "+ onRegisterSuccess(username: String): void"
+      ],
+      "x": -1550,
+      "y": 380
+    },
+    {
+      "id": "k9d3ewi1",
+      "kind": "note",
+      "text": "UI entry point.\nmain starts it.\n\nChanges screen from auth to chat on successfull authentication.",
+      "w": 130,
+      "x": -1420,
+      "y": 560
+    },
+    {
+      "id": "qhyloitp",
+      "kind": "class",
+      "name": "main",
+      "attrs": [],
+      "methods": [],
+      "x": -1140,
+      "y": 390
+    },
+    {
+      "id": "0513ztl2",
+      "kind": "note",
+      "text": "Application entry point.\nCreates frontend and back end, wires them together and starts both.",
+      "w": 180,
+      "x": -1200,
+      "y": 250
+    },
+    {
+      "id": "0a0yircd",
+      "kind": "note",
+      "text": "Responsible for controlling the starting of the backend.\nIts start() metod calls ServerConnections connect() metod then starts the writer thread.",
+      "w": 180,
+      "x": -930,
+      "y": 550
+    },
+    {
+      "id": "5ad4d0id",
+      "kind": "class",
+      "name": "MessageController",
+      "attrs": [],
+      "methods": [
+        "+ handleMessage(message: String): void"
+      ],
+      "x": -1020,
+      "y": 120
+    },
+    {
+      "id": "3akcby73",
+      "kind": "class",
+      "name": "MessageCodec",
+      "attrs": [],
+      "methods": [
+        "+ encode():",
+        "+ decode():"
+      ],
+      "x": -630,
+      "y": 100
+    },
+    {
+      "id": "jclyvcqk",
+      "kind": "class",
+      "name": "AuthService",
+      "attrs": [],
+      "methods": [],
+      "x": -1070,
+      "y": -20
+    },
+    {
+      "id": "8dlmt22c",
+      "kind": "class",
+      "name": "ChatService",
+      "attrs": [],
+      "methods": [],
+      "x": -890,
+      "y": -20
+    },
+    {
+      "id": "boqyjrd9",
+      "kind": "note",
+      "text": "Handles messages recived from the server and user.",
+      "w": 180,
+      "x": -1260,
+      "y": 100
+    },
+    {
+      "id": "72t4b0zt",
+      "kind": "interface",
+      "name": "AuthSubject",
+      "attrs": [],
+      "methods": [
+        "+ notifyAuthObservers(): void"
+      ],
+      "x": -1140,
+      "y": -170
+    },
+    {
+      "id": "c9v8jb1o",
+      "kind": "interface",
+      "name": "ChatSubject",
+      "attrs": [],
+      "methods": [
+        "+ notifyChatObservers():"
+      ],
+      "x": -860,
+      "y": -170
+    },
+    {
+      "id": "ho6o6pze",
+      "kind": "note",
+      "text": "LoginPanel and RegisterPanel calls AuthService on user input.\n\nAuthService calls AuthObserver (MainWindow) on Server input.",
+      "w": 180,
+      "x": -2300,
+      "y": -180
+    },
+    {
+      "id": "lx0ysluh",
+      "kind": "class",
+      "name": "RoomService",
+      "attrs": [
+        "- observers: CopyOnWriteArrayList<RoomObserver>"
+      ],
+      "methods": [],
+      "x": -710,
+      "y": -40
+    },
+    {
+      "id": "qyj1yhlh",
+      "kind": "interface",
+      "name": "RoomSubject",
+      "attrs": [],
+      "methods": [
+        "+ notifyRoomObservers(): void"
+      ],
+      "x": -630,
+      "y": -170
+    },
+    {
+      "id": "d1m2uf3j",
+      "kind": "interface",
+      "name": "RoomObserver",
+      "attrs": [
+        ""
+      ],
+      "methods": [
+        "+ onRoomCreated(room: RoomInfo): void",
+        "+ onCreateRoomFailed(reason: String): void"
+      ],
+      "x": -2330,
+      "y": 170
+    }
+  ],
+  "edges": [
+    {
+      "id": "ovn3jonb",
+      "type": "directed",
+      "from": "rx1xaoxd",
+      "to": "8okyqebe",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "toAnchor": {
+        "side": "left",
+        "t": 0.39637096774193536
+      },
+      "fromAnchor": {
+        "side": "right",
+        "t": 0.5645161290322581
+      }
+    },
+    {
+      "id": "bwdlaoqy",
+      "type": "directed",
+      "from": "8okyqebe",
+      "to": "7ye6kbe7",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "toAnchor": {
+        "side": "left",
+        "t": 0.5714285714285714
+      },
+      "fromAnchor": {
+        "side": "right",
+        "t": 0.55
+      }
+    },
+    {
+      "id": "2ofyfyg4",
+      "type": "directed",
+      "from": "8okyqebe",
+      "to": "16a8rgiq",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "toAnchor": {
+        "side": "bottom",
+        "t": 0.34375
+      },
+      "fromAnchor": {
+        "side": "top",
+        "t": 0.78125
+      }
+    },
+    {
+      "id": "upfcr6e7",
+      "type": "note",
+      "from": "ys2rtmrk",
+      "to": "t03x2no8",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "fromAnchor": {
+        "side": "bottom",
+        "t": 0.5
+      },
+      "toAnchor": {
+        "side": "top",
+        "t": 0.6976744186046512
+      }
+    },
+    {
+      "id": "ftejfnae",
+      "type": "realize",
+      "from": "czlnrzhd",
+      "to": "licksunw",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "fromAnchor": {
+        "side": "top",
+        "t": 0.5
+      },
+      "toAnchor": {
+        "side": "bottom",
+        "t": 0.5
+      }
+    },
+    {
+      "id": "qaxo38ef",
+      "type": "directed",
+      "from": "cqz9qn74",
+      "to": "f9rqyvld",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "toAnchor": {
+        "side": "bottom",
+        "t": 0.5
+      },
+      "fromAnchor": {
+        "side": "top",
+        "t": 0.7333333333333333
+      }
+    },
+    {
+      "id": "32wlwjkj",
+      "type": "directed",
+      "from": "cqz9qn74",
+      "to": "bxky39j9",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    },
+    {
+      "id": "8uao769c",
+      "type": "realize",
+      "from": "rynsk29g",
+      "to": "qn176y7b",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    },
+    {
+      "id": "brnebd2x",
+      "type": "inherit",
+      "from": "vas7t5l1",
+      "to": "t7rsvxca",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "toAnchor": {
+        "side": "bottom",
+        "t": 0.5
+      },
+      "fromAnchor": {
+        "side": "top",
+        "t": 0.36666666666666664
+      }
+    },
+    {
+      "id": "qwfqrygs",
+      "type": "inherit",
+      "from": "vas7t5l1",
+      "to": "rynsk29g",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "toAnchor": {
+        "side": "bottom",
+        "t": 0.5
+      },
+      "fromAnchor": {
+        "side": "top",
+        "t": 0.7333333333333333
+      }
+    },
+    {
+      "id": "l32jixf5",
+      "type": "note",
+      "from": "k9d3ewi1",
+      "to": "apsfa33e",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "fromAnchor": {
+        "side": "top",
+        "t": 0.5
+      },
+      "toAnchor": {
+        "side": "bottom",
+        "t": 0.5
+      }
+    },
+    {
+      "id": "1dh2e4la",
+      "type": "note",
+      "from": "0513ztl2",
+      "to": "qhyloitp",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    },
+    {
+      "id": "rjns7aea",
+      "type": "directed",
+      "from": "qhyloitp",
+      "to": "apsfa33e",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    },
+    {
+      "id": "cn2lx9cn",
+      "type": "directed",
+      "from": "qhyloitp",
+      "to": "rx1xaoxd",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "toAnchor": {
+        "side": "left",
+        "t": 0.6049723756906077
+      },
+      "fromAnchor": {
+        "side": "right",
+        "t": 0.5
+      }
+    },
+    {
+      "id": "kx86xntc",
+      "type": "note",
+      "from": "0a0yircd",
+      "to": "rx1xaoxd",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    },
+    {
+      "id": "qnrksfpa",
+      "type": "directed",
+      "from": "rx1xaoxd",
+      "to": "5ad4d0id",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    },
+    {
+      "id": "qjw2gi02",
+      "type": "directed",
+      "from": "5ad4d0id",
+      "to": "3akcby73",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    },
+    {
+      "id": "peelvw2a",
+      "type": "directed",
+      "from": "5ad4d0id",
+      "to": "jclyvcqk",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "toAnchor": {
+        "side": "bottom",
+        "t": 0.6
+      },
+      "fromAnchor": {
+        "side": "top",
+        "t": 0.15625
+      }
+    },
+    {
+      "id": "r2z30l3b",
+      "type": "directed",
+      "from": "5ad4d0id",
+      "to": "8dlmt22c",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "toAnchor": {
+        "side": "bottom",
+        "t": 0.5
+      },
+      "fromAnchor": {
+        "side": "top",
+        "t": 0.640625
+      }
+    },
+    {
+      "id": "ujhzyfcd",
+      "type": "note",
+      "from": "boqyjrd9",
+      "to": "5ad4d0id",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    },
+    {
+      "id": "b4t48kqx",
+      "type": "realize",
+      "from": "jclyvcqk",
+      "to": "72t4b0zt",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    },
+    {
+      "id": "cwnd3eww",
+      "type": "realize",
+      "from": "8dlmt22c",
+      "to": "c9v8jb1o",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "toAnchor": {
+        "side": "bottom",
+        "t": 0.5
+      },
+      "fromAnchor": {
+        "side": "top",
+        "t": 0.6
+      }
+    },
+    {
+      "id": "zy7u0ta6",
+      "type": "note",
+      "from": "9ujrpb3n",
+      "to": "8okyqebe",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    },
+    {
+      "id": "jqksxkr4",
+      "type": "realize",
+      "from": "apsfa33e",
+      "to": "wyunpfzf",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "fromAnchor": {
+        "side": "top",
+        "t": 0.6
+      },
+      "toAnchor": {
+        "side": "bottom",
+        "t": 0.5333333333333333
+      }
+    },
+    {
+      "id": "nhltjr7l",
+      "type": "directed",
+      "from": "72t4b0zt",
+      "to": "wyunpfzf",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "toAnchor": {
+        "side": "top",
+        "t": 0.5
+      },
+      "fromAnchor": {
+        "side": "left",
+        "t": 0.5
+      }
+    },
+    {
+      "id": "sgz6tjni",
+      "type": "directed",
+      "from": "cqz9qn74",
+      "to": "jclyvcqk",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    },
+    {
+      "id": "vzn5i9it",
+      "type": "note",
+      "from": "ho6o6pze",
+      "to": "r4wdiwt9",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "fromAnchor": {
+        "side": "right",
+        "t": 0.5
+      },
+      "toAnchor": {
+        "side": "left",
+        "t": 0.3333333333333333
+      }
+    },
+    {
+      "id": "2uszqrng",
+      "type": "realize",
+      "from": "f9rqyvld",
+      "to": "wyunpfzf",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "fromAnchor": {
+        "side": "right",
+        "t": 0.5
+      },
+      "toAnchor": {
+        "side": "left",
+        "t": 0.3125
+      }
+    },
+    {
+      "id": "cnpfmo28",
+      "type": "realize",
+      "from": "bxky39j9",
+      "to": "wyunpfzf",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "fromAnchor": {
+        "side": "right",
+        "t": 0.5
+      },
+      "toAnchor": {
+        "side": "bottom",
+        "t": 0.2
+      }
+    },
+    {
+      "id": "4qpnxpkp",
+      "type": "directed",
+      "from": "5ad4d0id",
+      "to": "lx0ysluh",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "toAnchor": {
+        "side": "bottom",
+        "t": 0.5
+      },
+      "fromAnchor": {
+        "side": "top",
+        "t": 0.90625
+      }
+    },
+    {
+      "id": "lzkzwn7r",
+      "type": "realize",
+      "from": "lx0ysluh",
+      "to": "qyj1yhlh",
+      "label": "",
+      "fromMult": "",
+      "toMult": "",
+      "toAnchor": {
+        "side": "bottom",
+        "t": 0.5
+      },
+      "fromAnchor": {
+        "side": "top",
+        "t": 0.7333333333333333
+      }
+    },
+    {
+      "id": "6pbazygj",
+      "type": "realize",
+      "from": "t7rsvxca",
+      "to": "d1m2uf3j",
+      "label": "",
+      "fromMult": "",
+      "toMult": ""
+    }
+  ],
+  "groups": [
+    {
+      "x": -400,
+      "y": 80,
+      "w": 430,
+      "h": 230,
+      "id": "t03x2no8",
+      "label": "writer virtual thread",
+      "color": "amber"
+    },
+    {
+      "x": -2640,
+      "y": -230,
+      "w": 1060,
+      "h": 1030,
+      "id": "znj31ndl",
+      "label": "Swing EDT thread",
+      "color": "violet"
+    },
+    {
+      "x": -1570,
+      "y": -290,
+      "w": 1870,
+      "h": 1090,
+      "id": "yhzlh0gj",
+      "label": "Main thread",
+      "color": "gray"
+    },
+    {
+      "x": -2040,
+      "y": -160,
+      "w": 430,
+      "h": 310,
+      "id": "r4wdiwt9",
+      "label": "Auth",
+      "color": "lemon"
+    }
+  ],
+  "hideGroups": false
+}
