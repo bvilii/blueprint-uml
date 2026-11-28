@@ -37,6 +37,8 @@ export interface RNode {
   /** shared objects: thread-safety, and the lane each of whose instances has its own copy */
   badge?: Badge | null;
   owner?: string | null;
+  /** shared objects: access arrows folded into a "used by" list (shown on hover or selection) */
+  collapsed?: boolean;
   /** class diagrams: the threads this class runs in (worked out from thread diagrams; not stored) */
   tags?: { name: string; color: GroupColor }[];
   /** instance view only: which example instance this copy is, and the id it is a copy of */

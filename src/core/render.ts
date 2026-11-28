@@ -2,6 +2,7 @@ import type { Doc, REdge, RGroup, RNode } from './doc';
 import { CP, DB_RY, GTAB, LH, PX, VIS_CLASS, sharedZone, visibleGroups, type Geom, type MemberLine } from './geometry';
 import { ARCH_KINDS, isArchKind } from '../model/types';
 import { F_BADGE, F_GLABEL, F_NOTE, tw } from './measure';
+import { routeThreads, type Route } from './threadRoute';
 import { computeEnds, edgePoints, MARK_LEN, unit, type EndRec, type Pt } from './routing';
 import { ARCH, ETYPES, GCOLORS, esc, safeColor } from './vocab';
 
@@ -58,6 +59,7 @@ ${laneCss}
 .sh-name{font:600 13px var(--f-ui);fill:var(--ink)}
 .sh-mem{font:400 11px var(--f-mono);fill:var(--muted)}
 .sh-owner{font:500 10.5px var(--f-ui);fill:var(--muted)}
+.sh-used{font:500 10.5px var(--f-ui);fill:var(--accent)}
 .bd{font:500 10.5px var(--f-ui)}
 .bd-safe .bd-chip{fill:var(--kb-interface);stroke:var(--k-interface)}.bd-safe .bd{fill:var(--k-interface)}
 .bd-confined .bd-chip{fill:var(--gb-gray);stroke:var(--gs-gray)}.bd-confined .bd{fill:var(--gt-gray)}
@@ -94,6 +96,10 @@ export interface RenderCtx {
   /** filled with each edge's raw end-to-end points (interactive only) */
   edgeRaw?: Map<string, Pt[]>;
   ends?: Map<string, EndRec>;
+  /** thread diagrams: shared objects whose folded access arrows are shown (hovered or selected) */
+  peek?: Set<string>;
+  /** thread diagrams: routes around the boxes, with label places (filled by renderWorld) */
+  routes?: Map<string, Route>;
 }
 
 function memRows(list: MemberLine[], y0: number): string {
@@ -251,6 +257,7 @@ function sharedBox(ctx: RenderCtx, n: RNode, g: Geom): string {
   s += `<text class="sh-name" x="${w / 2}" y="${y}" text-anchor="middle">${esc(S2.name)}</text>`;
   if (S2.member) { y += 16; s += `<text class="sh-mem" x="${w / 2}" y="${y}" text-anchor="middle">${esc(S2.member)}</text>`; }
   if (S2.owner) { y += 15; s += `<text class="sh-owner" x="${w / 2}" y="${y}" text-anchor="middle">${esc(S2.owner)}</text>`; }
+  if (S2.usedBy.length) { y += 4; S2.usedBy.forEach(l => { y += 14; s += `<text class="sh-used" x="${w / 2}" y="${y}" text-anchor="middle">${esc(l.text)}</text>`; }); }
   const warn = st.cls === 'bd-warn', cw = Math.ceil(tw(st.text, F_BADGE)) + (warn ? 30 : 16), cx = (w - cw) / 2, cy = h - 25;
   s += `<g class="${st.cls}"><title>${esc(st.tip)}</title><rect class="bd-chip" x="${cx}" y="${cy}" width="${cw}" height="17" rx="8.5"/>`;
   if (warn) s += `<path class="bd-icon" d="M${cx + 13},${cy + 3.5} L${cx + 18},${cy + 13} H${cx + 8} Z M${cx + 12.4},${cy + 7} V${cy + 10} H${cx + 13.6} V${cy + 7} Z" fill-rule="evenodd"/>`;
@@ -295,7 +302,9 @@ function midOf(pts: Pt[]): { p: Pt; u: Pt } {
 }
 
 function renderEdge(ctx: RenderCtx, e: REdge): string {
-  const raw = edgePoints(ctx.doc, ctx.geom, ctx.ends!, e); if (!raw) return '';
+  const R = ctx.routes?.get(e.id);
+  if (ctx.routes && !R) return '';   // a folded access arrow, or one whose ends are not shown
+  const raw = R ? R.pts : edgePoints(ctx.doc, ctx.geom, ctx.ends!, e); if (!raw) return '';
   if (ctx.interactive) ctx.edgeRaw?.set(e.id, raw);
   const T = ETYPES[e.type] || ETYPES.assoc;
   const pts = raw.map(p => p.slice() as Pt);
@@ -322,6 +331,12 @@ function renderEdge(ctx: RenderCtx, e: REdge): string {
   if (e.fromMult) s += multAt(P0, uStart, e.fromMult);
   if (e.toMult) s += multAt(P1, uEnd, e.toMult);
   // hand-offs carry their icon in the middle of the line
+  if (R) {
+    // thread diagrams: the router already found a free place for the icon and the label
+    if (R.icon && T.icon) s += `<g class="ed-icon" transform="translate(${R.icon[0].toFixed(1)},${R.icon[1].toFixed(1)})"><circle r="8.5"/><path${e.type === 'signal' ? ' class="f"' : ''} d="${T.icon}"/></g>`;
+    if (e.label && R.label) s += `<text class="ed-label" x="${R.label.x.toFixed(1)}" y="${R.label.y.toFixed(1)}" text-anchor="${R.label.anchor}">${esc(e.label)}</text>`;
+    return s + '</g>';
+  }
   const mid = T.icon ? midOf(raw) : null;
   if (mid && T.icon) s += `<g class="ed-icon" transform="translate(${mid.p[0].toFixed(1)},${mid.p[1].toFixed(1)})"><circle r="8.5"/><path${e.type === 'signal' ? ' class="f"' : ''} d="${T.icon}"/></g>`;
   if (e.label) {
@@ -365,6 +380,12 @@ export function renderWorld(ctx: RenderCtx): string {
   const zone = sharedZone(doc, ctx.geom);
   if (zone) s += `<g class="szone" pointer-events="none"><rect class="sz-box" x="${zone.x1}" y="${zone.y1}" width="${zone.x2 - zone.x1}" height="${zone.y2 - zone.y1}" rx="12"/><text class="sz-label" x="${zone.x1 + 14}" y="${zone.y1 + 20}">SHARED OBJECTS</text></g>`;
   for (const gp of [...visibleGroups(doc)].sort((a, b) => b.w * b.h - a.w * a.h)) s += renderGroup(ctx, gp);
+  if (doc.type === 'threads') {
+    // folded access arrows stay hidden unless their shared object is hovered or selected (or the arrow itself is selected)
+    const folded = (id: string) => { const n = doc.nodes.find(x => x.id === id); return n?.kind === 'shared' && !!n.collapsed && !ctx.peek?.has(id); };
+    const shown = doc.edges.filter(e => !(ETYPES[e.type]?.access && (folded(e.from) || folded(e.to)) && !ctx.selE?.has(e.id)));
+    ctx.routes = routeThreads(doc, ctx.geom, shown);
+  }
   for (const e of doc.edges) s += renderEdge(ctx, e);
   for (const n of doc.nodes) s += renderNode(ctx, n, ctx.geom.get(n.id)!);
   if (ctx.interactive && ctx.selE?.size === 1 && !ctx.selN?.size) {

@@ -28,7 +28,7 @@ export function toDoc(project: Project, diagram: Diagram): Doc {
     if (!e) continue;
     if (n.role) {
       const r: RNode = { id: n.id, kind: n.role, elementId: e.id, name: e.name, member: n.member || '', x: n.x, y: n.y };
-      if (n.role === 'step') r.lane = n.laneId ?? null; else { r.badge = n.badge ?? null; r.owner = n.owner ?? null; }
+      if (n.role === 'step') r.lane = n.laneId ?? null; else { r.badge = n.badge ?? null; r.owner = n.owner ?? null; if (n.collapsed) r.collapsed = true; }
       placed.push([n.z ?? placed.length, r]);
       continue;
     }
@@ -121,7 +121,7 @@ export function fromDoc(project: Project, doc: Doc): void {
       if (!e) { e = { id: n.elementId || uid(), kind: 'class', name: n.name || '', attrs: [], methods: [] }; elements.set(e.id, e); n.elementId = e.id; }
       e.name = n.name || e.name;
       const dn: Diagram['nodes'][number] = { id: n.id, elementId: e.id, x: n.x, y: n.y, z, role: n.kind, member: n.member || '' };
-      if (n.kind === 'step') dn.laneId = n.lane ?? null; else { dn.badge = n.badge ?? null; dn.owner = n.owner ?? null; }
+      if (n.kind === 'step') dn.laneId = n.lane ?? null; else { dn.badge = n.badge ?? null; dn.owner = n.owner ?? null; if (n.collapsed) dn.collapsed = true; }
       diagram.nodes.push(dn);
       return;
     }

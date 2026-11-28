@@ -18,7 +18,7 @@ export interface Geom {
   lane?: { headH: number; info: string; life: NoteLine[] };
   /** steps and shared objects: their text lines */
   step?: { cls: string; method: string };
-  shared?: { name: string; member: string; owner: string };
+  shared?: { name: string; member: string; owner: string; usedBy: NoteLine[] };
 }
 
 export const LANE_MIN_W = 160;
@@ -40,11 +40,28 @@ function stepGeom(n: RNode): Geom {
   const w = Math.ceil(Math.max(140, tw(cls, F_AKIND) + 30, tw(method, F_STEPM) + 30) / 10) * 10;
   return { x: n.x, y: n.y, w, h: method ? 46 : 32, step: { cls, method } };
 }
-function sharedGeom(n: RNode, owner: string): Geom {
+function sharedGeom(n: RNode, owner: string, used: string): Geom {
   const name = n.name || 'Object', member = (n.member || '').trim();
   const w = Math.ceil(Math.max(170, tw(name, F_SNAME) + 34, tw(member, F_AKIND) + 34, tw(owner, F_BADGE) + 34) / 10) * 10;
-  const h = 26 + (member ? 16 : 0) + (owner ? 15 : 0) + 30;
-  return { x: n.x, y: n.y, w, h, shared: { name, member, owner } };
+  const usedBy = used ? wrapText(used, w - 24, F_BADGE) : [];
+  const h = 26 + (member ? 16 : 0) + (owner ? 15 : 0) + usedBy.length * 14 + (usedBy.length ? 4 : 0) + 30;
+  return { x: n.x, y: n.y, w, h, shared: { name, member, owner, usedBy } };
+}
+
+/** "used by: client reader (R/W), client writer (R)": the lanes behind a shared object's access arrows */
+export function usedByText(doc: Doc, n: RNode): string {
+  const by = new Map<string, Set<string>>();
+  for (const e of doc.edges) {
+    const how = e.type === 'reads' ? ['R'] : e.type === 'writes' ? ['W'] : e.type === 'readwrite' ? ['R', 'W'] : null;
+    if (!how || (e.from !== n.id && e.to !== n.id)) continue;
+    const other = doc.nodes.find(x => x.id === (e.from === n.id ? e.to : e.from));
+    const lane = other?.kind === 'lane' ? other : other?.kind === 'step' && other.lane ? doc.nodes.find(x => x.id === other.lane) : other;
+    const name = lane?.name || 'thread';
+    if (!by.has(name)) by.set(name, new Set());
+    how.forEach(h => by.get(name)!.add(h));
+  }
+  if (!by.size) return '';
+  return 'used by: ' + [...by].map(([k, v]) => `${k} (${['R', 'W'].filter(x => v.has(x)).join('/')})`).join(', ');
 }
 
 export function parseLine(raw: string): MemberLine {
@@ -90,7 +107,7 @@ export function nodeGeom(n: RNode, doc?: Doc): Geom {
   if (n.kind === 'step') return stepGeom(n);
   if (n.kind === 'shared') {
     const lane = n.owner ? doc?.nodes.find(x => x.id === n.owner || x.base === n.owner && x.inst === n.inst) : null;
-    return sharedGeom(n, lane ? (n.inst ? `of ${lane.name || 'thread'}` : `one per ${lane.name || 'thread'}`) : '');
+    return sharedGeom(n, lane ? (n.inst ? `of ${lane.name || 'thread'}` : `one per ${lane.name || 'thread'}`) : '', n.collapsed && doc ? usedByText(doc, n) : '');
   }
   if (isArchKind(n.kind)) return archGeom(n as RNode & { kind: ArchKind });
   if (n.kind === 'note') {

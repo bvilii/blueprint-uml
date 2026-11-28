@@ -135,6 +135,12 @@ export function initPointer(): void {
     drag = { type: 'marquee', start: p, cur: p, baseN: keep ? new Set(S.selN) : new Set() };
   });
 
+  // hovering a shared object shows its folded access arrows
+  svg.addEventListener('pointerover', ev => {
+    const id = (ev.target as Element).closest<HTMLElement>('[data-node]')?.dataset.node || null;
+    const n = id ? nodeById(id) : null, want = n?.kind === 'shared' && n.collapsed ? n.id : null;
+    if (want !== S.hover) { S.hover = want; render(); }
+  });
   svg.addEventListener('pointermove', ev => {
     if (!pointers.has(ev.pointerId)) return;
     pointers.set(ev.pointerId, [ev.clientX, ev.clientY]);

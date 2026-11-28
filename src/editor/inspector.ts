@@ -212,6 +212,7 @@ function threadInspector(n: RNode, focusName?: boolean): void {
       <label class="fld"><span>Field or instance</span><input class="in" id="iMember" spellcheck="false" placeholder="messageQueue : BlockingQueue" value="${esc(n.member || '')}"></label>
       <div class="fld"><span>Thread-safety</span><div class="elist" id="iBadge">${(['', 'immutable', 'volatile', 'concurrent', 'locked', 'confined'] as const).map(b => `<button class="eopt${(n.badge || '') === b ? ' on' : ''}" data-b="${b}">${b ? BADGE_TEXT[b] : 'none yet'}<small>${b ? esc(BADGE_HELP[b]) : ''}</small></button>`).join('')}</div></div>
       <label class="fld"><span>Each thread has its own copy</span><select class="in" id="iOwner"><option value="">no, one shared object</option>${lanes.map(l => `<option value="${esc(l.id)}"${n.owner === l.id ? ' selected' : ''}>yes, one per ${esc(l.name || 'thread')}</option>`).join('')}</select></label>
+      <label class="fld" style="flex-direction:row;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="iFold"${n.collapsed ? ' checked' : ''} style="accent-color:var(--accent);width:15px;height:15px"><span style="text-transform:none;letter-spacing:0;font-size:13px;color:var(--ink)">Fold access arrows into a “used by” list</span></label>
       <p class="muted" id="iStatus" style="margin:0;font-size:12.5px"></p>
       ${actions}`;
     $('#iStatus').textContent = st.tip;
@@ -222,6 +223,7 @@ function threadInspector(n: RNode, focusName?: boolean): void {
       const b = (ev.target as Element).closest<HTMLElement>('[data-b]'); if (!b || b.dataset.b === (n.badge || '')) return;
       pushUndo(); n.badge = (b.dataset.b || null) as RNode['badge']; changed(); buildInspector();
     };
+    $<HTMLInputElement>('#iFold').onchange = ev => { pushUndo(); n.collapsed = (ev.target as HTMLInputElement).checked || undefined; if (!n.collapsed) delete n.collapsed; changed(); buildInspector(); };
     $<HTMLSelectElement>('#iOwner').onchange = ev => { pushUndo(); n.owner = (ev.target as HTMLSelectElement).value || null; changed(); buildInspector(); };
     if (focusName) setTimeout(() => { const c = $<HTMLInputElement>('#iCls'); c.focus(); c.select(); }, 0);
   }

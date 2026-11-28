@@ -94,6 +94,8 @@ export interface DiagramNode {
   badge?: Badge | null;
   /** a shared object that each instance of this lane has its own copy of (e.g. each writer's queue) */
   owner?: string | null;
+  /** a shared object whose access arrows are folded into a "used by" list */
+  collapsed?: boolean;
 }
 /** A lane: one thread type placed on a thread diagram. */
 export interface DiagramLane { id: string; threadId: string; x: number; y: number; w: number; h: number; z?: number }

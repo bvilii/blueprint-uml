@@ -31,7 +31,8 @@ export function renderNow(): void {
   // anything attached to a note is a note link; older diagrams may have used another type
   d.edges.forEach(e => { if (isNoteEdge(e)) { if (e.type !== 'note') e.type = 'note'; } else if (e.type === 'note') e.type = plainLine(); });
   S.geom = computeGeom(d);
-  const ctx: RenderCtx = { doc: d, geom: S.geom, interactive: true, selN: S.selN, selE: S.selE, selG: S.selG, k: S.view.k, edgeRaw: S.edgeRaw };
+  const peek = new Set([...S.selN, ...(S.hover ? [S.hover] : [])]);
+  const ctx: RenderCtx = { doc: d, geom: S.geom, interactive: true, selN: S.selN, selE: S.selE, selG: S.selG, k: S.view.k, edgeRaw: S.edgeRaw, peek };
   refs.world.innerHTML = renderWorld(ctx);
   S.ends = ctx.ends!;
   applyView();

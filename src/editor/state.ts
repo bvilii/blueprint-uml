@@ -22,6 +22,8 @@ export const S = {
   view: { x: 0, y: 0, k: 1 },
   /** thread diagrams: instance view is on (the open doc is then a derived copy, see instances.ts) */
   inst: false,
+  /** thread diagrams: the shared object under the mouse (its folded access arrows are shown) */
+  hover: null as string | null,
 };
 
 /** the open diagram (always set once the app has started) */
