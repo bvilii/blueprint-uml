@@ -62,7 +62,7 @@ describe('architecture model', () => {
     const raw = JSON.parse(serializeProject(p));
     expect(raw.schemaVersion).toBe(1);
     expect(readProjectFile(raw).elements[0].name).toBe('A');
-    expect(() => readProjectFile({ ...raw, schemaVersion: 4 })).toThrow(FileFormatError);
+    expect(() => readProjectFile({ ...raw, schemaVersion: 5 })).toThrow(FileFormatError);
   });
 
   it('unknown kinds and arrow types from a file fall back to safe ones; text stays text', () => {

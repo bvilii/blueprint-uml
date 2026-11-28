@@ -7,8 +7,8 @@ import type { Diagram, DiagramType, Folder, Project } from './types';
    the persisted model, so they are easy to test. Projects never share anything with each other.
    ------------------------------------------------------------------------------------------------ */
 
-/** The diagram types that can be created. ('state' is reserved for Phase 4.) */
-export const CREATABLE_TYPES: DiagramType[] = ['class', 'architecture', 'threads', 'sequence'];
+/** The diagram types that can be created. */
+export const CREATABLE_TYPES: DiagramType[] = ['class', 'architecture', 'threads', 'sequence', 'state'];
 export const TYPE_INFO: Record<DiagramType, { label: string; hint: string }> = {
   class: { label: 'Class diagram', hint: 'Classes, interfaces, enums, records and how they relate' },
   architecture: { label: 'Architecture diagram', hint: 'Components, containers, databases and machines' },

@@ -1,6 +1,6 @@
 import type { RNode } from '../core/doc';
-import { bbox, computeGeom, contentBox, contents, GTAB, nodeGeom, visibleGroups } from '../core/geometry';
-import { renderWorld, type RenderCtx } from '../core/render';
+import { bbox, computeGeom, contents, GTAB, nodeGeom, visibleGroups } from '../core/geometry';
+import { diagramBox, renderWorld, type RenderCtx } from '../core/render';
 import { uid } from '../model/ids';
 import { EDGE_TYPES_FOR, GCOLORS, NODE_KINDS_FOR, clamp } from '../core/vocab';
 import { isArchKind } from '../model/types';
@@ -20,6 +20,10 @@ export const hooks = {
   persistView: (): void => {},
   /** the project's classes, for picking the class of a step or shared object */
   elements: (): { id: string; name: string }[] => [],
+  /** every element (classes and architecture boxes) and the thread types, for sequence participants */
+  allElements: (): { id: string; name: string; kind: string }[] => [],
+  threads: (): { id: string; name: string; color: string }[] => [],
+  seqInspector: (): void => {},
 };
 
 /* ---------- render ---------- */
@@ -32,11 +36,11 @@ export function renderNow(): void {
   d.edges.forEach(e => { if (isNoteEdge(e)) { if (e.type !== 'note') e.type = 'note'; } else if (e.type === 'note') e.type = plainLine(); });
   S.geom = computeGeom(d);
   const peek = new Set([...S.selN, ...(S.hover ? [S.hover] : [])]);
-  const ctx: RenderCtx = { doc: d, geom: S.geom, interactive: true, selN: S.selN, selE: S.selE, selG: S.selG, k: S.view.k, edgeRaw: S.edgeRaw, peek };
+  const ctx: RenderCtx = { doc: d, geom: S.geom, interactive: true, selN: S.selN, selE: S.selE, selG: S.selG, k: S.view.k, edgeRaw: S.edgeRaw, peek, selSeq: S.seqSel };
   refs.world.innerHTML = renderWorld(ctx);
   S.ends = ctx.ends!;
   applyView();
-  $('#empty').hidden = d.nodes.length > 0 || visibleGroups(d).length > 0;
+  $('#empty').hidden = d.nodes.length > 0 || visibleGroups(d).length > 0 || !!d.seq?.participants.length;
   hooks.updateGroupToggle();
   ($('#undoBtn') as HTMLButtonElement).disabled = !S.undo.length;
   ($('#redoBtn') as HTMLButtonElement).disabled = !S.redo.length;
@@ -50,9 +54,9 @@ export function applyView(): void {
 }
 
 /* ---------- history ---------- */
-export const snap = (): string => { const d = doc(); return JSON.stringify({ nodes: d.nodes, edges: d.edges, groups: d.groups || [], routing: d.routing }); };
+export const snap = (): string => { const d = doc(); return JSON.stringify({ nodes: d.nodes, edges: d.edges, groups: d.groups || [], routing: d.routing, seq: d.seq }); };
 export function pushUndo(s?: string): void { S.undo.push(s || snap()); if (S.undo.length > 150) S.undo.shift(); S.redo = []; }
-function restore(s: string): void { const o = JSON.parse(s), d = doc(); d.nodes = o.nodes; d.edges = o.edges; d.groups = o.groups || []; d.routing = o.routing || d.routing; }
+function restore(s: string): void { const o = JSON.parse(s), d = doc(); d.nodes = o.nodes; d.edges = o.edges; d.groups = o.groups || []; d.routing = o.routing || d.routing; if (o.seq) d.seq = o.seq; }
 export function undo(): void { if (!S.undo.length) return; S.redo.push(snap()); restore(S.undo.pop()!); pruneSel(); changed(); hooks.buildInspector(); }
 export function redo(): void { if (!S.redo.length) return; S.undo.push(snap()); restore(S.redo.pop()!); pruneSel(); changed(); hooks.buildInspector(); }
 function pruneSel(): void {
@@ -86,7 +90,7 @@ export function zoomCenter(f: number): void { const r = refs.svg.getBoundingClie
 export function fitView(): void {
   const d = doc();
   S.geom = computeGeom(d);
-  const r = refs.svg.getBoundingClientRect(), b = contentBox(d, S.geom), v = S.view;
+  const r = refs.svg.getBoundingClientRect(), b = diagramBox(d, S.geom), v = S.view;
   if (!b) { v.x = r.width / 2; v.y = r.height / 2; v.k = 1; applyView(); return; }
   const inspW = !refs.insp.hidden && r.width > 640 ? 320 : 0;
   const pad = 56, W = r.width - inspW - pad * 2, H = r.height - pad * 2;
@@ -100,6 +104,7 @@ export function fitView(): void {
 /* ---------- editing ops ---------- */
 export function addNode(kind: RNode['kind'], at?: [number, number]): RNode | null {
   if (S.inst) { toast('Switch back to the type view to add things'); return null; }
+  if (doc().type === 'sequence') { seqAdd(kind as string); return null; }
   pushUndo();
   const p = at || centerWorld();
   if (kind === 'lane' || kind === 'step' || kind === 'shared') return addThreadPart(kind, at);
@@ -108,6 +113,7 @@ export function addNode(kind: RNode['kind'], at?: [number, number]): RNode | nul
     component: 'Component', container: 'Container', database: 'Database', external: 'External system', person: 'User', machine: 'Server',
   };
   const n: RNode = kind === 'note' ? { id: uid(), kind, text: 'Note', w: 180, x: 0, y: 0 } :
+    kind === 'state' || kind === 'initial' || kind === 'final' ? { id: uid(), kind, name: kind === 'state' ? 'State' : '', x: 0, y: 0 } :
     isArchKind(kind) ? { id: uid(), kind, name: names[kind], tech: '', description: '', x: 0, y: 0 } :
     { id: uid(), kind, name: names[kind], attrs: kind === 'enum' ? ['FIRST', 'SECOND'] : kind === 'record' ? ['- id: long'] : [], methods: [], x: 0, y: 0 };
   const g = nodeGeom(n);
@@ -177,7 +183,11 @@ export function addEdge(from: string, to: string, type?: EdgeType) {
   doc().edges.push(e);
   return e;
 }
+/** the sequence editor plugs in its own adding and deleting */
+export const seqHooks = { add: (_k: string): void => {}, del: (): void => {} };
+const seqAdd = (k: string) => seqHooks.add(k);
 export function deleteSelection(): void {
+  if (doc().type === 'sequence') { seqHooks.del(); return; }
   const { selN, selE, selG } = S;
   if (!selN.size && !selE.size && !selG.size) return;
   const d = doc();

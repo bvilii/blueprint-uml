@@ -42,7 +42,7 @@ test('folders nest, diagrams get a type, and everything is still there after reo
   await expect(page.locator('#folderCrumb')).toHaveText('Backend / Services');
 
   await menu(page, proj, 'new:sequence'); await typeName(page, 'Login flow');
-  await expect(page.locator('#edgeTypeBtn')).toBeHidden();   // sequence diagrams have no line types of their own yet
+  await expect(page.locator('#tools [data-add="participant"]')).toBeVisible();   // its own tools (Phase 4)
   await menu(page, proj, 'new:threads'); await typeName(page, 'Threads');
   await expect(page.locator('body')).toHaveAttribute('data-dtype', 'threads');
   await expect(page.locator('#tools [data-add="lane"]')).toBeVisible();   // its own parts (Phase 3)

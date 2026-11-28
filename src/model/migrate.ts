@@ -17,6 +17,8 @@ export const MIGRATIONS: Record<number, (file: any) => any> = {
   // 1 → 2 adds architecture elements and arrows; nothing in a version 1 file changes
   1: file => file,
   // 2 → 3 adds thread types, lanes and thread arrows; diagrams get an empty list of arrows
+  // 3 → 4 adds sequence and state diagrams
+  3: file => ({ ...file, project: { ...file.project, diagrams: (file.project?.diagrams || []).map((d: any) => ({ ...d, participants: d.participants || [], messages: Array.isArray(d.messages) ? d.messages : [], states: d.states || [] })) } }),
   2: file => ({ ...file, project: { ...file.project, diagrams: (file.project?.diagrams || []).map((d: any) => ({ ...d, lanes: Array.isArray(d.lanes) ? d.lanes : [], links: Array.isArray(d.links) ? d.links : [] })) } }),
 };
 
@@ -74,7 +76,8 @@ export function normalizeProject(p: any): Project {
 export function neededSchemaVersion(p: Project): number {
   const arch = p.elements.some(e => isArchKind(e.kind)) || p.relations.some(r => (ARCH_RELATIONS as string[]).includes(r.type));
   const threads = p.threads.length > 0 || p.diagrams.some(d => d.lanes.length || d.links.length || d.nodes.some(n => n.role));
-  return threads ? 3 : arch ? 2 : 1;
+  const seq = p.diagrams.some(d => d.participants.length || d.messages.length || d.states.length);
+  return seq ? 4 : threads ? 3 : arch ? 2 : 1;
 }
 
 export function toProjectFile(project: Project): ProjectFile {

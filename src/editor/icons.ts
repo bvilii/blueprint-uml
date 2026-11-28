@@ -40,7 +40,11 @@ export const ARCH_ICONS: Record<import('../model/types').ArchKind, string> = {
 };
 
 /** thread diagram tools */
-export const THREAD_ICONS: Record<'lane' | 'step' | 'shared' | 'inst', string> = {
+export const THREAD_ICONS: Record<'lane' | 'step' | 'shared' | 'inst' | 'participant' | 'state' | 'initial' | 'final', string> = {
+  participant: svg(`<rect x="3" y="1.5" width="10" height="4.5" rx="1" ${S}/><path d="M8 6v8.5" ${S} stroke-dasharray="1.6 1.4"/>`),
+  state: svg(`<rect x="1.5" y="4" width="13" height="8" rx="4" ${S}/>`),
+  initial: svg(`<circle cx="8" cy="8" r="4.5" fill="currentColor"/>`),
+  final: svg(`<circle cx="8" cy="8" r="5.5" ${S}/><circle cx="8" cy="8" r="3" fill="currentColor"/>`),
   lane: svg(`<rect x="2" y="1.5" width="5" height="13" rx="1" ${S}/><rect x="9" y="1.5" width="5" height="13" rx="1" ${S}/><path d="M2 4.5h5M9 4.5h5" ${S}/>`),
   step: svg(`<rect x="2" y="4.5" width="12" height="7" rx="1.5" ${S}/><path d="M4 4.5v7" ${S} stroke-width="2"/>`),
   shared: svg(`<rect x="3.5" y="5" width="9" height="6" rx="2" ${S}/><path d="M1 3l2.5 2M15 3l-2.5 2M1 13l2.5-2M15 13l-2.5-2" ${S}/>`),

@@ -39,6 +39,7 @@ function bindText(el: HTMLInputElement | HTMLTextAreaElement, apply: (v: string)
 }
 
 export function buildInspector(focusName?: boolean): void {
+  if (doc().type === 'sequence') { hooks.seqInspector(); return; }
   const el = insp();
   const nodes = [...S.selN].map(nodeById).filter((x): x is RNode => !!x), edges = [...S.selE].map(id => doc().edges.find(e => e.id === id)).filter((x): x is REdge => !!x), groups = [...S.selG].map(groupById).filter((x): x is RGroup => !!x);
   if (!nodes.length && !edges.length && !groups.length) { el.hidden = true; el.innerHTML = ''; return; }
@@ -81,6 +82,15 @@ function nodeInspector(n: RNode, focusName?: boolean): void {
     return;
   }
   if (n.kind === 'lane' || n.kind === 'step' || n.kind === 'shared') { threadInspector(n, focusName); return; }
+  if (n.kind === 'state' || n.kind === 'initial' || n.kind === 'final') {
+    insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--k-record)">${n.kind === 'state' ? 'state' : n.kind === 'initial' ? 'start' : 'end'}</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
+      ${n.kind === 'state' ? `<label class="fld"><span>Name</span><input class="in" id="iName" spellcheck="false" value="${esc(n.name || '')}"></label>` : ''}
+      <div class="row"><button class="btn ghost" id="iDup">Duplicate</button><button class="btn ghost danger" id="iDel">Delete</button></div>`;
+    const nm = $<HTMLInputElement>('#iName'); if (nm) { bindText(nm, v => { n.name = v; }); if (focusName) setTimeout(() => { nm.focus(); nm.select(); }, 0); }
+    $('#iClose').onclick = () => { S.selN.clear(); render(); buildInspector(); };
+    $('#iDel').onclick = deleteSelection; $('#iDup').onclick = duplicate;
+    return;
+  }
   if (isArchKind(n.kind)) {
     const k = n.kind;
     insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--${ARCH[k].color})">${KINDS[k].label.toLowerCase()}</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
@@ -243,17 +253,17 @@ function edgeInspector(e: REdge): void {
     $('#iDel').onclick = deleteSelection;
     return;
   }
-  const threads = doc().type === 'threads', arch = doc().type === 'architecture' || threads, types = EDGE_TYPES_FOR[doc().type || 'class'];
+  const threads = doc().type === 'threads' || doc().type === 'state', arch = doc().type === 'architecture' || threads, types = EDGE_TYPES_FOR[doc().type || 'class'];
   if (e.derived) {
     insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--edge)">${esc(ETYPES[e.type].label.toLowerCase())}</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
       <p class="muted" style="margin:0;font-size:13px;line-height:1.5">This arrow comes from the type view and is repeated for each example instance. Edit it there.</p>`;
     $('#iClose').onclick = () => { S.selE.clear(); render(); buildInspector(); };
     return;
   }
-  insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--edge)">${threads ? (ETYPES[e.type].access ? 'access' : 'hand-off') + (e.instance ? ' · instances' : '') : arch ? 'arrow' : 'relationship'}</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
+  insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--edge)">${doc().type === 'state' ? 'transition' : threads ? (ETYPES[e.type].access ? 'access' : 'hand-off') + (e.instance ? ' · instances' : '') : arch ? 'arrow' : 'relationship'}</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
     <div class="ends"><b>${nm(a)}</b><span class="muted">→</span><b>${nm(b)}</b><button class="btn ib" id="iRev" title="Reverse direction" aria-label="Reverse direction"><svg viewBox="0 0 16 16"><path d="M3 5.5h9.5L10 3M13 10.5H3.5L6 13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
     <div class="elist" id="iType">${(types.length ? types : (Object.keys(ETYPES) as EdgeType[]).filter(k => k !== 'note')).map(k => `<button class="eopt${k === e.type ? ' on' : ''}" data-t="${k}">${edgeIcon(k)}${ETYPES[k].label}<small>${esc(ETYPES[k].hint)}</small></button>`).join('')}</div>
-    <label class="fld"><span>Label</span><input class="in" id="iLabel" spellcheck="false" placeholder="${threads ? 'put(message), interrupt()…' : arch ? 'HTTPS, JDBC, publishes…' : ''}" value="${esc(e.label || '')}"></label>
+    <label class="fld"><span>Label</span><input class="in" id="iLabel" spellcheck="false" placeholder="${doc().type === 'state' ? 'login ok, logout…' : threads ? 'put(message), interrupt()…' : arch ? 'HTTPS, JDBC, publishes…' : ''}" value="${esc(e.label || '')}"></label>
     <div class="two"${arch ? ' hidden' : ''}><label class="fld"><span>Source end</span><input class="in" id="iFM" list="multList" spellcheck="false" placeholder="1" value="${esc(e.fromMult || '')}"></label>
     <label class="fld"><span>Target end</span><input class="in" id="iTM" list="multList" spellcheck="false" placeholder="0..*" value="${esc(e.toMult || '')}"></label></div>
     <datalist id="multList"><option value="1"><option value="0..1"><option value="*"><option value="1..*"><option value="0..*"></datalist>

@@ -1,5 +1,5 @@
 import { uid } from './ids';
-import { BADGES, MULTIPLICITIES, THREAD_KINDS, THREAD_LINKS, type Anchor, type Project } from './types';
+import { FRAME_KINDS, SEQ_MSG_TYPES, BADGES, MULTIPLICITIES, THREAD_KINDS, THREAD_LINKS, type Anchor, type Project } from './types';
 
 /* ------------------------------------------------------------------------------------------------
    Files come from other people. Before anything is drawn, every value is checked: ids may only use
@@ -132,6 +132,9 @@ export function sanitizeProject(p: Project): Project {
       if (fa) out.fromAnchor = fa; if (ta) out.toAnchor = ta;
       return out;
     });
+    const states = (Array.isArray(d.states) ? d.states : []).filter((x: any) => x && typeof x === 'object').map((x: any) => ({
+      id: ids.define(x.id), kind: oneOf(x.kind, ['state', 'initial', 'final'], 'state'), name: str(x.name), x: num(x.x), y: num(x.y), ...(x.z != null ? { z: num(x.z) } : {}),
+    }));
     // thread arrows: both ends must exist; an instance arrow's end is "<id>~A" or "<id>~B"
     const end = (raw: unknown, inst: boolean): string | null => {
       const m = /^(.*)~([AB])$/.exec(str(raw));
@@ -148,14 +151,32 @@ export function sanitizeProject(p: Project): Project {
       if (fa) out.fromAnchor = fa; if (ta) out.toAnchor = ta;
       return [out];
     });
+    // sequence diagrams: participants, then rows that point at them
+    const pids = new IdMap();
+    const participants = (Array.isArray(d.participants) ? d.participants : []).filter((x: any) => x && typeof x === 'object').map((x: any) => {
+      const kind = oneOf<'element' | 'thread' | 'external'>(x.kind, ['element', 'thread', 'external'], 'external');
+      const ref = kind === 'element' ? els.ref(x.ref) : kind === 'thread' ? thr.ref(x.ref) : null;
+      return { id: pids.define(x.id), kind: ref || kind === 'external' ? kind : 'external', ref, name: str(x.name) };
+    });
+    const rowIds = new IdMap();
+    const messages = (Array.isArray(d.messages) ? d.messages : []).filter((r: any) => r && typeof r === 'object').flatMap((r: any) => {
+      const id = rowIds.define(r.id);
+      if (r.kind === 'msg') { const from = pids.ref(r.from), to = pids.ref(r.to); return from && to ? [{ id, kind: 'msg', type: oneOf(r.type, SEQ_MSG_TYPES, 'sync'), from, to, label: str(r.label) }] : []; }
+      if (r.kind === 'note') { const over = strList(r.over).map(o => pids.ref(o)).filter((o): o is string => !!o).slice(0, 2); return over.length ? [{ id, kind: 'note', over, text: str(r.text) }] : []; }
+      if (r.kind === 'begin') return [{ id, kind: 'begin', frame: oneOf(r.frame, FRAME_KINDS, 'alt'), guard: str(r.guard) }];
+      if (r.kind === 'else') return [{ id, kind: 'else', guard: str(r.guard) }];
+      if (r.kind === 'end') return [{ id, kind: 'end' }];
+      return [];
+    });
     const v = d.view;
     project.diagrams.push({
       id: diagIds.define(d.id), name: str(d.name, 'Untitled diagram') || 'Untitled diagram', type: oneOf(d.type, DIAGRAM_TYPES, 'class'),
       folderId: d.folderId == null ? null : folders.ref(d.folderId), updated: num(d.updated, Date.now()),
       view: v && typeof v === 'object' && Number.isFinite(Number(v.k)) && Number(v.k) > 0 ? { x: num(v.x), y: num(v.y), k: num(v.k, 1) } : null,
       settings: { routing: d.settings?.routing === 'straight' ? 'straight' : 'ortho', showGroups: d.settings?.showGroups !== false },
-      nodes, notes, edges, noteLinks, groups, lanes, links,
-      messages: Array.isArray(d.messages) ? d.messages : [], frames: Array.isArray(d.frames) ? d.frames : [],
+      nodes, notes, edges, noteLinks, groups, lanes, links, participants, states,
+      messages,
+      frames: Array.isArray(d.frames) ? d.frames : [],
       ...(d.sample ? { sample: true } : {}),
     });
   }

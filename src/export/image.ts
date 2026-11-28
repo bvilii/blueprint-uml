@@ -1,6 +1,6 @@
 import type { Doc } from '../core/doc';
-import { computeGeom, contentBox } from '../core/geometry';
-import { SVG_CSS, renderWorld } from '../core/render';
+import { computeGeom } from '../core/geometry';
+import { SVG_CSS, diagramBox, renderWorld } from '../core/render';
 
 /* PNG and SVG pictures of a diagram, with the current theme's colours and the embedded fonts. */
 
@@ -8,7 +8,7 @@ export const fileBase = (name: string): string => (name || 'diagram').trim().rep
 
 export function buildSvg(doc: Doc): { w: number; h: number; text: string } | null {
   const geom = computeGeom(doc);
-  const b = contentBox(doc, geom); if (!b) return null;
+  const b = diagramBox(doc, geom); if (!b) return null;
   const pad = 40, x = b.x1 - pad, y = b.y1 - pad - 30, w = b.x2 - b.x1 + pad * 2 + 30, h = b.y2 - b.y1 + pad * 2 + 30;
   const cs = getComputedStyle(document.documentElement);
   const bg = cs.getPropertyValue('--panel').trim();

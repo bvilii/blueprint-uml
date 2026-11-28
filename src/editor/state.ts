@@ -24,6 +24,8 @@ export const S = {
   inst: false,
   /** thread diagrams: the shared object under the mouse (its folded access arrows are shown) */
   hover: null as string | null,
+  /** sequence diagrams: selected participants and rows */
+  seqSel: new Set<string>(),
 };
 
 /** the open diagram (always set once the app has started) */

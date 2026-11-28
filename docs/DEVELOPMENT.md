@@ -42,7 +42,7 @@ A `.blueprint.json` file:
 ```jsonc
 {
   "format": "blueprint-project",
-  "schemaVersion": 3,                    // 1 = class diagrams only; 2 adds architecture; 3 adds threads
+  "schemaVersion": 4,                    // 1 = class diagrams only; 2 adds architecture; 3 adds threads; 4 adds sequence and state diagrams
   "savedAt": "2026-11-28T14:00:00.000Z",
   "app": "0.1.0",
   "project": {
@@ -64,6 +64,10 @@ A `.blueprint.json` file:
 ```
 
 Thread diagrams (format 3): `project.threads` holds thread types once per project (`name`, `kind`: platform / virtual / edt / pool, `multiplicity`: app / per / pool with `of`, `color`, `startedBy`, `endsWhen`). A thread diagram has `lanes` (`threadId` and a rectangle), steps and shared objects as `nodes` with `role: "step" | "shared"` pointing at project elements (`member` is the method or field; steps have `laneId`, shared objects have `badge` and `owner`, the lane each of whose threads has its own copy), and `links`: hand-offs (`spawn`, `queue`, `invokeLater`, `signal`, `sharedVar`, `wait`) and access arrows (`reads`, `writes`, `readwrite`). Links with `instance: true` belong to the instance view and end at `"<id>~A"` / `"<id>~B"`; `src/core/instances.ts` builds that view.
+
+Sequence and state diagrams (format 4): a sequence diagram has `participants` (`kind`: element / thread / external, `ref` to a project element or thread type, so renames show everywhere) and `messages`, its rows from top to bottom: `msg` (`sync` / `async` / `return`, `from`, `to`, `label`), `note` (`over` one or two participants), and frame markers `begin` (`alt` / `loop` / `opt` with a `guard`), `else` and `end`. Activation bars are worked out when drawing (`src/core/sequence.ts`). A state diagram has `states` (`state`, `initial`, `final`) and `transition` links.
+
+Thread diagrams are routed by `src/core/threadRoute.ts` (also used for state diagrams): arrows go around boxes, lane arrows attach to the lane header, access arrows into one shared object are bundled, and labels are placed where nothing overlaps. `tests/e2e/thread-layout.spec.ts` checks this on the examples.
 
 Element kinds: `class`, `interface`, `abstract`, `enum`, `record` (class diagrams) and `component`, `container`, `database`, `external`, `person`, `machine` (architecture diagrams). Relation types: `inherit`, `realize`, `assoc`, `directed`, `aggr`, `comp`, `dep`, and for architecture `flow` (solid arrow) and `async` (dashed arrow). A file is written in the oldest format that can hold it (`neededSchemaVersion`), so older copies of the app still open class-only projects and refuse the rest with a clear message.
 

@@ -177,6 +177,11 @@ export function routeThreads(doc: Doc, geom: Map<string, Geom>, edges: REdge[]):
     if (r) for (let i = 1; i < r.path.length; i++) { const k = segKey(r.path[i - 1], r.path[i]); if (!used.has(k)) used.set(k, new Set()); used.get(k)!.add(c.owner); }
     out.set(e.id, { pts });
   }
+  // a transition back into the same state: a small loop over its top-right corner
+  for (const e of edges) {
+    const b = e.from === e.to ? boxes.get(e.from) : null;
+    if (b) out.set(e.id, { pts: [[b.x + b.w * 0.7, b.y], [b.x + b.w * 0.7, b.y - 26], [b.x + b.w + 26, b.y - 26], [b.x + b.w + 26, b.y + b.h * 0.35], [b.x + b.w, b.y + b.h * 0.35]] });
+  }
   placeLabels(doc, edges, out, [...boxes.values()]);
   return out;
 }

@@ -3,7 +3,7 @@ import { computeGeom } from '../core/geometry';
 import { layoutAll } from '../core/layout';
 import { EDGE_TYPES_FOR, ETYPES, clamp, esc } from '../core/vocab';
 import { buildSvg, fileBase, pngBlob } from '../export/image';
-import { toMermaid, toMermaidFlow, toMermaidThreads, toPlantUml } from '../export/text';
+import { toMermaid, toMermaidFlow, toMermaidSequence, toMermaidState, toMermaidThreads, toPlantUml } from '../export/text';
 import { canPickFiles, download } from '../store/files';
 import { prefs } from '../store/kv';
 import { applyView, changed, fitView, hooks, pushUndo, redo, undo, zoomCenter } from './canvas';
@@ -103,7 +103,7 @@ function exportMenu(anchor: HTMLElement): void {
     <button class="mi" data-a="svg">SVG vector image<small>.svg</small></button>
     <button class="mi" data-a="json">This diagram as a file<small>.blueprint.json</small></button>
     <div class="msep"></div><div class="mh">Clipboard</div>
-    <button class="mi" data-a="mermaid">${doc().type === 'architecture' || doc().type === 'threads' ? 'Mermaid flowchart' : 'Mermaid code'}<small>README</small></button>
+    <button class="mi" data-a="mermaid">${({ architecture: 'Mermaid flowchart', threads: 'Mermaid flowchart', sequence: 'Mermaid sequenceDiagram', state: 'Mermaid stateDiagram' } as Record<string, string>)[doc().type || ''] || 'Mermaid code'}<small>README</small></button>
     ${(doc().type || 'class') === 'class' ? '<button class="mi" data-a="puml">PlantUML code<small>@startuml</small></button>' : ''}`, async a => {
     closeMenus();
     const name = fileBase(doc().name);
@@ -115,7 +115,10 @@ function exportMenu(anchor: HTMLElement): void {
       const s = buildSvg(doc()); if (!s) { toast('The diagram is empty'); return; }
       download(name + '.svg', s.text, 'image/svg+xml');
     } else if (a === 'json') download(name + '.blueprint.json', session.diagramAsProjectText(), 'application/json');
-    else if (a === 'mermaid') copyText(doc().type === 'architecture' ? toMermaidFlow(doc(), computeGeom(doc())) : doc().type === 'threads' ? toMermaidThreads(doc(), computeGeom(doc())) : toMermaid(doc(), computeGeom(doc())), 'Mermaid code');
+    else if (a === 'mermaid') {
+      const d = doc(), t = d.type || 'class', g = computeGeom(d);
+      copyText(t === 'architecture' ? toMermaidFlow(d, g) : t === 'threads' ? toMermaidThreads(d, g) : t === 'sequence' ? toMermaidSequence(d) : t === 'state' ? toMermaidState(d) : toMermaid(d, g), 'Mermaid code');
+    }
     else if (a === 'puml') copyText(toPlantUml(doc(), computeGeom(doc())), 'PlantUML code');
   }, true);
 }
@@ -129,10 +132,12 @@ async function copyText(t: string, what: string): Promise<void> {
   }
 }
 
+/** where each diagram type remembers its last line type */
+export const edgePref = (t?: string): string => (t === 'architecture' ? 'edgeArch' : t === 'threads' ? 'edgeThreads' : t === 'sequence' || t === 'state' ? 'edge_' + t : 'edge');
 export function updateEdgeBtn(): void {
   $('#edgeTypeIcon').innerHTML = edgeIcon(S.edgeMode); $('#edgeTypeLbl').textContent = ETYPES[S.edgeMode].label;
   $('#edgeTypeBtn').title = 'New line type: ' + ETYPES[S.edgeMode].label;
-  prefs.set(S.doc?.type === 'architecture' ? 'edgeArch' : S.doc?.type === 'threads' ? 'edgeThreads' : 'edge', S.edgeMode);   // each diagram type remembers its own
+  prefs.set(edgePref(S.doc?.type), S.edgeMode);   // each diagram type remembers its own
 }
 export function updateRouteBtn(): void {
   const o = S.doc?.routing !== 'straight';

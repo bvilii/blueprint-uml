@@ -81,11 +81,77 @@ export function swingClientDoc(): Doc {
   };
 }
 
+/** Phase 4: how a client disconnects, from either side */
+export function disconnectDoc(): Doc {
+  const P = (id: string, kind: 'thread' | 'element' | 'external', ref: string | null, name: string, color: RNode['color'] | null = null) => ({ id, kind, ref, name, color });
+  const m = (id: string, type: 'sync' | 'async' | 'return', from: string, to: string, label: string) => ({ id, kind: 'msg' as const, type, from, to, label });
+  const disconnect = (k: string, wasFirst: boolean) => [
+    m(k + '1', 'sync', 'p-handler', 'p-handler', `closed.compareAndSet(false, true) → ${wasFirst}`),
+    ...(wasFirst ? [
+      m(k + '2', 'sync', 'p-handler', 'p-socket', 'close()'),
+      m(k + '3', 'async', 'p-handler', 'p-writer', 'interrupt()'),
+      { id: k + 'o', kind: 'begin' as const, frame: 'opt' as const, guard: 'logged in' },
+      m(k + '4', 'sync', 'p-handler', 'p-registry', 'unregister(user)'),
+      m(k + '5', 'return', 'p-registry', 'p-handler', ''),
+      { id: k + 'e', kind: 'end' as const },
+    ] : []),
+  ];
+  return {
+    id: 'disconnect', name: 'Client disconnect', type: 'sequence', routing: 'ortho', view: null, updated: 4, nodes: [], edges: [], groups: [],
+    seq: {
+      participants: [
+        P('p-reader', 'thread', 't-reader', 'client reader', 'green'), P('p-writer', 'thread', 't-writer', 'client writer', 'violet'),
+        P('p-handler', 'element', 'e-ClientHandler', 'ClientHandler'), P('p-registry', 'element', 'e-ClientRegistry', 'ClientRegistry'),
+        P('p-socket', 'external', null, 'the socket'),
+      ],
+      rows: [
+        { id: 'a', kind: 'begin', frame: 'alt', guard: 'the reader gets null or an IOException' },
+        m('a1', 'async', 'p-socket', 'p-reader', 'readLine() → null / IOException'),
+        m('a2', 'sync', 'p-reader', 'p-handler', 'finally → disconnect()'),
+        ...disconnect('da', true),
+        m('a9', 'return', 'p-handler', 'p-reader', ''),
+        { id: 'b', kind: 'else', guard: 'the writer gets an IOException' },
+        m('b1', 'async', 'p-socket', 'p-writer', 'write() → IOException'),
+        m('b2', 'sync', 'p-writer', 'p-handler', 'onConnectionLost() → disconnect()'),
+        ...disconnect('db', true),
+        m('b6', 'return', 'p-handler', 'p-writer', ''),
+        m('b7', 'async', 'p-socket', 'p-reader', 'socket closed: the blocked read wakes up'),
+        m('b8', 'sync', 'p-reader', 'p-handler', 'finally → disconnect() again'),
+        ...disconnect('dc', false),
+        { id: 'bn', kind: 'note', over: ['p-handler'], text: 'compareAndSet fails: already disconnected, so nothing happens twice' },
+        m('b9', 'return', 'p-handler', 'p-reader', ''),
+        { id: 'z', kind: 'end' },
+      ],
+    },
+  } as Doc;
+}
+
+/** Phase 4: the lifecycle of a client connection */
+export function connectionStateDoc(): Doc {
+  const st = (id: string, kind: 'state' | 'initial' | 'final', name: string, x: number, y: number): RNode => ({ id, kind, name, x, y });
+  return {
+    id: 'lifecycle', name: 'Client connection', type: 'state', routing: 'ortho', view: null, updated: 5, groups: [],
+    nodes: [
+      st('s0', 'initial', '', 0, 89), st('s1', 'state', 'Connected', 120, 76), st('s2', 'state', 'Authenticated', 420, 76),
+      st('s3', 'state', 'Disconnected', 270, 276), st('s4', 'final', '', 296, 420),
+    ],
+    edges: [
+      link('t0', 'transition', 's0', 's1', 'accepted'),
+      link('t1', 'transition', 's1', 's2', 'login ok'),
+      link('t2', 'transition', 's2', 's1', 'logout'),
+      link('t3', 'transition', 's1', 's3', 'disconnect()'),
+      link('t4', 'transition', 's2', 's3', 'disconnect()'),
+      link('t5', 'transition', 's3', 's4', ''),
+    ],
+  };
+}
+
 /** both diagrams in one project, as saved to a file, plus a class diagram that shows ClientHandler (it gets thread tags) */
 export function threadExamplesProject(): Project {
   const p = blankProject('Chat app threads');
   p.id = 'chat-app';
   for (const d of [chatServerDoc(), swingClientDoc()]) { computeGeom(d); fromDoc(p, d); p.diagrams.find(x => x.id === d.id)!.type = 'threads'; }
+  for (const d of [disconnectDoc(), connectionStateDoc()]) { fromDoc(p, d); p.diagrams.find(x => x.id === d.id)!.type = d.type!; }
   fromDoc(p, { id: 'classes', name: 'Server classes', type: 'class', routing: 'ortho', view: null, updated: 3, groups: [], edges: [],
     nodes: [{ id: 'k1', kind: 'class', name: 'ClientHandler', attrs: ['- user: User'], methods: ['+ run()'], x: 0, y: 0 }] });
   // the class diagram shows the same ClientHandler the thread diagram uses

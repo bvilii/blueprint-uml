@@ -11,6 +11,8 @@ import { closeMenus, initMenus, toggleZen, updateEdgeBtn, updateGroupToggle, upd
 import { initPointer, ui } from './editor/pointer';
 import * as session from './editor/session';
 import { initSidebar } from './editor/sidebar';
+import { addFrame, addNote, addParticipant, deleteSeq, initSeq } from './editor/seq';
+import { seqHooks } from './editor/canvas';
 import { applyType, initLegend } from './editor/legend';
 import { S, initRefs } from './editor/state';
 import { SVG_CSS } from './core/render';
@@ -28,6 +30,8 @@ const em = prefs.get('edge'); if (em && em in ETYPES && em !== 'note') S.edgeMod
 
 initRefs();
 Object.assign(hooks, {
+  allElements: () => session.currentProject().elements.map(e => ({ id: e.id, name: e.name, kind: e.kind })),
+  threads: () => session.currentProject().threads.map(t => ({ id: t.id, name: t.name, color: t.color })),
   elements: () => session.currentProject().elements.filter(e => (CLASS_KINDS as string[]).includes(e.kind)).map(e => ({ id: e.id, name: e.name })),
   buildInspector, scheduleSave: session.scheduleSave, updateRouteBtn, updateEdgeBtn, updateGroupToggle, persistView: session.persistViewSoon,
 });
@@ -39,6 +43,8 @@ initInspector();
 initImport();
 initMenus();
 initSidebar();
+initSeq();
+Object.assign(seqHooks, { add: (k: string) => (k === 'participant' ? addParticipant() : k === 'note' ? addNote() : addFrame(k as 'alt')), del: deleteSeq });
 initLegend();
 session.treeHooks.applyType = applyType;
 document.getElementById('instBtn')!.addEventListener('click', () => session.setInstanceView(!S.inst));

@@ -1,3 +1,4 @@
+import type { SeqParticipant, SeqRow } from '../model/types';
 import type { Align, Anchor, Badge, DiagramGroup, DiagramType, ElementKind, GroupColor, Multiplicity, RelationType, Routing, ThreadKind, ThreadLinkType, View } from '../model/types';
 
 /* ------------------------------------------------------------------------------------------------
@@ -7,8 +8,10 @@ import type { Align, Anchor, Badge, DiagramGroup, DiagramType, ElementKind, Grou
    ------------------------------------------------------------------------------------------------ */
 
 /** lane, step and shared are the parts of thread diagrams (Phase 3) */
-export type NodeKind = ElementKind | 'note' | 'lane' | 'step' | 'shared';
-export type EdgeType = RelationType | 'note' | ThreadLinkType;
+export type NodeKind = ElementKind | 'note' | 'lane' | 'step' | 'shared' | 'state' | 'initial' | 'final';
+/** sequence messages are drawn by the sequence view; these names exist for the line-type menu */
+export type SeqLineType = 'msgSync' | 'msgAsync' | 'msgReturn';
+export type EdgeType = RelationType | 'note' | ThreadLinkType | SeqLineType;
 
 export interface RNode {
   id: string;
@@ -79,6 +82,8 @@ export interface Doc {
   /** the diagram's type (kept on the diagram record; here so the editor can adapt its tools) */
   type?: DiagramType;
   hideGroups?: boolean;
+  /** sequence diagrams: participants (with their names and colours resolved) and rows */
+  seq?: { participants: (SeqParticipant & { color?: GroupColor | null; sub?: string })[]; rows: SeqRow[] };
   view?: View | null;
   sample?: boolean;
   updated?: number;

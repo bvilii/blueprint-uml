@@ -103,6 +103,9 @@ function archGeom(n: RNode & { kind: ArchKind }): Geom {
 }
 
 export function nodeGeom(n: RNode, doc?: Doc): Geom {
+  if (n.kind === 'state') return { x: n.x, y: n.y, w: Math.ceil(Math.max(120, tw(n.name || 'State', F_SNAME) + 44) / 10) * 10, h: 46 };
+  if (n.kind === 'initial') return { x: n.x, y: n.y, w: 22, h: 22 };
+  if (n.kind === 'final') return { x: n.x, y: n.y, w: 28, h: 28 };
   if (n.kind === 'lane') return laneGeom(n);
   if (n.kind === 'step') return stepGeom(n);
   if (n.kind === 'shared') {

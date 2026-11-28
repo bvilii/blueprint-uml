@@ -36,13 +36,31 @@ export type Badge = 'immutable' | 'volatile' | 'concurrent' | 'locked' | 'confin
 export type HandoffType = 'spawn' | 'queue' | 'invokeLater' | 'signal' | 'sharedVar' | 'wait';
 /** a thread reading or writing a shared object */
 export type AccessType = 'reads' | 'writes' | 'readwrite';
-export type ThreadLinkType = HandoffType | AccessType;
+export type ThreadLinkType = HandoffType | AccessType | 'transition';
 export const THREAD_KINDS: ThreadKind[] = ['platform', 'virtual', 'edt', 'pool'];
 export const MULTIPLICITIES: Multiplicity[] = ['app', 'per', 'pool'];
 export const BADGES: Badge[] = ['immutable', 'volatile', 'concurrent', 'locked', 'confined'];
 export const HANDOFFS: HandoffType[] = ['spawn', 'queue', 'invokeLater', 'signal', 'sharedVar', 'wait'];
 export const ACCESSES: AccessType[] = ['reads', 'writes', 'readwrite'];
-export const THREAD_LINKS: ThreadLinkType[] = [...HANDOFFS, ...ACCESSES];
+export const THREAD_LINKS: ThreadLinkType[] = [...HANDOFFS, ...ACCESSES, 'transition'];
+/* ---------- Phase 4: sequence and state diagrams ---------- */
+/** a participant is a project element (a class, a component…), a thread type, or an outside party with just a name */
+export type ParticipantKind = 'element' | 'thread' | 'external';
+export interface SeqParticipant { id: string; kind: ParticipantKind; ref: string | null; name: string }
+export type SeqMsgType = 'sync' | 'async' | 'return';
+export type FrameKind = 'alt' | 'loop' | 'opt';
+/** the rows of a sequence diagram, top to bottom; frames are begin / else / end markers between them */
+export type SeqRow =
+  | { id: string; kind: 'msg'; type: SeqMsgType; from: string; to: string; label: string }
+  | { id: string; kind: 'note'; over: string[]; text: string }
+  | { id: string; kind: 'begin'; frame: FrameKind; guard: string }
+  | { id: string; kind: 'else'; guard: string }
+  | { id: string; kind: 'end' };
+export const SEQ_MSG_TYPES: SeqMsgType[] = ['sync', 'async', 'return'];
+export const FRAME_KINDS: FrameKind[] = ['alt', 'loop', 'opt'];
+/** a state of a lifecycle, or its start / end point */
+export interface DiagramState { id: string; kind: 'state' | 'initial' | 'final'; name: string; x: number; y: number; z?: number }
+
 /** the two example instances a "1 per X" or pool lane shows in instance view */
 export const INSTANCES = ['A', 'B'] as const;
 export type DiagramType = 'class' | 'architecture' | 'threads' | 'sequence' | 'state';
@@ -128,8 +146,11 @@ export interface Diagram {
   /** Phase 3: thread lanes and the arrows between lanes, steps and shared objects. */
   lanes: DiagramLane[];
   links: DiagramLink[];
-  /** Reserved for Phase 4 (sequence messages, alt/loop/opt frames). */
-  messages: unknown[];
+  /** Phase 4: sequence diagrams (participants and rows) and state diagrams (states; transitions are links) */
+  participants: SeqParticipant[];
+  messages: SeqRow[];
+  states: DiagramState[];
+  /** reserved */
   frames: unknown[];
   /** true while it is the untouched example diagram. */
   sample?: boolean;
@@ -150,8 +171,9 @@ export interface Project {
 
 export const FILE_FORMAT = 'blueprint-project';
 /** 2: architecture elements (component, container, …) and arrows (flow, async).
- *  3: thread types, lanes, steps, shared objects and thread arrows. */
-export const SCHEMA_VERSION = 3;
+ *  3: thread types, lanes, steps, shared objects and thread arrows.
+ *  4: sequence diagrams (participants, messages, frames) and state diagrams. */
+export const SCHEMA_VERSION = 4;
 
 export const CLASS_KINDS: ClassKind[] = ['class', 'interface', 'abstract', 'enum', 'record'];
 export const ARCH_KINDS: ArchKind[] = ['component', 'container', 'database', 'external', 'person', 'machine'];

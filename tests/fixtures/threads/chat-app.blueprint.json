@@ -1,6 +1,6 @@
 {
   "format": "blueprint-project",
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "savedAt": "2026-01-01T00:00:00.000Z",
   "app": "0.2.0",
   "project": {
@@ -408,7 +408,9 @@
             "instance": true
           }
         ],
+        "participants": [],
         "messages": [],
+        "states": [],
         "frames": []
       },
       {
@@ -597,7 +599,380 @@
             "z": 5
           }
         ],
+        "participants": [],
         "messages": [],
+        "states": [],
+        "frames": []
+      },
+      {
+        "id": "disconnect",
+        "name": "Client disconnect",
+        "type": "sequence",
+        "folderId": null,
+        "updated": 4,
+        "view": null,
+        "settings": {
+          "routing": "ortho",
+          "showGroups": true
+        },
+        "nodes": [],
+        "notes": [],
+        "edges": [],
+        "noteLinks": [],
+        "groups": [],
+        "lanes": [],
+        "links": [],
+        "participants": [
+          {
+            "id": "p-reader",
+            "kind": "thread",
+            "ref": "t-reader",
+            "name": ""
+          },
+          {
+            "id": "p-writer",
+            "kind": "thread",
+            "ref": "t-writer",
+            "name": ""
+          },
+          {
+            "id": "p-handler",
+            "kind": "element",
+            "ref": "e-ClientHandler",
+            "name": ""
+          },
+          {
+            "id": "p-registry",
+            "kind": "element",
+            "ref": "e-ClientRegistry",
+            "name": ""
+          },
+          {
+            "id": "p-socket",
+            "kind": "external",
+            "ref": null,
+            "name": "the socket"
+          }
+        ],
+        "messages": [
+          {
+            "id": "a",
+            "kind": "begin",
+            "frame": "alt",
+            "guard": "the reader gets null or an IOException"
+          },
+          {
+            "id": "a1",
+            "kind": "msg",
+            "type": "async",
+            "from": "p-socket",
+            "to": "p-reader",
+            "label": "readLine() → null / IOException"
+          },
+          {
+            "id": "a2",
+            "kind": "msg",
+            "type": "sync",
+            "from": "p-reader",
+            "to": "p-handler",
+            "label": "finally → disconnect()"
+          },
+          {
+            "id": "da1",
+            "kind": "msg",
+            "type": "sync",
+            "from": "p-handler",
+            "to": "p-handler",
+            "label": "closed.compareAndSet(false, true) → true"
+          },
+          {
+            "id": "da2",
+            "kind": "msg",
+            "type": "sync",
+            "from": "p-handler",
+            "to": "p-socket",
+            "label": "close()"
+          },
+          {
+            "id": "da3",
+            "kind": "msg",
+            "type": "async",
+            "from": "p-handler",
+            "to": "p-writer",
+            "label": "interrupt()"
+          },
+          {
+            "id": "dao",
+            "kind": "begin",
+            "frame": "opt",
+            "guard": "logged in"
+          },
+          {
+            "id": "da4",
+            "kind": "msg",
+            "type": "sync",
+            "from": "p-handler",
+            "to": "p-registry",
+            "label": "unregister(user)"
+          },
+          {
+            "id": "da5",
+            "kind": "msg",
+            "type": "return",
+            "from": "p-registry",
+            "to": "p-handler",
+            "label": ""
+          },
+          {
+            "id": "dae",
+            "kind": "end"
+          },
+          {
+            "id": "a9",
+            "kind": "msg",
+            "type": "return",
+            "from": "p-handler",
+            "to": "p-reader",
+            "label": ""
+          },
+          {
+            "id": "b",
+            "kind": "else",
+            "guard": "the writer gets an IOException"
+          },
+          {
+            "id": "b1",
+            "kind": "msg",
+            "type": "async",
+            "from": "p-socket",
+            "to": "p-writer",
+            "label": "write() → IOException"
+          },
+          {
+            "id": "b2",
+            "kind": "msg",
+            "type": "sync",
+            "from": "p-writer",
+            "to": "p-handler",
+            "label": "onConnectionLost() → disconnect()"
+          },
+          {
+            "id": "db1",
+            "kind": "msg",
+            "type": "sync",
+            "from": "p-handler",
+            "to": "p-handler",
+            "label": "closed.compareAndSet(false, true) → true"
+          },
+          {
+            "id": "db2",
+            "kind": "msg",
+            "type": "sync",
+            "from": "p-handler",
+            "to": "p-socket",
+            "label": "close()"
+          },
+          {
+            "id": "db3",
+            "kind": "msg",
+            "type": "async",
+            "from": "p-handler",
+            "to": "p-writer",
+            "label": "interrupt()"
+          },
+          {
+            "id": "dbo",
+            "kind": "begin",
+            "frame": "opt",
+            "guard": "logged in"
+          },
+          {
+            "id": "db4",
+            "kind": "msg",
+            "type": "sync",
+            "from": "p-handler",
+            "to": "p-registry",
+            "label": "unregister(user)"
+          },
+          {
+            "id": "db5",
+            "kind": "msg",
+            "type": "return",
+            "from": "p-registry",
+            "to": "p-handler",
+            "label": ""
+          },
+          {
+            "id": "dbe",
+            "kind": "end"
+          },
+          {
+            "id": "b6",
+            "kind": "msg",
+            "type": "return",
+            "from": "p-handler",
+            "to": "p-writer",
+            "label": ""
+          },
+          {
+            "id": "b7",
+            "kind": "msg",
+            "type": "async",
+            "from": "p-socket",
+            "to": "p-reader",
+            "label": "socket closed: the blocked read wakes up"
+          },
+          {
+            "id": "b8",
+            "kind": "msg",
+            "type": "sync",
+            "from": "p-reader",
+            "to": "p-handler",
+            "label": "finally → disconnect() again"
+          },
+          {
+            "id": "dc1",
+            "kind": "msg",
+            "type": "sync",
+            "from": "p-handler",
+            "to": "p-handler",
+            "label": "closed.compareAndSet(false, true) → false"
+          },
+          {
+            "id": "bn",
+            "kind": "note",
+            "over": [
+              "p-handler"
+            ],
+            "text": "compareAndSet fails: already disconnected, so nothing happens twice"
+          },
+          {
+            "id": "b9",
+            "kind": "msg",
+            "type": "return",
+            "from": "p-handler",
+            "to": "p-reader",
+            "label": ""
+          },
+          {
+            "id": "z",
+            "kind": "end"
+          }
+        ],
+        "states": [],
+        "frames": []
+      },
+      {
+        "id": "lifecycle",
+        "name": "Client connection",
+        "type": "state",
+        "folderId": null,
+        "updated": 5,
+        "view": null,
+        "settings": {
+          "routing": "ortho",
+          "showGroups": true
+        },
+        "nodes": [],
+        "notes": [],
+        "edges": [],
+        "noteLinks": [],
+        "groups": [],
+        "lanes": [],
+        "links": [
+          {
+            "id": "t0",
+            "type": "transition",
+            "from": "s0",
+            "to": "s1",
+            "label": "accepted",
+            "z": 0
+          },
+          {
+            "id": "t1",
+            "type": "transition",
+            "from": "s1",
+            "to": "s2",
+            "label": "login ok",
+            "z": 1
+          },
+          {
+            "id": "t2",
+            "type": "transition",
+            "from": "s2",
+            "to": "s1",
+            "label": "logout",
+            "z": 2
+          },
+          {
+            "id": "t3",
+            "type": "transition",
+            "from": "s1",
+            "to": "s3",
+            "label": "disconnect()",
+            "z": 3
+          },
+          {
+            "id": "t4",
+            "type": "transition",
+            "from": "s2",
+            "to": "s3",
+            "label": "disconnect()",
+            "z": 4
+          },
+          {
+            "id": "t5",
+            "type": "transition",
+            "from": "s3",
+            "to": "s4",
+            "label": "",
+            "z": 5
+          }
+        ],
+        "participants": [],
+        "messages": [],
+        "states": [
+          {
+            "id": "s0",
+            "kind": "initial",
+            "name": "",
+            "x": 0,
+            "y": 89,
+            "z": 0
+          },
+          {
+            "id": "s1",
+            "kind": "state",
+            "name": "Connected",
+            "x": 120,
+            "y": 76,
+            "z": 1
+          },
+          {
+            "id": "s2",
+            "kind": "state",
+            "name": "Authenticated",
+            "x": 420,
+            "y": 76,
+            "z": 2
+          },
+          {
+            "id": "s3",
+            "kind": "state",
+            "name": "Disconnected",
+            "x": 270,
+            "y": 276,
+            "z": 3
+          },
+          {
+            "id": "s4",
+            "kind": "final",
+            "name": "",
+            "x": 296,
+            "y": 420,
+            "z": 4
+          }
+        ],
         "frames": []
       },
       {
@@ -626,7 +1001,9 @@
         "groups": [],
         "lanes": [],
         "links": [],
+        "participants": [],
         "messages": [],
+        "states": [],
         "frames": []
       }
     ]

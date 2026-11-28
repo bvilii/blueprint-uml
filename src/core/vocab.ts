@@ -19,6 +19,9 @@ export const KINDS: Record<NodeKind, { label: string; stereo?: string }> = {
   lane: { label: 'Lane' },
   step: { label: 'Step' },
   shared: { label: 'Shared object' },
+  state: { label: 'State' },
+  initial: { label: 'Start' },
+  final: { label: 'End' },
 };
 
 /**
@@ -62,6 +65,12 @@ export const ETYPES: Record<EdgeType, LineStyle> = {
   reads: { label: 'Reads', hint: 'object → thread', dash: false, start: 'arrow', access: true },
   writes: { label: 'Writes', hint: 'thread → object', dash: false, end: 'arrow', access: true },
   readwrite: { label: 'Reads and writes', hint: 'both ways', dash: false, start: 'arrow', end: 'arrow', access: true },
+  // state diagrams
+  transition: { label: 'Transition', hint: 'event / condition', dash: false, end: 'triF' },
+  // sequence diagrams (drawn by the sequence view; listed for the line-type menu)
+  msgSync: { label: 'Call', hint: 'waits for the answer', dash: false, end: 'triF' },
+  msgAsync: { label: 'Async message', hint: 'does not wait', dash: false, end: 'arrow' },
+  msgReturn: { label: 'Return', hint: 'the answer', dash: true, end: 'arrow' },
 };
 
 /** the line types each diagram type offers (note links are made by connecting a note) */
@@ -69,13 +78,13 @@ export const EDGE_TYPES_FOR: Record<DiagramType, Exclude<EdgeType, 'note'>[]> = 
   class: ['inherit', 'realize', 'assoc', 'directed', 'aggr', 'comp', 'dep'],
   architecture: ['flow', 'async'],
   threads: ['spawn', 'queue', 'invokeLater', 'signal', 'sharedVar', 'wait', 'reads', 'writes', 'readwrite'],
-  sequence: [], state: [],
+  sequence: ['msgSync', 'msgAsync', 'msgReturn'], state: ['transition'],
 };
 /** the boxes each diagram type offers (notes fit every type) */
 export const NODE_KINDS_FOR: Record<DiagramType, NodeKind[]> = {
   class: ['class', 'interface', 'abstract', 'enum', 'record', 'note'],
   architecture: ['component', 'container', 'database', 'external', 'person', 'machine', 'note'],
-  threads: ['lane', 'step', 'shared', 'note'], sequence: ['note'], state: ['note'],
+  threads: ['lane', 'step', 'shared', 'note'], sequence: ['note'], state: ['state', 'initial', 'final', 'note'],
 };
 
 export const GCOLORS: GroupColor[] = ['blue', 'green', 'amber', 'violet', 'gray', 'lemon', 'rose', 'teal'];

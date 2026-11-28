@@ -2,6 +2,7 @@ import type { EdgeType } from '../core/doc';
 import { ARCH, EDGE_TYPES_FOR, ETYPES, KINDS } from '../core/vocab';
 import { ARCH_KINDS, type ArchKind } from '../model/types';
 import { ARCH_ICONS, THREAD_ICONS } from './icons';
+import { edgePref } from './menus';
 import { hooks } from './canvas';
 import { TYPE_INFO } from '../model/tree';
 import type { DiagramType } from '../model/types';
@@ -15,11 +16,8 @@ import { $, S } from './state';
    ------------------------------------------------------------------------------------------------ */
 
 /** what the shapes of each later type will be, until their phase arrives */
-const COMING: Partial<Record<DiagramType, string>> = {
-  threads: 'Thread lanes, the classes that run in them and the hand-offs between them',
-  sequence: 'Participants with lifelines, messages, activations and alt / loop / opt frames',
-  state: 'States and the transitions between them',
-};
+/** diagram types still to come, and what they will hold (every type is available now) */
+const COMING: Partial<Record<DiagramType, string>> = {};
 
 let current: DiagramType = 'class';
 
@@ -43,6 +41,25 @@ function legendHtml(type: DiagramType): string {
       ${S.doc?.nodes.some(n => n.tags?.length) ? `<div class="li"><span style="display:inline-flex;gap:3px;margin:0 9px"><i class="lg-dot" style="background:var(--gt-blue)"></i><i class="lg-dot" style="background:var(--gt-green)"></i></span>Thread tags<small>runs on</small></div>` : ''}
       <h3>Members</h3>
       <div class="li vis"><span class="vi"><b style="color:var(--v-pub)">+</b>public</span><span class="vi"><b style="color:var(--v-priv)">-</b>private</span><span class="vi"><b style="color:var(--v-prot)">#</b>protected</span><span class="vi"><b style="color:var(--v-pkg)">~</b>package</span></div>`;
+  }
+  if (type === 'sequence') {
+    return `${title}<h3>Participants</h3>
+      <div class="li arch"><span class="aic tic">${THREAD_ICONS.participant}</span><span>Participant<span class="meaning">a class or component, a thread (in its lane colour), or anything outside; time runs down its dashed lifeline</span></span></div>
+      <div class="li arch"><span class="aic tic"><svg viewBox="0 0 16 16"><rect x="6" y="1.5" width="4" height="13" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></span><span>Activation bar<span class="meaning">busy: from a call until its return</span></span></div>
+      <h3>Messages</h3>${lineItem('msgSync')}${lineItem('msgAsync')}${lineItem('msgReturn')}
+      <h3>Frames</h3>
+      <div class="li"><span class="lg-fk">alt</span>one of several branches, split by dashed lines</div>
+      <div class="li"><span class="lg-fk">loop</span>repeats while the condition holds</div>
+      <div class="li"><span class="lg-fk">opt</span>happens only if the condition holds</div>
+      ${kindItem('Note', 'kdot note')}
+      <p>Drag from one lifeline to another to send a message; drag a message up or down to move it; select messages and pick a frame to wrap them.</p>`;
+  }
+  if (type === 'state') {
+    return `${title}<h3>States</h3>
+      <div class="li arch"><span class="aic tic">${THREAD_ICONS.state}</span><span>State<span class="meaning">a stage in the lifecycle</span></span></div>
+      <div class="li arch"><span class="aic tic">${THREAD_ICONS.initial}</span><span>Start<span class="meaning">where the lifecycle begins</span></span></div>
+      <div class="li arch"><span class="aic tic">${THREAD_ICONS.final}</span><span>End<span class="meaning">where it is over</span></span></div>
+      <h3>Lines</h3>${lineItem('transition')}${lineItem('note', 'to a note')}`;
   }
   if (type === 'threads') {
     const chip = (cls: string, text: string, tip: string) => `<div class="li arch"><span class="lg-chip ${cls}">${text}</span><span class="meaning" style="margin-top:2px">${tip}</span></div>`;
@@ -91,7 +108,7 @@ export function applyType(type: DiagramType): void {
   // new lines use the last line type chosen for this kind of diagram
   const lines = EDGE_TYPES_FOR[type];
   if (lines.length && !lines.includes(S.edgeMode)) {
-    const saved = prefs.get(type === 'architecture' ? 'edgeArch' : type === 'threads' ? 'edgeThreads' : 'edge') as typeof S.edgeMode | null;
+    const saved = prefs.get(edgePref(type)) as typeof S.edgeMode | null;
     S.edgeMode = saved && lines.includes(saved) ? saved : lines[type === 'class' ? 3 : 0];
     hooks.updateEdgeBtn();
   }

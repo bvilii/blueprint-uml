@@ -35,6 +35,13 @@
       <button class="btn only-threads" data-add="lane" title="New lane (a thread type)"><span class="aic tic" data-tic="lane"></span><span class="lbl">Lane</span></button>
       <button class="btn only-threads" data-add="step" title="New step (code that runs in a lane)"><span class="aic tic" data-tic="step"></span><span class="lbl">Step</span></button>
       <button class="btn only-threads" data-add="shared" title="New shared object"><span class="aic tic" data-tic="shared"></span><span class="lbl">Shared</span></button>
+      <button class="btn only-seq" data-add="participant" title="New participant"><span class="aic tic" data-tic="participant"></span><span class="lbl">Participant</span></button>
+      <button class="btn only-seq" data-add="alt" title="alt frame: either / or (wraps the selected messages)"><span class="fk">alt</span></button>
+      <button class="btn only-seq" data-add="loop" title="loop frame (wraps the selected messages)"><span class="fk">loop</span></button>
+      <button class="btn only-seq" data-add="opt" title="opt frame: maybe (wraps the selected messages)"><span class="fk">opt</span></button>
+      <button class="btn only-state" data-add="state" title="New state"><span class="aic tic" data-tic="state"></span><span class="lbl">State</span></button>
+      <button class="btn only-state" data-add="initial" title="Start point"><span class="aic tic" data-tic="initial"></span><span class="lbl">Start</span></button>
+      <button class="btn only-state" data-add="final" title="End point"><span class="aic tic" data-tic="final"></span><span class="lbl">End</span></button>
       <button class="btn" data-add="note" title="New note"><i class="kdot note"></i><span class="lbl">Note</span></button>
       <button class="btn" id="groupBtn" title="New group (wraps the selected classes)"><i class="kdot grp"></i><span class="lbl">Group</span></button>
       <span class="sep only-lines"></span>
@@ -76,6 +83,8 @@
       <button class="btn ghost only-class" id="emptyImport">Import Java</button>
       <div class="only-arch empty-type"><p><b>Architecture diagram</b>Components, containers, databases, external systems, people and machines. Connect them with arrows; put them in groups for VMs and networks.</p><button class="btn primary" data-add="component"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>New component</button></div>
       <div class="only-threads empty-type"><p><b>Thread diagram</b>Add a lane for each thread type, put the code that runs on it in the lane as steps, and keep objects that several threads use in the shared zone.</p><button class="btn primary" data-add="lane"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>New lane</button></div>
+      <div class="only-seq empty-type"><p><b>Sequence diagram</b>Add the participants (classes, threads or anything outside), then drag from one lifeline to another to send a message. Select messages to wrap them in alt, loop or opt.</p><button class="btn primary" data-add="participant"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>New participant</button></div>
+      <div class="only-state empty-type"><p><b>State diagram</b>The states something goes through, from a start point to an end, and the events that move it on.</p><button class="btn primary" data-add="state"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>New state</button></div>
       <div class="only-later empty-type"><p id="emptyTypeText"></p><button class="btn primary" data-add="note"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>New note</button></div>
     </div></div>
     <aside class="legend" id="legend" hidden aria-label="Legend"></aside>
