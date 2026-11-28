@@ -38,8 +38,8 @@ function laneGeom(n: RNode): Geom {
   return { x: n.x, y: n.y, w, h: Math.max(headH + 60, n.h || 480), lane: { headH, info: laneInfo(n), life } };
 }
 function stepGeom(n: RNode): Geom {
-  const cls = n.name || 'Class', method = (n.member || '').trim();
-  const w = Math.ceil(Math.max(140, tw(cls, F_AKIND) + 30, tw(method, F_STEPM) + 30) / 10) * 10;
+  const cls = (n.name || 'Class') + (n.via ? ' · via callback' : ''), method = (n.member || '').trim();
+  const w = Math.ceil(Math.max(140, tw(cls, F_AKIND) + (n.via ? 54 : 30), tw(method, F_STEPM) + 30) / 10) * 10;
   return { x: n.x, y: n.y, w, h: method ? 46 : 32, step: { cls, method } };
 }
 function sharedGeom(n: RNode, owner: string, used: string): Geom {

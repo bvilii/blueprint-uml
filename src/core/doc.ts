@@ -39,6 +39,8 @@ export interface RNode {
   member?: string;
   /** steps: the lane they sit in (kept up to date while drawing) */
   lane?: string | null;
+  /** steps: reached through a callback handed over by another lane */
+  via?: 'callback' | null;
   /** shared objects: thread-safety, and the lane each of whose instances has its own copy */
   badge?: Badge | null;
   owner?: string | null;

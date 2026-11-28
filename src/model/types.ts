@@ -36,14 +36,14 @@ export interface ThreadType {
 /** how a shared object is kept thread-safe */
 export type Badge = 'immutable' | 'volatile' | 'concurrent' | 'locked' | 'confined';
 /** hand-offs between threads */
-export type HandoffType = 'spawn' | 'queue' | 'invokeLater' | 'signal' | 'sharedVar' | 'wait';
+export type HandoffType = 'spawn' | 'queue' | 'invokeLater' | 'signal' | 'sharedVar' | 'wait' | 'callback';
 /** a thread reading or writing a shared object */
 export type AccessType = 'reads' | 'writes' | 'readwrite';
 export type ThreadLinkType = HandoffType | AccessType | 'transition';
 export const THREAD_KINDS: ThreadKind[] = ['platform', 'virtual', 'edt', 'pool'];
 export const MULTIPLICITIES: Multiplicity[] = ['app', 'per', 'pool'];
 export const BADGES: Badge[] = ['immutable', 'volatile', 'concurrent', 'locked', 'confined'];
-export const HANDOFFS: HandoffType[] = ['spawn', 'queue', 'invokeLater', 'signal', 'sharedVar', 'wait'];
+export const HANDOFFS: HandoffType[] = ['spawn', 'queue', 'invokeLater', 'signal', 'sharedVar', 'wait', 'callback'];
 export const ACCESSES: AccessType[] = ['reads', 'writes', 'readwrite'];
 export const THREAD_LINKS: ThreadLinkType[] = [...HANDOFFS, ...ACCESSES, 'transition'];
 /* ---------- Phase 4: sequence and state diagrams ---------- */
@@ -116,6 +116,8 @@ export interface DiagramNode {
   member?: string;
   /** a step's lane */
   laneId?: string | null;
+  /** a step reached through a callback another lane handed over (it runs on this lane's thread) */
+  via?: 'callback' | null;
   /** a shared object's thread-safety */
   badge?: Badge | null;
   /** a shared object that each instance of this lane has its own copy of (e.g. each writer's queue) */
@@ -195,8 +197,9 @@ export const FILE_FORMAT = 'blueprint-project';
  *  4: sequence diagrams (participants, messages, frames) and state diagrams.
  *  5: thread groups.
  *  6: architecture: software system and queue kinds, element icons, protocol and port on arrows.
- *  7: links from notes, lanes, states, thread groups and participants to other diagrams. */
-export const SCHEMA_VERSION = 7;
+ *  7: links from notes, lanes, states, thread groups and participants to other diagrams.
+ *  8: callback hand-offs and steps reached through a callback. */
+export const SCHEMA_VERSION = 8;
 
 export const CLASS_KINDS: ClassKind[] = ['class', 'interface', 'abstract', 'enum', 'record'];
 export const ARCH_KINDS: ArchKind[] = ['person', 'system', 'external', 'container', 'component', 'database', 'queue', 'machine'];

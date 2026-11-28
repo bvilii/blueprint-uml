@@ -173,9 +173,12 @@ const LANE_STYLE: Record<string, string> = {
 /** the Mermaid arrow for each thread arrow: [arrow, word shown before the label, reversed (points from the object to the thread)] */
 const THREAD_ARROW: Record<string, [string, string, boolean]> = {
   spawn: ['-->', 'spawn', false], queue: ['==>', 'queue', false], invokeLater: ['-.->', 'invokeLater', false], signal: ['-.->', 'signal', false],
-  sharedVar: ['-.->', 'volatile', false], wait: ['-->', 'wait', false],
+  sharedVar: ['-.->', 'volatile', false], wait: ['-->', 'wait', false], callback: ['-->', 'callback', false],
   reads: ['-.->', 'reads', true], writes: ['-.->', 'writes', false], readwrite: ['<-.->', 'reads / writes', false],
 };
+
+/** a step's box text; a step run through a callback says so, as on the canvas */
+const stepText = (s: RNode): string => mq((s.name || 'Class') + (s.member ? '.' + s.member : '') + (s.via === 'callback' ? ' · via callback' : ''));
 
 export function toMermaidThreads(doc: Doc, geom: Map<string, Geom>): string {
   const L = ['flowchart LR'], ids: Record<string, string> = {};
@@ -199,7 +202,7 @@ export function toMermaidThreads(doc: Doc, geom: Map<string, Geom>): string {
     L.push(`${ind}subgraph ${ids[l.id]}["${mq(l.name || 'thread')}<br/>${mq(geom.get(l.id)?.lane?.info || laneInfo(l))}"]`);
     L.push(`${ind}  direction TB`);
     const steps = doc.nodes.filter(n => n.kind === 'step' && n.lane === l.id).sort((a, b) => a.y - b.y);
-    for (const s of steps) L.push(`${ind}  ${ids[s.id]}["${mq((s.name || 'Class') + (s.member ? '.' + s.member : ''))}"]`);
+    for (const s of steps) L.push(`${ind}  ${ids[s.id]}["${stepText(s)}"]`);
     L.push(`${ind}end`);
     L.push(`${ind}style ${ids[l.id]} ${LANE_STYLE[l.color || 'blue'] || LANE_STYLE.blue}`);
   };
@@ -213,7 +216,7 @@ export function toMermaidThreads(doc: Doc, geom: Map<string, Geom>): string {
   });
   for (const l of lanes.filter(x => !x.tgroup)) lane(l, '  ');
   // steps outside every lane still appear
-  for (const s of doc.nodes.filter(n => n.kind === 'step' && !n.lane)) L.push(`  ${ids[s.id]}["${mq((s.name || 'Class') + (s.member ? '.' + s.member : ''))}"]`);
+  for (const s of doc.nodes.filter(n => n.kind === 'step' && !n.lane)) L.push(`  ${ids[s.id]}["${stepText(s)}"]`);
   const global = shared.filter(o => !o.tgroup);
   if (global.length) {
     L.push('  subgraph SHARED["Shared objects"]');

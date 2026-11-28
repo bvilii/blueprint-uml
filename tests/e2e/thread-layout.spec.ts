@@ -37,8 +37,18 @@ const problems = (page: Page) => page.evaluate(() => {
   // labels and hand-off icons
   const tags: R[] = [
     ...[...document.querySelectorAll<SVGTextElement>('#world .ed-label')].map(t => { const b = t.getBBox(); return { name: 'label "' + t.textContent + '"', x1: b.x, y1: b.y, x2: b.x + b.width, y2: b.y + b.height }; }),
-    ...[...document.querySelectorAll<SVGGElement>('#world .ed-icon')].map(g => { const m = g.transform.baseVal.consolidate()!.matrix; return { name: 'icon of "' + (g.parentElement!.querySelector('.ed-label')?.textContent || g.parentElement!.dataset.edge) + '"', x1: m.e - 8.5, y1: m.f - 8.5, x2: m.e + 8.5, y2: m.f + 8.5 }; }),
+    ...[...document.querySelectorAll<SVGGElement>("#world g.ed > .ed-icon")].map(g => { const m = g.transform.baseVal.consolidate()!.matrix; return { name: 'icon of "' + (g.parentElement!.querySelector('.ed-label')?.textContent || g.parentElement!.dataset.edge) + '"', x1: m.e - 8.5, y1: m.f - 8.5, x2: m.e + 8.5, y2: m.f + 8.5 }; }),
   ];
+  // lane and group frames: a label may not cross their left or right edge
+  const frames: R[] = [...document.querySelectorAll<SVGGElement>('#world [data-lanebody], #world [data-tgbody]')].map(g => {
+    const m = g.transform.baseVal.consolidate()!.matrix, r = g.querySelector('rect')!;
+    return { name: (g.dataset.lanebody ? 'lane ' : 'group ') + (g.dataset.lanebody || g.dataset.tgbody), x1: m.e, y1: m.f, x2: m.e + +r.getAttribute('width')!, y2: m.f + +r.getAttribute('height')! };
+  });
+  for (const t of document.querySelectorAll<SVGTextElement>('#world .ed-label')) {
+    const b = t.getBBox();
+    for (const f of frames) for (const x of [f.x1, f.x2])
+      if (b.x < x - 1 && b.x + b.width > x + 1 && b.y + b.height > f.y1 && b.y < f.y2) out.push(`label "${t.textContent}" crosses the border of ${f.name}`);
+  }
   const hit = (a: R, b: R, pad: number) => a.x1 < b.x2 - pad && a.x2 > b.x1 + pad && a.y1 < b.y2 - pad && a.y2 > b.y1 + pad;
   tags.forEach((t, i) => {
     tags.slice(i + 1).forEach(u => { if (hit(t, u, 1)) out.push(`${t.name} overlaps ${u.name}`); });

@@ -198,6 +198,8 @@ function renderNode(ctx: RenderCtx, n: RNode, g: Geom): string {
     s += `<rect class="st-box" width="${g.w}" height="${g.h}" rx="6"/><rect class="st-bar" width="4" height="${g.h}" rx="2"/>`;
     if (g.step.method) s += `<text class="st-cls" x="14" y="18">${esc(g.step.cls)}</text><text class="st-m" x="14" y="36">${esc(g.step.method)}</text>`;
     else s += `<text class="st-m" x="14" y="21">${esc(g.step.cls)}</text>`;
+    // reached through a callback: the callback icon in the corner
+    if (n.via) s += `<g class="ed-icon st-icon" transform="translate(${g.w - 14},14)"><circle r="8"/><path d="${ETYPES.callback.icon}"/></g>`;
   } else if (n.kind === 'shared' && g.shared) {
     s += sharedBox(ctx, n, g);
   } else if (isArchKind(n.kind) && g.arch) {
@@ -328,6 +330,7 @@ function markerShape(kind: string, P: Pt, u: Pt): string {
   const n: Pt = [-u[1], u[0]], at = (d: number, s: number): Pt => [P[0] - u[0] * d + n[0] * s, P[1] - u[1] * d + n[1] * s];
   const pts = (a: Pt[]) => a.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
   if (kind === 'tri') return `<polygon class="ed-hollow" points="${pts([P, at(13, 7.5), at(13, -7.5)])}"/>`;
+  if (kind === 'dot') return `<circle class="ed-hollow" cx="${(P[0] - u[0] * 4).toFixed(1)}" cy="${(P[1] - u[1] * 4).toFixed(1)}" r="4"/>`;
   if (kind === 'triF') return `<polygon class="ed-solid" points="${pts([P, at(13, 6.5), at(13, -6.5)])}"/>`;
   if (kind === 'arrow') return `<polyline class="ed-open" points="${pts([at(11, 6), P, at(11, -6)])}"/>`;
   if (kind === 'diamond' || kind === 'diamondF')

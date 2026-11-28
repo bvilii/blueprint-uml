@@ -1,5 +1,5 @@
 import type { RNode } from '../core/doc';
-import { TG_HEAD as GROUP_HEAD, bbox, computeGeom, contents, GTAB, nodeGeom, visibleGroups } from '../core/geometry';
+import { TG_HEAD as GROUP_HEAD, bbox, computeGeom, contents, sharedZone, GTAB, nodeGeom, visibleGroups } from '../core/geometry';
 import { diagramBox, renderWorld, type RenderCtx } from '../core/render';
 import { uid } from '../model/ids';
 import { EDGE_TYPES_FOR, GCOLORS, NODE_KINDS_FOR, clamp } from '../core/vocab';
@@ -147,7 +147,8 @@ function addThreadPart(kind: 'lane' | 'step' | 'shared' | 'tgroup', at?: [number
     if (picked.length) {
       const b = bbox(picked, S.geom)!;
       Object.assign(n, { x: b.x1 - 20, y: b.y1 - GROUP_HEAD - 16, w: b.x2 - b.x1 + 40, h: b.y2 - b.y1 + GROUP_HEAD + 36 });
-    } else { const [x, y] = at || (right != null ? [right + 40, top! - GROUP_HEAD - 16] : [c[0] - 300, c[1] - 310]); n.x = Math.round(x / 10) * 10; n.y = Math.round(y / 10) * 10; }
+    } else if (at) { n.x = Math.round(at[0] / 10) * 10; n.y = Math.round(at[1] / 10) * 10; }
+    else [n.x, n.y] = freeSpot(n.w!, n.h!, right != null ? right + 40 : c[0] - 300, right != null ? top! - GROUP_HEAD - 16 : c[1] - 310);
     d.nodes.unshift(n);   // behind the lanes
     S.selN = new Set([n.id]); S.selE.clear(); S.selG.clear();
     changed(); hooks.buildInspector(true);
@@ -156,8 +157,18 @@ function addThreadPart(kind: 'lane' | 'step' | 'shared' | 'tgroup', at?: [number
   if (kind === 'lane') {
     const used = new Set(lanes.map(l => l.color));
     n = { id: uid(), kind, threadId: uid(), name: 'New thread', tkind: 'platform', multi: 'app', of: '', color: GCOLORS.find(x => !used.has(x)) || 'blue', startedBy: '', endsWhen: '', w: 240, h: 480, x: 0, y: 0 };
-    const [x, y] = at || (right != null ? [right + 30, top!] : [c[0] - 120, c[1] - 240]);
-    n.x = Math.round(x / 10) * 10; n.y = Math.round(y / 10) * 10;
+    const groups = d.nodes.filter(x => x.kind === 'tgroup');
+    const edge = Math.max(right ?? -Infinity, ...groups.map(g => geo(g).x + geo(g).w));
+    if (!at && Number.isFinite(edge)) {
+      // the new lane goes after the last lane (or group); the shared zone and everything else to its right moves over
+      n.x = Math.round((edge + 30) / 10) * 10; n.y = Math.round((top ?? geo(groups[0]).y) / 10) * 10;
+      const shift = (n.w || 240) + 30, from = n.x - 60;
+      for (const o of d.nodes) if (o.kind !== 'lane' && o.kind !== 'tgroup' ? o.x >= from : o.x >= n.x) o.x += shift;
+      for (const gp of d.groups) if (gp.x >= from) gp.x += shift;
+    } else {
+      const [x, y] = at || [c[0] - 120, c[1] - 240];
+      [n.x, n.y] = at ? [Math.round(x / 10) * 10, Math.round(y / 10) * 10] : freeSpot(n.w || 240, n.h || 480, x, y);
+    }
   } else if (kind === 'step') {
     n = { id: uid(), kind, name: 'MyClass', member: 'run()', x: 0, y: 0 };
     const lane = lanes.find(l => S.selN.has(l.id)) || d.nodes.find(x => S.selN.has(x.id) && x.kind === 'step' && x.lane) && lanes.find(l => l.id === d.nodes.find(x => S.selN.has(x.id) && x.kind === 'step')!.lane);
@@ -167,7 +178,20 @@ function addThreadPart(kind: 'lane' | 'step' | 'shared' | 'tgroup', at?: [number
       const lg = geo(lane), inLane = d.nodes.filter(x => x.kind === 'step' && x.lane === lane.id);
       x = lg.x + 20; y = Math.max(lg.y + lg.lane!.headH + 20, ...inLane.map(s => geo(s).y + geo(s).h + 20));
       n.lane = lane.id;
-    } else [x, y] = [c[0] - 70, c[1] - 23];
+      // a lane that is full grows to take the new step; what sits below it moves down, its group grows
+      if (y + 66 > lg.y + lg.h) {
+        const bottom = lg.y + lg.h, grow = Math.ceil((y + 66 - bottom) / 10) * 10;
+        lane.h = lg.h + grow;
+        const grp = lane.tgroup ? d.nodes.find(x => x.id === lane.tgroup) : null, gg = grp ? geo(grp) : null;
+        const x1 = gg ? gg.x : lg.x, x2 = gg ? gg.x + gg.w : lg.x + lg.w;
+        for (const o of d.nodes) {
+          if (o === lane || o.kind === 'lane' || o.kind === 'tgroup' || (o.kind === 'step' && o.lane)) continue;
+          const og = geo(o);
+          if (og.y >= bottom - 1 && og.x < x2 && og.x + og.w > x1) o.y += grow;
+        }
+        if (grp) grp.h = (grp.h || gg!.h) + grow;
+      }
+    } else [x, y] = freeSpot(150, 46, c[0] - 70, c[1] - 23);
     n.x = Math.round(x / 10) * 10; n.y = Math.round(y / 10) * 10;
   } else {
     n = { id: uid(), kind, name: 'SharedObject', member: '', badge: null, owner: null, x: 0, y: 0 };
@@ -175,7 +199,8 @@ function addThreadPart(kind: 'lane' | 'step' | 'shared' | 'tgroup', at?: [number
     const [x, y] = at ? [at[0] - 85, at[1] - 35]
       : shared.length ? [shared[shared.length - 1].x, geo(shared[shared.length - 1]).y + geo(shared[shared.length - 1]).h + 30]
       : right != null ? [right + 90, top! + 80] : [c[0] - 85, c[1] - 35];
-    n.x = Math.round(x / 10) * 10; n.y = Math.round(y / 10) * 10;
+    // in the shared zone, but on top of nothing
+    [n.x, n.y] = at ? [Math.round(x / 10) * 10, Math.round(y / 10) * 10] : freeSpot(190, 90, x, y, undefined, true);
   }
   d.nodes.push(n);
   S.selN = new Set([n.id]); S.selE.clear(); S.selG.clear();
@@ -211,17 +236,8 @@ export function placeElement(elementId: string): void {
   const n: RNode = isArchKind(e.kind)
     ? { id: uid(), kind: e.kind, name: e.name, tech: e.tech || '', description: e.description || '', ...(e.icon ? { icon: e.icon } : {}), x: 0, y: 0, elementId }
     : { id: uid(), kind: e.kind, name: e.name, attrs: [...e.attrs], methods: [...e.methods], x: 0, y: 0, elementId };
-  // the first free spot near the middle of the view: never on top of another box
-  const g = nodeGeom(n, d), boxes = d.nodes.map(o => S.geom.get(o.id) || nodeGeom(o, d));
-  const free = (x: number, y: number) => boxes.every(b => x + g.w + 30 <= b.x || x >= b.x + b.w + 30 || y + g.h + 30 <= b.y || y >= b.y + b.h + 30);
-  const x0 = Math.round((c[0] - g.w / 2) / 10) * 10, y0 = Math.round((c[1] - g.h / 2) / 10) * 10;
-  let spot: [number, number] = [x0, y0];
-  search: for (let ring = 0; ring < 40; ring++) for (let dy = -ring; dy <= ring; dy++) for (let dx = -ring; dx <= ring; dx++) {
-    if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
-    const x = x0 + dx * 60, y = y0 + dy * 60;
-    if (free(x, y)) { spot = [x, y]; break search; }
-  }
-  [n.x, n.y] = spot;
+  const g = nodeGeom(n, d);
+  [n.x, n.y] = freeSpot(g.w, g.h, c[0] - g.w / 2, c[1] - g.h / 2);
   const here = new Map(d.nodes.filter(o => o.elementId).map(o => [o.elementId!, o.id]));
   d.nodes.push(n);
   let added = 0;
@@ -234,6 +250,28 @@ export function placeElement(elementId: string): void {
   S.selN = new Set([n.id]); S.selE.clear(); S.selG.clear();
   changed(); hooks.buildInspector();
   toast(added ? `${e.name} placed, with ${added} relationship${added === 1 ? '' : 's'}` : `${e.name} placed`);
+}
+
+/**
+ * The first spot near (x0, y0) where a box of this size overlaps nothing: no box, no lane, no thread group,
+ * no boundary, and not the shared zone (lanes and groups count as solid here, except `inside`, the lane or
+ * group the box is meant to go into).
+ */
+export function freeSpot(w: number, h: number, x0: number, y0: number, inside?: string, inZone = false): [number, number] {
+  const d = doc(), M = 24;
+  const boxes = d.nodes.filter(o => o.id !== inside && !(inside && (o.lane === inside || o.tgroup === inside) && o.kind !== 'step' && o.kind !== 'shared' && o.kind !== 'note'))
+    .filter(o => !(inside && o.kind === 'tgroup' && d.nodes.find(x => x.id === inside)?.tgroup === o.id))
+    .map(o => S.geom.get(o.id) || nodeGeom(o, d)).map(b => ({ x: b.x, y: b.y, w: b.w, h: b.h }));
+  for (const gp of visibleGroups(d)) if (gp.id !== inside) boxes.push({ x: gp.x, y: gp.y - GTAB, w: gp.w, h: gp.h + GTAB });
+  const z = inZone ? null : sharedZone(d, S.geom.size ? S.geom : computeGeom(d)); if (z) boxes.push({ x: z.x1, y: z.y1, w: z.x2 - z.x1, h: z.y2 - z.y1 });
+  const free = (x: number, y: number) => boxes.every(b => x + w + M <= b.x || x >= b.x + b.w + M || y + h + M <= b.y || y >= b.y + b.h + M);
+  const sx = Math.round(x0 / 10) * 10, sy = Math.round(y0 / 10) * 10;
+  for (let ring = 0; ring < 60; ring++) for (let dy = -ring; dy <= ring; dy++) for (let dx = -ring; dx <= ring; dx++) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+    const x = sx + dx * 40, y = sy + dy * 40;
+    if (free(x, y)) return [x, y];
+  }
+  return [sx, sy];
 }
 
 /** brings a box into the middle of the view */

@@ -34,7 +34,7 @@ export function toDoc(project: Project, diagram: Diagram): Doc {
     if (n.role) {
       const r: RNode = { id: n.id, kind: n.role, elementId: e.id, name: e.name, member: n.member || '', x: n.x, y: n.y };
       if (n.linkTo) r.linkTo = n.linkTo;
-      if (n.role === 'step') r.lane = n.laneId ?? null; else { r.badge = n.badge ?? null; r.owner = n.owner ?? null; if (n.collapsed) r.collapsed = true; }
+      if (n.role === 'step') { r.lane = n.laneId ?? null; if (n.via) r.via = n.via; } else { r.badge = n.badge ?? null; r.owner = n.owner ?? null; if (n.collapsed) r.collapsed = true; }
       placed.push([n.z ?? placed.length, r]);
       continue;
     }
@@ -154,7 +154,7 @@ export function fromDoc(project: Project, doc: Doc): void {
       e.name = n.name || e.name;
       const dn: Diagram['nodes'][number] = { id: n.id, elementId: e.id, x: n.x, y: n.y, z, role: n.kind, member: n.member || '' };
       if (n.linkTo) dn.linkTo = n.linkTo;
-      if (n.kind === 'step') dn.laneId = n.lane ?? null; else { dn.badge = n.badge ?? null; dn.owner = n.owner ?? null; if (n.collapsed) dn.collapsed = true; }
+      if (n.kind === 'step') { dn.laneId = n.lane ?? null; if (n.via) dn.via = n.via; } else { dn.badge = n.badge ?? null; dn.owner = n.owner ?? null; if (n.collapsed) dn.collapsed = true; }
       diagram.nodes.push(dn);
       return;
     }
@@ -179,6 +179,7 @@ export function fromDoc(project: Project, doc: Doc): void {
       if (n.icon) e.icon = n.icon; else delete e.icon;
     } else {
       e.attrs = [...(n.attrs || [])];
+      renamedMethods(project, e.id, e.methods, n.methods || []);
       e.methods = [...(n.methods || [])];
       delete e.tech; delete e.description; delete e.icon;
     }
@@ -254,6 +255,25 @@ export function collectGarbage(project: Project): void {
   project.relations = project.relations.filter(r => usedRel.has(r.id) && usedEl.has(r.from) && usedEl.has(r.to));
   const usedThreads = new Set([...project.diagrams.flatMap(d => d.lanes.map(l => l.threadId)), ...project.diagrams.flatMap(d => d.participants.filter(p => p.kind === 'thread').map(p => p.ref!))]);
   project.threads = project.threads.filter(t => usedThreads.has(t.id));
+}
+
+/** the name of a method line ("+ static disconnect(): void" → "disconnect") */
+export const methodName = (line: string): string | null => /([A-Za-z_$][\w$]*)\s*\(/.exec(line)?.[1] ?? null;
+
+/**
+ * A method renamed in a class diagram (same position in the list, a different name): the steps of
+ * thread diagrams that run it follow the new name.
+ */
+function renamedMethods(project: Project, elementId: string, before: string[], after: string[]): void {
+  if (before.length !== after.length) return;
+  const old = before.map(methodName), now = after.map(methodName);
+  for (let i = 0; i < old.length; i++) {
+    const a = old[i], b = now[i];
+    if (!a || !b || a === b || old.filter(x => x === a).length > 1 || old.includes(b)) continue;
+    for (const d of project.diagrams) for (const n of d.nodes) {
+      if (n.elementId === elementId && n.role === 'step' && methodName(n.member || '') === a) n.member = (n.member || '').replace(new RegExp(`\\b${a}\\b`), b);
+    }
+  }
 }
 
 /** for each element, the thread types it has steps in (on any thread diagram of the project) */

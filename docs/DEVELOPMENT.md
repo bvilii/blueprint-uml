@@ -26,13 +26,14 @@ src/
   core/               geometry, arrow routing, SVG drawing, layout (no DOM state)
   editor/             canvas interaction, inspector, menus, Java import dialog, projects and saving,
                       sidebar (projects / folders / diagrams), legend and diagram types, confirmation dialog
-  java/               Java source reader and .zip reader
+  java/               Java source reader and .zip reader; threads.ts finds thread hints, threadDraft.ts turns them into a draft diagram
   export/             PNG/SVG and Mermaid/PlantUML
   store/              browser storage and files
   styles/             design tokens and styles (unchanged from the single-file version), fonts
 scripts/add-csp.mjs     adds the Content-Security-Policy to the built file
 scripts/check-single-file.mjs   fails the build unless the file is self-contained and the policy is strict
-tests/unit, tests/e2e, tests/fixtures/legacy (real diagrams), tests/fixtures/malicious
+tests/unit, tests/e2e, tests/fixtures/legacy (real diagrams), tests/fixtures/malicious,
+tests/fixtures/java (a small chat server and client with common thread patterns, for thread hints)
 ```
 
 ## Data format
@@ -42,7 +43,7 @@ A `.blueprint.json` file:
 ```jsonc
 {
   "format": "blueprint-project",
-  "schemaVersion": 5,                    // 1 = class diagrams only; 2 adds architecture; 3 adds threads; 4 adds sequence and state diagrams; 5 adds thread groups; 6 adds architecture kinds, icons, protocol and port; 7 adds links on notes, lanes, states, thread groups and participants
+  "schemaVersion": 8,                    // 1 = class diagrams only; 2 adds architecture; 3 adds threads; 4 adds sequence and state diagrams; 5 adds thread groups; 6 adds architecture kinds, icons, protocol and port; 7 adds links on notes, lanes, states, thread groups and participants; 8 adds callback hand-offs and steps run via a callback
   "savedAt": "2026-11-28T14:00:00.000Z",
   "app": "0.1.0",
   "project": {
@@ -72,6 +73,10 @@ Thread diagrams are routed by `src/core/threadRoute.ts` (also used for state dia
 Format 6: architecture elements may have `icon` (one of the built-in names in `src/core/elementIcons.ts`) and the kinds `system` and `queue`; architecture relations may have `protocol` and `port`. Architecture diagrams are routed like thread diagrams (around boxes, labels placed without overlap).
 
 One model, many views (Phase 5): a diagram node points at a project element (`elementId`) and an arrow at a relation (`relationId`); several diagrams may point at the same ones, so a rename or an edit shows everywhere. In the editor, boxes and arrows carry these ids; pasting into another diagram keeps them (another view), pasting or duplicating within one diagram makes a copy. `src/model/usage.ts` answers where an element appears and what can be placed. Boxes, notes, lanes, states, thread groups and participants may have `linkTo`, a diagram of the same project (links to missing diagrams are dropped when a file is opened).
+
+Format 8: a thread hand-off may be `callback` (a method reference or Runnable given to another object, e.g. `this::disconnect`; the code runs on the thread that calls it). A step may have `via: "callback"`, meaning it runs in its lane because another object calls it back. The step method field offers the methods of the step's class; renaming a method in a class diagram renames it in the steps that use it.
+
+Thread hints (Java import option, off by default): `src/java/threads.ts` reads the imported sources for thread starts (`new Thread`, `Thread.ofVirtual()`/`ofPlatform()`, `startVirtualThread`, executor `submit`/`execute`, `main`, `SwingUtilities.invokeLater`), queues, `volatile` / concurrent / `synchronized` fields and callbacks, and `src/java/threadDraft.ts` draws a draft thread diagram. It only adds lanes for thread starts it finds in the code; everything it is unsure of goes into a "To check" note on the draft. It runs in the page like the rest of the import.
 
 Element kinds: `class`, `interface`, `abstract`, `enum`, `record` (class diagrams) and `component`, `container`, `database`, `external`, `person`, `machine` (architecture diagrams). Relation types: `inherit`, `realize`, `assoc`, `directed`, `aggr`, `comp`, `dep`, and for architecture `flow` (solid arrow) and `async` (dashed arrow). A file is written in the oldest format that can hold it (`neededSchemaVersion`), so older copies of the app still open class-only projects and refuse the rest with a clear message.
 

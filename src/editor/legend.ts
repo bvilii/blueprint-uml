@@ -74,7 +74,8 @@ function legendHtml(type: DiagramType): string {
       ${chip('safe', 'concurrent collection', 'ConcurrentHashMap, BlockingQueue…')}${chip('safe', 'synchronized / locked', 'guarded by a lock')}
       ${chip('confined', 'confined', 'only one thread uses it')}${chip('warn', '⚠ no thread-safety', 'several threads, no badge')}
       <h3>Hand-offs</h3>
-      ${(['spawn', 'queue', 'invokeLater', 'signal', 'sharedVar', 'wait'] as EdgeType[]).map(t => lineItem(t)).join('')}
+      ${(['spawn', 'queue', 'invokeLater', 'signal', 'sharedVar', 'wait', 'callback'] as EdgeType[]).map(t => lineItem(t)).join('')}
+      <p style="margin-top:4px">Callback: the code runs on the thread that calls it, not on the thread of the object it belongs to. Its step shows “via callback” in the lane that calls it.</p>
       <h3>Access</h3>
       ${lineItem('reads')}${lineItem('writes')}${lineItem('readwrite')}
       <p>Objects inside a group belong to one instance of it; the shared zone holds the rest. Instances shows each “1 per X” group or lane twice, with the names you give it. Arrows drawn there (in blue) join single instances and are kept with the diagram.</p>`;

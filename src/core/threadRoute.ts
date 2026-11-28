@@ -183,7 +183,9 @@ export function routeThreads(doc: Doc, geom: Map<string, Geom>, edges: REdge[]):
     const b = e.from === e.to ? boxes.get(e.from) : null;
     if (b) out.set(e.id, { pts: [[b.x + b.w * 0.7, b.y], [b.x + b.w * 0.7, b.y - 26], [b.x + b.w + 26, b.y - 26], [b.x + b.w + 26, b.y + b.h * 0.35], [b.x + b.w, b.y + b.h * 0.35]] });
   }
-  placeLabels(doc, edges, out, [...boxes.values()]);
+  // lane borders (and thread group borders): a label stays on one side of them
+  const borders = doc.nodes.filter(n => n.kind === 'lane' || n.kind === 'tgroup').map(n => geom.get(n.id)!).filter(Boolean);
+  placeLabels(doc, edges, out, [...boxes.values()], borders);
   return out;
 }
 
@@ -193,7 +195,7 @@ const overlapArea = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x2, b.x2) - Mat
 const ICON_R = 8.5;
 
 /** the label box and icon box for a label placed at point P on a horizontal or vertical stretch */
-function candidate(P: Pt, horiz: boolean, textW: number, hasIcon: boolean, above: boolean, lift = 0): { label?: Route['label']; icon?: Pt; rects: Rect[] } {
+function candidate(P: Pt, horiz: boolean, textW: number, hasIcon: boolean, above: boolean, lift = 0, before = false): { label?: Route['label']; icon?: Pt; rects: Rect[] } {
   const rects: Rect[] = [];
   const icon: Pt | undefined = hasIcon ? P : undefined;
   if (icon) rects.push({ x1: P[0] - ICON_R, y1: P[1] - ICON_R, x2: P[0] + ICON_R, y2: P[1] + ICON_R });
@@ -201,7 +203,8 @@ function candidate(P: Pt, horiz: boolean, textW: number, hasIcon: boolean, above
   let label: Route['label'];
   if (horiz) {
     // over or under the line, starting just after the icon
-    const x = P[0] + (hasIcon ? ICON_R + 3 : -textW / 2), y = above ? P[1] - 6 - lift : P[1] + 15 + lift;
+    // after the icon, or (before) ending just before it
+    const x = before ? P[0] - (hasIcon ? ICON_R + 3 : 0) - textW : P[0] + (hasIcon ? ICON_R + 3 : -textW / 2), y = above ? P[1] - 6 - lift : P[1] + 15 + lift;
     label = { x, y, anchor: 'start' };
     rects.push({ x1: x - 1, y1: y - 12, x2: x + textW + 1, y2: y + 4 });
   } else {
@@ -212,7 +215,7 @@ function candidate(P: Pt, horiz: boolean, textW: number, hasIcon: boolean, above
   return { label, icon, rects };
 }
 
-function placeLabels(doc: Doc, edges: REdge[], routes: Map<string, Route>, boxes: Box[]): void {
+function placeLabels(doc: Doc, edges: REdge[], routes: Map<string, Route>, boxes: Box[], borders: Box[] = []): void {
   const taken: Rect[] = boxes.map(b => ({ x1: b.x - 2, y1: b.y - 2, x2: b.x + b.w + 2, y2: b.y + b.h + 2 }));
   const lines: [Pt, Pt][] = [];
   for (const r of routes.values()) for (let i = 1; i < r.pts.length; i++) lines.push([r.pts[i - 1], r.pts[i]]);
@@ -238,12 +241,15 @@ function placeLabels(doc: Doc, edges: REdge[], routes: Map<string, Route>, boxes
         if (along < 16 || total - along < 22) continue;   // not on top of the ends
         const P: Pt = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
         // right by the line first; further off (up to 36px) only when nothing closer is free
-        for (const [above, lift] of [[true, 0], [false, 0], [true, 12], [false, 12], [true, 24], [false, 24], [true, 36], [false, 36]] as const) {
-          if (lift && !textW) continue;
-          const c = candidate(P, horiz, textW, hasIcon, above, lift);
+        for (const [above, lift, before] of [[true, 0, false], [false, 0, false], [true, 0, true], [false, 0, true], [true, 12, false], [false, 12, false], [true, 12, true], [false, 12, true], [true, 24, false], [false, 24, false], [true, 36, false], [false, 36, false]] as const) {
+          if ((lift || before) && !textW) continue;
+          if (before && !horiz) continue;
+          const c = candidate(P, horiz, textW, hasIcon, above, lift, before);
           let score = Math.abs(along - total / 2) * 0.02 + lift * 1.5;
           for (const R of c.rects) {
             for (const t of taken) score += overlapArea(R, t) * 50;
+            // across a lane's or group's side edge: as bad as covering a box
+            for (const b of borders) for (const x of [b.x, b.x + b.w]) if (R.x1 < x && R.x2 > x && R.y2 > b.y && R.y1 < b.y + b.h) score += (R.y2 - R.y1) * Math.min(x - R.x1, R.x2 - x) * 50;
             if (R !== c.rects[0] || !hasIcon) score += crossLen(R) * 2;   // the icon sits on its own line
           }
           if (!best || score < best.score) best = { score, c };

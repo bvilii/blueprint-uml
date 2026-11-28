@@ -5,7 +5,7 @@ import type { Project } from '../../src/model/types';
 
 /* The two thread diagrams from the Phase 3 brief: the chat server and the Swing client. */
 
-const W = 250, GAP = 30, H = 560;
+const W = 300, GAP = 30, H = 560;
 type LaneSpec = { id: string; name: string; tkind: RNode['tkind']; multi: RNode['multi']; of?: string; color: RNode['color']; startedBy: string; endsWhen: string };
 const lane = (i: number, s: LaneSpec, y = 0, h = H): RNode => ({ ...s, kind: 'lane', threadId: 't-' + s.id, of: s.of || '', x: i * (W + GAP), y, w: W, h });
 const step = (id: string, laneIx: number, row: number, cls: string, method: string, top = 0): RNode => ({ id, kind: 'step', elementId: 'e-' + cls, name: cls, member: method, x: laneIx * (W + GAP) + 20, y: top + 110 + row * 80 });
@@ -25,13 +25,16 @@ export function chatServerDoc(): Doc {
       lane(0, { id: 'main', name: 'main', tkind: 'platform', multi: 'app', color: 'gray', startedBy: 'java Main', endsWhen: 'the server shuts down' }, T, LH),
       lane(1, { id: 'accept', name: 'accept loop', tkind: 'platform', multi: 'app', color: 'blue', startedBy: 'ServerController.startServer()', endsWhen: 'the server socket closes' }, T, LH),
       lane(2, { id: 'reader', name: 'client reader', tkind: 'virtual', multi: 'app', color: 'green', startedBy: 'the accept loop, per connection', endsWhen: 'the client disconnects' }, T, LH),
-      lane(3, { id: 'writer', name: 'client writer', tkind: 'virtual', multi: 'app', color: 'violet', startedBy: 'its client reader', endsWhen: 'its reader interrupts it' }, T, LH),
+      { ...lane(3, { id: 'writer', name: 'client writer', tkind: 'virtual', multi: 'app', color: 'violet', startedBy: 'its reader, startWriter()', endsWhen: 'interrupted or IOException' }, T, LH), linkTo: 'writer-lifecycle' },
       step('s-main', 0, 0, 'Main', 'main()', T),
       step('s-start', 0, 1, 'ServerController', 'startServer()', T),
       step('s-accept', 1, 0, 'ServerController', 'acceptClientLoop()', T),
       step('s-run', 2, 0, 'ClientHandler', 'run()', T),
       step('s-handle', 2, 1, 'MessageController', 'handleMessage()', T),
       step('s-write', 3, 0, 'SocketWriter', 'run()', T),
+      // disconnect(): in the reader's finally block, and in the writer through the callback it was given
+      step('s-rdisc', 2, 2, 'ClientHandler', 'disconnect()', T),
+      { ...step('s-wdisc', 3, 1, 'ClientHandler', 'disconnect()', T), via: 'callback' },
       // each connection's own objects, inside the group
       { ...shared('o-queue', 0, 'SocketWriter', 'messageQueue : BlockingQueue', 'concurrent', null, 2 * (W + GAP) + 10), y: 530 },
       { ...shared('o-user', 0, 'ClientHandler', 'user : User', 'volatile', null, 3 * (W + GAP) + 30), y: 530 },
@@ -42,8 +45,10 @@ export function chatServerDoc(): Doc {
       link('h1', 'spawn', 's-start', 'accept', 'new Thread'),
       link('h2', 'spawn', 's-accept', 'reader', 'per connection'),
       link('h3', 'spawn', 's-run', 'writer', 'starts its writer'),
-      link('h4', 'signal', 's-run', 's-write', 'interrupt() on disconnect'),
-      link('h5', 'signal', 's-run', 'writer', 'closes the socket'),
+      link('h4', 'signal', 's-rdisc', 's-write', 'interrupt() on disconnect'),
+      // the writer gets an IOException and calls the disconnect callback; closing the socket wakes the reader blocked on readLine()
+      link('h5', 'callback', 's-run', 's-wdisc', 'this::disconnect'),
+      link('h6', 'signal', 's-wdisc', 's-run', 'closes the socket → wakes the blocked reader'),
       link('a1', 'readwrite', 's-handle', 'o-registry', 'register, look up'),
       link('a2', 'queue', 's-handle', 'o-queue', 'put(message)'),
       link('a3', 'reads', 's-write', 'o-queue', 'take()'),
@@ -151,6 +156,27 @@ export function connectionStateDoc(): Doc {
   };
 }
 
+/** the client writer's lifecycle, opened from the writer lane */
+export function writerLifecycleDoc(): Doc {
+  const st = (id: string, kind: 'state' | 'initial' | 'final', name: string, x: number, y: number): RNode => ({ id, kind, name, x, y });
+  return {
+    id: 'writer-lifecycle', name: 'Client writer lifecycle', type: 'state', routing: 'ortho', view: null, updated: 8, groups: [],
+    nodes: [
+      st('w0', 'initial', '', 0, 112), st('w1', 'state', 'created', 100, 100), st('w2', 'state', 'waiting on take()', 360, 100),
+      st('w3', 'state', 'sending', 720, 100), st('w4', 'state', 'ended', 540, 330), st('w5', 'final', '', 566, 470),
+    ],
+    edges: [
+      link('wt0', 'transition', 'w0', 'w1', ''),
+      link('wt1', 'transition', 'w1', 'w2', 'started'),
+      link('wt2', 'transition', 'w2', 'w3', 'message taken'),
+      link('wt3', 'transition', 'w3', 'w2', 'sent'),
+      link('wt4', 'transition', 'w2', 'w4', 'interrupted'),
+      link('wt5', 'transition', 'w3', 'w4', 'IOException → disconnect callback'),
+      link('wt6', 'transition', 'w4', 'w5', ''),
+    ],
+  };
+}
+
 /** the chat app's deployment: an architecture diagram with icons, technologies, protocols and ports */
 export function deploymentDoc(): Doc {
   const box = (id: string, kind: RNode['kind'], name: string, tech: string, x: number, y: number, icon?: RNode['icon']): RNode =>
@@ -186,20 +212,21 @@ export function threadExamplesProject(): Project {
   const p = blankProject('Chat app threads');
   p.id = 'chat-app';
   for (const d of [chatServerDoc(), swingClientDoc()]) { computeGeom(d); fromDoc(p, d); p.diagrams.find(x => x.id === d.id)!.type = 'threads'; }
-  for (const d of [disconnectDoc(), connectionStateDoc(), deploymentDoc()]) { fromDoc(p, d); p.diagrams.find(x => x.id === d.id)!.type = d.type!; }
+  for (const d of [disconnectDoc(), connectionStateDoc(), writerLifecycleDoc(), deploymentDoc()]) { fromDoc(p, d); p.diagrams.find(x => x.id === d.id)!.type = d.type!; }
   // Phase 5: the messages' sealed hierarchy has its own diagram; ClientMessage on the class diagram links to it
   const msg = (id: string, name: string, x: number, attrs: string[]): RNode => ({ id, kind: 'record', name, attrs, methods: [], x, y: 220, elementId: 'e-' + name });
+  // a small excerpt of the real protocol
   fromDoc(p, { id: 'messages', name: 'Messages', type: 'class', routing: 'ortho', view: null, updated: 7, groups: [],
     nodes: [
-      { id: 'm0', kind: 'interface', name: 'ClientMessage', attrs: [], methods: ['+ type(): String'], x: 260, y: 0, elementId: 'e-ClientMessage' },
-      msg('m1', 'LoginMessage', 0, ['- user: String', '- password: char[]']), msg('m2', 'ChatMessage', 260, ['- room: String', '- text: String']), msg('m3', 'LogoutMessage', 520, []),
+      { id: 'm0', kind: 'interface', name: 'ClientMessage', attrs: [], methods: [], x: 260, y: 0, elementId: 'e-ClientMessage' },
+      msg('m1', 'LoginRequest', 0, ['- username: String', '- password: String']), msg('m2', 'SendChat', 260, ['- roomId: long', '- text: String']), msg('m3', 'Logout', 520, []),
     ],
     edges: ['m1', 'm2', 'm3'].map((m, i) => ({ id: 'mr' + i, type: 'realize' as const, from: m, to: 'm0', label: '', fromMult: '', toMult: '', relationId: 'r-sealed-' + i })) });
   fromDoc(p, { id: 'classes', name: 'Server classes', type: 'class', routing: 'ortho', view: null, updated: 3, groups: [],
     nodes: [
       // the same ClientHandler the thread diagrams use
       { id: 'k1', kind: 'class', name: 'ClientHandler', attrs: ['- user: User'], methods: ['+ run()'], x: 0, y: 0, elementId: 'e-ClientHandler' },
-      { id: 'k2', kind: 'interface', name: 'ClientMessage', attrs: [], methods: ['+ type(): String'], x: 300, y: 0, elementId: 'e-ClientMessage', linkTo: 'messages' },
+      { id: 'k2', kind: 'interface', name: 'ClientMessage', attrs: [], methods: [], x: 300, y: 0, elementId: 'e-ClientMessage', linkTo: 'messages' },
     ],
     edges: [{ id: 'ke1', type: 'dep', from: 'k1', to: 'k2', label: 'reads', fromMult: '', toMult: '', relationId: 'r-reads' }] });
   // fixed ids for the deployment's elements and relations, so the saved example file stays the same

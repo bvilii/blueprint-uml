@@ -3,6 +3,34 @@
    names from files can never turn into markup. Escape or Cancel says no; the safe button has focus.
    ------------------------------------------------------------------------------------------------ */
 
+/** built-in icons (inline SVG: the same on every machine, no fonts, no network) */
+const ICON = {
+  ok: '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5 8.3l2 2 4-4.3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  check: '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6.2 6.3a1.9 1.9 0 113 1.6c-.7.4-1.2.8-1.2 1.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="11.6" r=".9" fill="currentColor"/></svg>',
+};
+
+/** a short report (e.g. what Java import found) with one or two buttons; resolves with the button's value */
+export function reportDialog(o: { title: string; lines: { ok: boolean; text: string }[]; note?: string; ok: string; other?: string }): Promise<'ok' | 'other' | null> {
+  return new Promise(resolve => {
+    const el = (tag: string, cls?: string, text?: string) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    const modal = el('div', 'modal confirm'), sheet = el('div', 'sheet small report');
+    sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-modal', 'true');
+    const head = el('header'); head.append(el('h2', '', o.title));
+    const body = el('div', 'sbody'), list = el('ul', 'rlist');
+    for (const l of o.lines) { const li = el('li', l.ok ? 'ok' : 'tocheck'); li.innerHTML = l.ok ? ICON.ok : ICON.check; li.append(el('span', '', l.text)); list.append(li); }
+    body.append(list);
+    if (o.note) body.append(el('p', 'muted', o.note));
+    const foot = el('footer');
+    const done = (v: 'ok' | 'other' | null) => { modal.remove(); window.removeEventListener('keydown', key, true); resolve(v); };
+    const key = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); done(null); } };
+    if (o.other) { const b = el('button', 'btn', o.other) as HTMLButtonElement; b.dataset.report = 'other'; b.onclick = () => done('other'); foot.append(b); }
+    const ok = el('button', 'btn primary', o.ok) as HTMLButtonElement; ok.dataset.report = 'ok'; ok.onclick = () => done('ok'); foot.append(ok);
+    sheet.append(head, body, foot); modal.append(sheet);
+    window.addEventListener('keydown', key, true);
+    document.body.append(modal); ok.focus();
+  });
+}
+
 export interface ConfirmOptions { title: string; message: string; detail?: string; ok: string; danger?: boolean }
 
 let openDialog: HTMLElement | null = null;

@@ -406,6 +406,13 @@ export function addDiagramFromDoc(doc: Doc): void {
   remember(); S.doc = null;
   openDiagram(id); fitView(); scheduleSave();
 }
+/** adds a diagram made elsewhere (e.g. a thread draft from Java import) next to the open one, without opening it */
+export function addDraftDiagram(doc: Doc): string {
+  commit();
+  const id = addDocAsNewDiagram(project, doc, { folderId: currentFolderId(), type: doc.type || 'threads' });
+  scheduleSave(); treeHooks.changed();
+  return id;
+}
 export const duplicateDiagram = (): Promise<void> => duplicateItem(project.id, 'diagram', S.doc!.id);
 export const deleteDiagram = (): Promise<void> => deleteItem(project.id, 'diagram', S.doc!.id);
 

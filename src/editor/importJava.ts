@@ -5,6 +5,9 @@ import { GCOLORS, baseName } from '../core/vocab';
 import { javaRelations, parseJava, type ParseOptions } from '../java/parser';
 import { ZIP_LIMITS, ZipLimitError, unzipJava } from '../java/zip';
 import { uid } from '../model/ids';
+import { analyzeThreads, hintCounts } from '../java/threads';
+import { threadDraftDoc } from '../java/threadDraft';
+import { reportDialog } from './dialog';
 import { changed, fitView, hooks, pushUndo } from './canvas';
 import { CLASS_KINDS } from '../model/types';
 import { $, S, doc, nodeById, toast } from './state';
@@ -12,6 +15,10 @@ import { $, S, doc, nodeById, toast } from './state';
 /* The Java import dialog: files, folders, .zip and pasted code. Ported from the single-file version. */
 
 export const importHooks = {
+  /** adds a draft thread diagram next to the open one (without opening it); returns its id */
+  addDraft: (_d: Doc): string => '',
+  /** opens a diagram of the current project */
+  open: (_id: string): void => {},
   /** opens a freshly built diagram as a new diagram of the current project */
   openNewDiagram: (_d: Doc): void => {},
   /** a single dropped .json file (project or old diagram) */
@@ -96,6 +103,21 @@ async function filesFromDrop(dt: DataTransfer): Promise<(File & { relPath?: stri
   return out;
 }
 
+/** thread hints: a draft thread diagram next to the class diagram, and a short report of what was found */
+function threadDraft(src: string[], name: string): void {
+  const hints = analyzeThreads(src);
+  if (!hints.lanes.length) { void reportDialog({ title: 'Thread hints', lines: [{ ok: false, text: 'No thread starts found (new Thread, Thread.ofVirtual(), executor.submit…), so no draft was made.' }], ok: 'Close' }); return; }
+  const els = hooks.project()?.elements || [];
+  const draft = threadDraftDoc(hints, `${name} threads (draft)`, c => els.find(e => e.name === c || e.name.startsWith(c + '<'))?.id);
+  const id = importHooks.addDraft(draft);
+  const lines = hintCounts(hints).map(c => ({ ok: c.ok, text: `${c.count} ${c.label}` }));
+  void reportDialog({
+    title: `Thread hints found in ${src.length} file${src.length === 1 ? '' : 's'}`, lines,
+    note: `Added "${draft.name}" next to the class diagram. ${hints.toCheck.length ? 'The note in it lists what to check.' : ''} Nothing leaves your computer.`,
+    ok: 'Open draft', other: 'Close',
+  }).then(v => { if (v === 'ok') importHooks.open(id); });
+}
+
 function doImport(): void {
   const { src } = impSources(), opts = impOpts();
   const types = parseJava(src, opts), rels = opts.rels ? javaRelations(types, opts) : [];
@@ -122,6 +144,7 @@ function doImport(): void {
     } else autoLayout(d.nodes, d.edges);
     importHooks.openNewDiagram(d);
     toast(`Imported ${types.length} types`);
+    if (chk('#optThreads')) threadDraft(src, d.name);
   } else {
     pushUndo();
     const idOf: Record<string, string> = {}, fresh: RNode[] = [];
@@ -140,6 +163,7 @@ function doImport(): void {
     }
     changed(); fitView();
     toast(`Updated ${types.length} types, ${fresh.length} new`);
+    if (chk('#optThreads')) threadDraft(src, doc().name);
   }
   closeImport();
 }

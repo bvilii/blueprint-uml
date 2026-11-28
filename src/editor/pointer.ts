@@ -373,7 +373,13 @@ function initKeyboard(): void {
     if (ev.key === 'Escape') {
       if (ui.importOpen()) { ui.closeImport(); return; }
       if (ui.closeMenus()) return;
-      if (typing()) { (document.activeElement as HTMLElement).blur(); return; }
+      if (typing()) {
+        // in the inspector, Escape closes it (and clears the selection); elsewhere it only leaves the field
+        const inInsp = refs.insp.contains(document.activeElement);
+        (document.activeElement as HTMLElement).blur();
+        if (!inInsp) return;
+      }
+      if (S.seqSel.size) { S.seqSel.clear(); render(); buildInspector(); return; }
       if (document.body.classList.contains('zen') && !S.selN.size && !S.selE.size) { ui.toggleZen(); return; }
       clearSel(); render(); buildInspector(); return;
     }

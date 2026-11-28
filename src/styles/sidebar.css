@@ -128,3 +128,12 @@ body.inst-view #tools [data-add], body.inst-view #groupBtn, body.inst-view #layo
 .chipbtn:hover{background:var(--accent-soft)}
 .linkrow{display:flex;gap:6px}.linkrow select{flex:1;min-width:0}
 @media (max-width:1700px){.tools .lbl{display:none}.tools .btn{padding:0 8px}}
+.insp .offer{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:8px;background:var(--accent-soft)}
+.insp .offer p{margin:0;font-size:13px;line-height:1.45}
+.insp .offer .row{display:flex;gap:8px;flex-wrap:nowrap}
+.insp .offer .btn,.insp .row .btn{white-space:nowrap;flex:none}
+.sheet.report .rlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13.5px}
+.sheet.report .rlist li{display:flex;align-items:center;gap:8px}
+.sheet.report .rlist li.ok svg{color:var(--v-pub)}
+.sheet.report .rlist li.tocheck svg{color:var(--v-prot)}
+.sheet.report footer .btn{white-space:nowrap}

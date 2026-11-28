@@ -14,7 +14,7 @@ export type Pt = [number, number];
 type Box = { x: number; y: number; w: number; h: number };
 export interface EndRec { a: { side: Side; t: number | null }; b: { side: Side; t: number | null }; overlap: boolean }
 
-export const MARK_LEN: Record<string, number> = { tri: 13, triF: 13, diamond: 18, diamondF: 18, arrow: 0 };
+export const MARK_LEN: Record<string, number> = { tri: 13, triF: 13, diamond: 18, diamondF: 18, arrow: 0, dot: 8 };
 export const SIDE_DIR: Record<Side, Pt> = { top: [0, -1], bottom: [0, 1], left: [-1, 0], right: [1, 0] };
 
 export function clipRect(R: Box, px: number, py: number): Pt {

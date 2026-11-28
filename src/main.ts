@@ -36,7 +36,7 @@ Object.assign(hooks, {
   buildInspector, scheduleSave: session.scheduleSave, updateRouteBtn, updateEdgeBtn, updateGroupToggle, persistView: session.persistViewSoon,
 });
 Object.assign(ui, { closeMenus, closeImport, importOpen, toggleZen, saveToFile: () => void session.saveToFile() });
-Object.assign(importHooks, { openNewDiagram: session.addDiagramFromDoc, openJsonFile: session.openJsonFile });
+Object.assign(importHooks, { openNewDiagram: session.addDiagramFromDoc, openJsonFile: session.openJsonFile, addDraft: session.addDraftDiagram, open: (id: string) => session.openDiagram(id) });
 
 initPointer();
 initInspector();

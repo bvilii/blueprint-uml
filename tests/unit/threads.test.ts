@@ -27,11 +27,11 @@ describe('thread diagram model', () => {
   it('stores thread types once per project and lanes, steps, shared objects and arrows per diagram (format 3)', () => {
     expect(p.threads.map(t => t.name).sort()).toEqual(['Swing EDT', 'accept loop', 'client reader', 'client writer', 'main', 'main', 'reader', 'writer']);
     const raw = JSON.parse(serializeProject(p));
-    expect(raw.schemaVersion).toBe(6);   // the example project also holds sequence, state and architecture diagrams and a thread group
+    expect(raw.schemaVersion).toBe(8);   // the example project also holds callbacks
     const q = reopen(p);
     const d = q.diagrams.find(x => x.id === 'chat-threads')!;
     expect(d.lanes).toHaveLength(4);
-    expect(d.nodes.filter(n => n.role === 'step')).toHaveLength(6);
+    expect(d.nodes.filter(n => n.role === 'step')).toHaveLength(8);   // disconnect() in the reader and, via the callback, in the writer
     expect(d.nodes.find(n => n.id === 'o-queue')).toMatchObject({ role: 'shared', badge: 'concurrent', member: 'messageQueue : BlockingQueue' });
     expect(d.nodes.find(n => n.id === 's-run')).toMatchObject({ role: 'step', laneId: 'reader', member: 'run()' });
     expect(d.links.find(l => l.id === 'i1')).toMatchObject({ instance: true, from: 's-handle~A', to: 'o-queue~B', type: 'queue' });
@@ -45,7 +45,8 @@ describe('thread diagram model', () => {
     expect(node(d, 's-run').name).toBe('ConnectionHandler');
     expect(node(d, 'o-user').name).toBe('ConnectionHandler');
     const k = toDoc(q, q.diagrams.find(x => x.id === 'classes')!);
-    expect(k.nodes[0].tags).toEqual([{ name: 'client reader', color: 'green' }]);
+    // ClientHandler runs in the reader, and (through the disconnect callback) in the writer
+    expect(k.nodes[0].tags).toEqual([{ name: 'client reader', color: 'green' }, { name: 'client writer', color: 'violet' }]);
   });
 
   it('a lane drawn in two places is the same thread type', () => {
@@ -161,6 +162,9 @@ describe('drawing and export', () => {
     expect(m).toContain('S5 <-.->|"reads / writes: register, look up"| O3');
     expect(m).toContain('S1 -->|"spawn: new Thread"| L2'.replace('S1', 'S2'));
     expect(m).toContain('style L3 fill:#E6F3EC,stroke:#9ACDB4');
+    // the callback: the reader hands this::disconnect to the writer, where disconnect() then runs
+    expect(m).toMatch(/S\d+ -->\|"callback: this::disconnect"\| S\d+/);
+    expect(m).toContain('ClientHandler.disconnect() · via callback"]');
     expect(m).not.toContain('~');
   });
 });

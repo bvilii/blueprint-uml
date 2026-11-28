@@ -1,6 +1,6 @@
 {
   "format": "blueprint-project",
-  "schemaVersion": 6,
+  "schemaVersion": 8,
   "savedAt": "2026-01-01T00:00:00.000Z",
   "app": "0.2.0",
   "project": {
@@ -146,34 +146,32 @@
         "kind": "interface",
         "name": "ClientMessage",
         "attrs": [],
-        "methods": [
-          "+ type(): String"
-        ]
+        "methods": []
       },
       {
-        "id": "e-LoginMessage",
+        "id": "e-LoginRequest",
         "kind": "record",
-        "name": "LoginMessage",
+        "name": "LoginRequest",
         "attrs": [
-          "- user: String",
-          "- password: char[]"
+          "- username: String",
+          "- password: String"
         ],
         "methods": []
       },
       {
-        "id": "e-ChatMessage",
+        "id": "e-SendChat",
         "kind": "record",
-        "name": "ChatMessage",
+        "name": "SendChat",
         "attrs": [
-          "- room: String",
+          "- roomId: long",
           "- text: String"
         ],
         "methods": []
       },
       {
-        "id": "e-LogoutMessage",
+        "id": "e-Logout",
         "kind": "record",
-        "name": "LogoutMessage",
+        "name": "Logout",
         "attrs": [],
         "methods": []
       }
@@ -234,7 +232,7 @@
       {
         "id": "r-sealed-0",
         "type": "realize",
-        "from": "e-LoginMessage",
+        "from": "e-LoginRequest",
         "to": "e-ClientMessage",
         "label": "",
         "fromMult": "",
@@ -243,7 +241,7 @@
       {
         "id": "r-sealed-1",
         "type": "realize",
-        "from": "e-ChatMessage",
+        "from": "e-SendChat",
         "to": "e-ClientMessage",
         "label": "",
         "fromMult": "",
@@ -252,7 +250,7 @@
       {
         "id": "r-sealed-2",
         "type": "realize",
-        "from": "e-LogoutMessage",
+        "from": "e-Logout",
         "to": "e-ClientMessage",
         "label": "",
         "fromMult": "",
@@ -306,8 +304,8 @@
         "multiplicity": "app",
         "of": "",
         "color": "violet",
-        "startedBy": "its client reader",
-        "endsWhen": "its reader interrupts it"
+        "startedBy": "its reader, startWriter()",
+        "endsWhen": "interrupted or IOException"
       },
       {
         "id": "t-cmain",
@@ -386,7 +384,7 @@
           {
             "id": "s-accept",
             "elementId": "e-ServerController",
-            "x": 300,
+            "x": 350,
             "y": 170,
             "z": 7,
             "role": "step",
@@ -396,7 +394,7 @@
           {
             "id": "s-run",
             "elementId": "e-ClientHandler",
-            "x": 580,
+            "x": 680,
             "y": 170,
             "z": 8,
             "role": "step",
@@ -406,7 +404,7 @@
           {
             "id": "s-handle",
             "elementId": "e-MessageController",
-            "x": 580,
+            "x": 680,
             "y": 250,
             "z": 9,
             "role": "step",
@@ -416,7 +414,7 @@
           {
             "id": "s-write",
             "elementId": "e-SocketWriter",
-            "x": 860,
+            "x": 1010,
             "y": 170,
             "z": 10,
             "role": "step",
@@ -424,11 +422,32 @@
             "laneId": "writer"
           },
           {
+            "id": "s-rdisc",
+            "elementId": "e-ClientHandler",
+            "x": 680,
+            "y": 330,
+            "z": 11,
+            "role": "step",
+            "member": "disconnect()",
+            "laneId": "reader"
+          },
+          {
+            "id": "s-wdisc",
+            "elementId": "e-ClientHandler",
+            "x": 1010,
+            "y": 250,
+            "z": 12,
+            "role": "step",
+            "member": "disconnect()",
+            "laneId": "writer",
+            "via": "callback"
+          },
+          {
             "id": "o-queue",
             "elementId": "e-SocketWriter",
-            "x": 570,
+            "x": 670,
             "y": 530,
-            "z": 11,
+            "z": 13,
             "role": "shared",
             "member": "messageQueue : BlockingQueue",
             "badge": "concurrent",
@@ -437,9 +456,9 @@
           {
             "id": "o-user",
             "elementId": "e-ClientHandler",
-            "x": 870,
+            "x": 1020,
             "y": 530,
-            "z": 12,
+            "z": 14,
             "role": "shared",
             "member": "user : User",
             "badge": "volatile",
@@ -448,9 +467,9 @@
           {
             "id": "o-registry",
             "elementId": "e-ClientRegistry",
-            "x": 1220,
+            "x": 1420,
             "y": 80,
-            "z": 13,
+            "z": 15,
             "role": "shared",
             "member": "clients : ConcurrentHashMap",
             "badge": "concurrent",
@@ -467,36 +486,37 @@
             "threadId": "t-main",
             "x": 0,
             "y": 60,
-            "w": 250,
+            "w": 300,
             "h": 430,
             "z": 1
           },
           {
             "id": "accept",
             "threadId": "t-accept",
-            "x": 280,
+            "x": 330,
             "y": 60,
-            "w": 250,
+            "w": 300,
             "h": 430,
             "z": 2
           },
           {
             "id": "reader",
             "threadId": "t-reader",
-            "x": 560,
+            "x": 660,
             "y": 60,
-            "w": 250,
+            "w": 300,
             "h": 430,
             "z": 3
           },
           {
             "id": "writer",
             "threadId": "t-writer",
-            "x": 840,
+            "x": 990,
             "y": 60,
-            "w": 250,
+            "w": 300,
             "h": 430,
-            "z": 4
+            "z": 4,
+            "linkTo": "writer-lifecycle"
           }
         ],
         "tgroups": [
@@ -510,9 +530,9 @@
               "Alice",
               "Bob"
             ],
-            "x": 540,
+            "x": 640,
             "y": 0,
-            "w": 570,
+            "w": 670,
             "h": 720,
             "z": 0
           }
@@ -545,18 +565,26 @@
           {
             "id": "h4",
             "type": "signal",
-            "from": "s-run",
+            "from": "s-rdisc",
             "to": "s-write",
             "label": "interrupt() on disconnect",
             "z": 3
           },
           {
             "id": "h5",
-            "type": "signal",
+            "type": "callback",
             "from": "s-run",
-            "to": "writer",
-            "label": "closes the socket",
+            "to": "s-wdisc",
+            "label": "this::disconnect",
             "z": 4
+          },
+          {
+            "id": "h6",
+            "type": "signal",
+            "from": "s-wdisc",
+            "to": "s-run",
+            "label": "closes the socket → wakes the blocked reader",
+            "z": 5
           },
           {
             "id": "a1",
@@ -564,7 +592,7 @@
             "from": "s-handle",
             "to": "o-registry",
             "label": "register, look up",
-            "z": 5
+            "z": 6
           },
           {
             "id": "a2",
@@ -572,7 +600,7 @@
             "from": "s-handle",
             "to": "o-queue",
             "label": "put(message)",
-            "z": 6
+            "z": 7
           },
           {
             "id": "a3",
@@ -580,7 +608,7 @@
             "from": "s-write",
             "to": "o-queue",
             "label": "take()",
-            "z": 7
+            "z": 8
           },
           {
             "id": "a4",
@@ -588,7 +616,7 @@
             "from": "s-run",
             "to": "o-user",
             "label": "on login",
-            "z": 8
+            "z": 9
           },
           {
             "id": "a5",
@@ -596,7 +624,7 @@
             "from": "s-handle",
             "to": "o-user",
             "label": "",
-            "z": 9
+            "z": 10
           },
           {
             "id": "i1",
@@ -604,7 +632,7 @@
             "from": "s-handle~A",
             "to": "o-queue~B",
             "label": "chat message to Bob",
-            "z": 10,
+            "z": 11,
             "instance": true
           }
         ],
@@ -638,7 +666,7 @@
           {
             "id": "c-ui",
             "elementId": "e-MainWindow",
-            "x": 300,
+            "x": 350,
             "y": 110,
             "z": 5,
             "role": "step",
@@ -648,7 +676,7 @@
           {
             "id": "c-update",
             "elementId": "e-ChatScreen",
-            "x": 300,
+            "x": 350,
             "y": 190,
             "z": 6,
             "role": "step",
@@ -658,7 +686,7 @@
           {
             "id": "c-send",
             "elementId": "e-ChatPanel",
-            "x": 300,
+            "x": 350,
             "y": 270,
             "z": 7,
             "role": "step",
@@ -668,7 +696,7 @@
           {
             "id": "c-read",
             "elementId": "e-SocketReader",
-            "x": 580,
+            "x": 680,
             "y": 110,
             "z": 8,
             "role": "step",
@@ -678,7 +706,7 @@
           {
             "id": "c-observe",
             "elementId": "e-MessageController",
-            "x": 580,
+            "x": 680,
             "y": 190,
             "z": 9,
             "role": "step",
@@ -688,7 +716,7 @@
           {
             "id": "c-write",
             "elementId": "e-SocketWriter",
-            "x": 860,
+            "x": 1010,
             "y": 110,
             "z": 10,
             "role": "step",
@@ -698,7 +726,7 @@
           {
             "id": "c-queue",
             "elementId": "e-SocketWriter",
-            "x": 1220,
+            "x": 1420,
             "y": 80,
             "z": 11,
             "role": "shared",
@@ -717,34 +745,34 @@
             "threadId": "t-cmain",
             "x": 0,
             "y": 0,
-            "w": 250,
+            "w": 300,
             "h": 560,
             "z": 0
           },
           {
             "id": "edt",
             "threadId": "t-edt",
-            "x": 280,
+            "x": 330,
             "y": 0,
-            "w": 250,
+            "w": 300,
             "h": 560,
             "z": 1
           },
           {
             "id": "creader",
             "threadId": "t-creader",
-            "x": 560,
+            "x": 660,
             "y": 0,
-            "w": 250,
+            "w": 300,
             "h": 560,
             "z": 2
           },
           {
             "id": "cwriter",
             "threadId": "t-cwriter",
-            "x": 840,
+            "x": 990,
             "y": 0,
-            "w": 250,
+            "w": 300,
             "h": 560,
             "z": 3
           }
@@ -1179,6 +1207,136 @@
         "frames": []
       },
       {
+        "id": "writer-lifecycle",
+        "name": "Client writer lifecycle",
+        "type": "state",
+        "folderId": null,
+        "updated": 8,
+        "view": null,
+        "settings": {
+          "routing": "ortho",
+          "showGroups": true
+        },
+        "nodes": [],
+        "notes": [],
+        "edges": [],
+        "noteLinks": [],
+        "groups": [],
+        "lanes": [],
+        "tgroups": [],
+        "links": [
+          {
+            "id": "wt0",
+            "type": "transition",
+            "from": "w0",
+            "to": "w1",
+            "label": "",
+            "z": 0
+          },
+          {
+            "id": "wt1",
+            "type": "transition",
+            "from": "w1",
+            "to": "w2",
+            "label": "started",
+            "z": 1
+          },
+          {
+            "id": "wt2",
+            "type": "transition",
+            "from": "w2",
+            "to": "w3",
+            "label": "message taken",
+            "z": 2
+          },
+          {
+            "id": "wt3",
+            "type": "transition",
+            "from": "w3",
+            "to": "w2",
+            "label": "sent",
+            "z": 3
+          },
+          {
+            "id": "wt4",
+            "type": "transition",
+            "from": "w2",
+            "to": "w4",
+            "label": "interrupted",
+            "z": 4
+          },
+          {
+            "id": "wt5",
+            "type": "transition",
+            "from": "w3",
+            "to": "w4",
+            "label": "IOException → disconnect callback",
+            "z": 5
+          },
+          {
+            "id": "wt6",
+            "type": "transition",
+            "from": "w4",
+            "to": "w5",
+            "label": "",
+            "z": 6
+          }
+        ],
+        "participants": [],
+        "messages": [],
+        "states": [
+          {
+            "id": "w0",
+            "kind": "initial",
+            "name": "",
+            "x": 0,
+            "y": 112,
+            "z": 0
+          },
+          {
+            "id": "w1",
+            "kind": "state",
+            "name": "created",
+            "x": 100,
+            "y": 100,
+            "z": 1
+          },
+          {
+            "id": "w2",
+            "kind": "state",
+            "name": "waiting on take()",
+            "x": 360,
+            "y": 100,
+            "z": 2
+          },
+          {
+            "id": "w3",
+            "kind": "state",
+            "name": "sending",
+            "x": 720,
+            "y": 100,
+            "z": 3
+          },
+          {
+            "id": "w4",
+            "kind": "state",
+            "name": "ended",
+            "x": 540,
+            "y": 330,
+            "z": 4
+          },
+          {
+            "id": "w5",
+            "kind": "final",
+            "name": "",
+            "x": 566,
+            "y": 470,
+            "z": 5
+          }
+        ],
+        "frames": []
+      },
+      {
         "id": "deployment",
         "name": "Deployment",
         "type": "architecture",
@@ -1311,21 +1469,21 @@
           },
           {
             "id": "m1",
-            "elementId": "e-LoginMessage",
+            "elementId": "e-LoginRequest",
             "x": 0,
             "y": 220,
             "z": 1
           },
           {
             "id": "m2",
-            "elementId": "e-ChatMessage",
+            "elementId": "e-SendChat",
             "x": 260,
             "y": 220,
             "z": 2
           },
           {
             "id": "m3",
-            "elementId": "e-LogoutMessage",
+            "elementId": "e-Logout",
             "x": 520,
             "y": 220,
             "z": 3

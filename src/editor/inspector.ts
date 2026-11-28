@@ -27,7 +27,8 @@ export function edgeIcon(type: EdgeType): string {
   if (T.icon) s += `<g transform="translate(15,6) scale(.62)"><circle r="8.5" fill="var(--panel)" stroke="currentColor" stroke-width="1.6"/><path d="${T.icon}" fill="${type === 'signal' ? 'currentColor' : 'none'}" stroke="${type === 'signal' ? 'none' : 'currentColor'}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g>`;
   if (T.end === 'tri') s += `<polygon points="${W - 1},${y} ${W - 9},${y - 4.5} ${W - 9},${y + 4.5}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>`;
   if (T.end === 'arrow') s += `<polyline points="${W - 8},${y - 4} ${W - 1},${y} ${W - 8},${y + 4}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>`;
-  if (T.start && T.start !== 'arrow') s += `<polygon points="1,${y} 6.5,${y - 3.8} 12,${y} 6.5,${y + 3.8}" fill="${T.start === 'diamondF' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>`;
+  if (T.start === 'dot') s += `<circle cx="5" cy="${y}" r="3.4" fill="var(--panel)" stroke="currentColor" stroke-width="1.3"/>`;
+  else if (T.start && T.start !== 'arrow') s += `<polygon points="1,${y} 6.5,${y - 3.8} 12,${y} 6.5,${y + 3.8}" fill="${T.start === 'diamondF' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>`;
   return s + '</svg>';
 }
 
@@ -156,6 +157,38 @@ function nodeInspector(n: RNode, focusName?: boolean): void {
   $('#iDup').onclick = duplicate;
 }
 
+/* ---------- callbacks ---------- */
+/** "this::disconnect" from a ClientHandler step → ClientHandler.disconnect() */
+export function calledMethod(e: REdge, from: RNode | undefined): { cls: string; method: string; elementId?: string } | null {
+  const m = /(\w+)\s*::\s*(\w+)/.exec(e.label || '');
+  if (!m) return null;
+  const self = m[1] === 'this' || m[1] === from?.name;
+  return { cls: self ? from?.name || m[1] : m[1], method: m[2] + '()', elementId: self ? from?.elementId : undefined };
+}
+/** a callback drawn to a lane (or to one of its steps): offer to put the called method in that lane as a step */
+function callbackOffer(e: REdge): void {
+  const from = nodeById(e.from), to = nodeById(e.to);
+  const lane = to?.kind === 'lane' ? to : to?.kind === 'step' && !to.via && to.lane ? nodeById(to.lane) : null;
+  const call = calledMethod(e, from);
+  if (!lane || !call || doc().nodes.some(n => n.kind === 'step' && n.lane === lane.id && n.via && n.name === call.cls && n.member === call.method)) return;
+  const box = document.createElement('div');
+  box.className = 'offer';
+  box.innerHTML = `<p></p><div class="row"><button class="btn primary" id="iCbAdd">Add step</button><button class="btn ghost" id="iCbNo">Not now</button></div>`;
+  box.querySelector('p')!.textContent = `Add ${call.cls}.${call.method} as a step in ${lane.name || 'this lane'}? It runs there, on that lane's thread.`;
+  insp().insertBefore(box, insp().querySelector(':scope > .row:last-of-type'));
+  $('#iCbNo').onclick = () => box.remove();
+  $('#iCbAdd').onclick = () => {
+    pushUndo();
+    const lg = S.geom.get(lane.id)!, inLane = doc().nodes.filter(n => n.kind === 'step' && n.lane === lane.id).map(n => S.geom.get(n.id)!).filter(Boolean);
+    const y = Math.max(lg.y + lg.lane!.headH + 20, ...inLane.map(g => g.y + g.h + 24));
+    const step: RNode = { id: uid(), kind: 'step', name: call.cls, member: call.method, via: 'callback', x: lg.x + 20, y: Math.round(y / 10) * 10, lane: lane.id, ...(call.elementId ? { elementId: call.elementId } : {}) };
+    if (step.y + 60 > lg.y + lg.h) lane.h = (lane.h || lg.h) + 80;   // room for it
+    doc().nodes.push(step);
+    e.to = step.id; delete e.toAnchor;   // the callback now ends where it is called
+    changed(); buildInspector();
+  };
+}
+
 /* ---------- Phase 5: one model, many views ---------- */
 /** where else this element appears, and the diagram this box opens */
 function modelSection(n: RNode): void {
@@ -184,6 +217,11 @@ const BADGE_HELP: Record<string, string> = {
   concurrent: 'a concurrent collection or queue (ConcurrentHashMap, BlockingQueue…)', locked: 'guarded by synchronized or a lock',
   confined: 'only one thread ever uses it',
 };
+/** the methods of a step's class in the project model, as "name()" choices */
+function methodsOf(n: RNode): string[] {
+  const e = hooks.project()?.elements.find(x => x.id === n.elementId) || hooks.project()?.elements.find(x => x.name === n.name);
+  return [...new Set((e?.methods || []).map(l => { const m = /([A-Za-z_$][\w$]*)\s*\(/.exec(l); return m ? m[1] + '()' : null; }).filter((x): x is string => !!x))];
+}
 /** a text field that picks one of the project's classes, or names a new one */
 function classField(n: RNode): string {
   const names = [...new Set(hooks.elements().map(e => e.name).filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -250,7 +288,8 @@ function threadInspector(n: RNode, focusName?: boolean): void {
     const lane = n.lane ? nodeById(n.lane) : null;
     insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--ink)">step</span><h3></h3>${close}</div>
       ${classField(n)}
-      <label class="fld"><span>Method</span><input class="in" id="iMember" spellcheck="false" placeholder="run(), handleMessage()…" value="${esc(n.member || '')}"></label>
+      <label class="fld"><span>Method<em>from the class, or type one</em></span><input class="in" id="iMember" list="methList" spellcheck="false" placeholder="run(), handleMessage()…" value="${esc(n.member || '')}"></label>
+      <datalist id="methList">${methodsOf(n).map(m => `<option value="${esc(m)}">`).join('')}</datalist>
       <p class="muted" id="iWhere" style="margin:0;font-size:12.5px"></p>
       ${actions}`;
     $('#iWhere').textContent = lane ? `Runs on: ${lane.name || 'thread'}` : 'Drag it into a lane to say which thread runs it.';
@@ -321,7 +360,9 @@ function edgeInspector(e: REdge): void {
     const t = (ev.target as Element).closest<HTMLElement>('[data-t]'); if (!t || t.dataset.t === e.type) return;
     pushUndo(); e.type = t.dataset.t as EdgeType; S.edgeMode = e.type as typeof S.edgeMode; hooks.updateEdgeBtn(); changed(); buildInspector();
   };
-  bindText($<HTMLInputElement>('#iLabel'), v => { e.label = v; });
+  // a callback's label names the method ("this::disconnect"): once it is in, the offer to add the step can appear
+  bindText($<HTMLInputElement>('#iLabel'), v => { e.label = v; }, () => { if (e.type === 'callback') buildInspector(); });
+  if (e.type === 'callback' && !e.derived) callbackOffer(e);
   const pr = $<HTMLInputElement>('#iProto'), po = $<HTMLInputElement>('#iPort');
   if (pr) bindText(pr, v => { e.protocol = v; if (!v) delete e.protocol; });
   if (po) bindText(po, v => { e.port = v; if (!v) delete e.port; });

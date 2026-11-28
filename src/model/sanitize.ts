@@ -114,6 +114,7 @@ export function sanitizeProject(p: Project): Project {
         ...(n.badge != null ? { badge: (BADGES as string[]).includes(n.badge) ? n.badge : null } : {}),
         ...(n.owner != null ? { owner: ids.ref(n.owner) } : {}),
         ...(n.collapsed === true ? { collapsed: true } : {}),
+        ...(n.via === 'callback' ? { via: 'callback' as const } : {}),
       } : {}),
     }));
     const notes = (d.notes as any[]).filter(t => t && typeof t === 'object').map(t => ({

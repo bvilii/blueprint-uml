@@ -15,10 +15,10 @@ describe('one model, many views', () => {
   it('an element on two diagrams is one element: renaming or editing it in one view shows in the other', () => {
     const p = reopen(threadExamplesProject());
     const m = docOf(p, 'messages'), cm = m.nodes.find(n => n.name === 'ClientMessage')!;
-    cm.name = 'Message'; cm.methods = ['+ type(): String', '+ sender(): String'];
+    cm.name = 'Message'; cm.methods = ['+ sender(): String'];
     fromDoc(p, m);
     const k = docOf(p, 'classes').nodes.find(n => n.elementId === 'e-ClientMessage')!;
-    expect(k).toMatchObject({ name: 'Message', methods: ['+ type(): String', '+ sender(): String'] });
+    expect(k).toMatchObject({ name: 'Message', methods: ['+ sender(): String'] });
     expect(p.elements.filter(e => e.name === 'Message')).toHaveLength(1);
   });
 
@@ -30,9 +30,9 @@ describe('one model, many views', () => {
 
   it('placing an element brings its relations to what is already on the diagram', () => {
     const p = threadExamplesProject();
-    expect(relationsWith(p, 'e-LoginMessage', new Set(['e-ClientMessage'])).map(r => r.type)).toEqual(['realize']);
-    expect(relationsWith(p, 'e-LoginMessage', new Set(['e-ClientHandler']))).toEqual([]);
-    expect(placeable(p, 'class').map(e => e.name)).toContain('ChatMessage');
+    expect(relationsWith(p, 'e-LoginRequest', new Set(['e-ClientMessage'])).map(r => r.type)).toEqual(['realize']);
+    expect(relationsWith(p, 'e-LoginRequest', new Set(['e-ClientHandler']))).toEqual([]);
+    expect(placeable(p, 'class').map(e => e.name)).toContain('SendChat');
     expect(placeable(p, 'architecture').map(e => e.name)).toContain('MySQL');
     expect(placeable(p, 'class').map(e => e.name)).not.toContain('MySQL');
   });
@@ -41,7 +41,7 @@ describe('one model, many views', () => {
     const p = threadExamplesProject();
     const before = p.relations.length;
     fromDoc(p, { id: 'again', name: 'Again', type: 'class', routing: 'ortho', groups: [],
-      nodes: [{ id: 'a', kind: 'record', name: 'ChatMessage', attrs: [], methods: [], x: 0, y: 200, elementId: 'e-ChatMessage' },
+      nodes: [{ id: 'a', kind: 'record', name: 'SendChat', attrs: [], methods: [], x: 0, y: 200, elementId: 'e-SendChat' },
         { id: 'b', kind: 'interface', name: 'ClientMessage', attrs: [], methods: [], x: 0, y: 0, elementId: 'e-ClientMessage' }],
       edges: [{ id: 'x', type: 'realize', from: 'a', to: 'b', label: '', fromMult: '', toMult: '' }] });
     expect(p.relations.length).toBe(before);
@@ -58,12 +58,24 @@ describe('links between diagrams', () => {
     p.diagrams.find(d => d.id === 'lifecycle')!.states[1].linkTo = 'disconnect';
     p.diagrams.find(d => d.id === 'disconnect')!.participants[2].linkTo = 'classes';
     const raw = JSON.parse(serializeProject(p));
-    expect(raw.schemaVersion).toBe(7);
+    expect(raw.schemaVersion).toBe(8);
     raw.project.diagrams.find((d: any) => d.id === 'chat-threads').lanes[0].linkTo = 'no-such-diagram';
     const q = readProjectFile(raw);
     expect(q.diagrams.find(d => d.id === 'lifecycle')!.states[1].linkTo).toBe('disconnect');
     expect(q.diagrams.find(d => d.id === 'disconnect')!.participants[2].linkTo).toBe('classes');
     expect(q.diagrams.find(d => d.id === 'chat-threads')!.lanes[0].linkTo).toBeUndefined();
     expect(toDoc(q, q.diagrams.find(d => d.id === 'classes')!).nodes.find(n => n.elementId === 'e-ClientMessage')!.linkTo).toBe('messages');
+  });
+});
+
+describe('steps and the class model', () => {
+  it('a method renamed in a class diagram renames the steps that run it', () => {
+    const p = threadExamplesProject();
+    const k = docOf(p, 'classes'), ch = k.nodes.find(n => n.name === 'ClientHandler')!;
+    ch.methods = ['+ handle()'];   // was "+ run()"
+    fromDoc(p, k);
+    const t = p.diagrams.find(d => d.id === 'chat-threads')!;
+    expect(t.nodes.find(n => n.id === 's-run')!.member).toBe('handle()');
+    expect(t.nodes.find(n => n.id === 's-rdisc')!.member).toBe('disconnect()');   // other methods are left alone
   });
 });

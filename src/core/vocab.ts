@@ -42,7 +42,7 @@ export const ARCH: Record<ArchKind, { meaning: string; color: string; fill: stri
   queue: { meaning: 'messages waiting to be handled: a queue, a broker, a topic', color: 'gt-rose', fill: 'gb-rose', short: 'queue' },
 };
 
-export type Marker = 'tri' | 'triF' | 'arrow' | 'diamond' | 'diamondF';
+export type Marker = 'tri' | 'triF' | 'arrow' | 'diamond' | 'diamondF' | 'dot';
 export interface LineStyle {
   label: string; hint: string; dash: boolean; end?: Marker; start?: Marker;
   /** thread arrows: their own dash pattern, an icon in the middle (path in a 12×12 box around 0,0), access arrows are lighter */
@@ -66,6 +66,8 @@ export const ETYPES: Record<EdgeType, LineStyle> = {
   signal: { label: 'Signal', hint: 'interrupt, close', dash: true, end: 'arrow', pattern: '2 3', icon: 'M1,-4.5L-2.5,0.5H1L-1,4.5L2.5,-0.5H-1Z' },
   sharedVar: { label: 'Shared variable', hint: 'volatile', dash: true, end: 'arrow', pattern: '12 4', icon: 'M-3.5,-3.5L0,3.5L3.5,-3.5' },
   wait: { label: 'Wait', hint: 'join, Future.get', dash: true, end: 'arrow', pattern: '5 4', icon: 'M-3,-4H3L-3,4H3Z' },
+  // a Runnable / Consumer / method reference handed to another lane, which calls it on its own thread
+  callback: { label: 'Callback', hint: 'this::method, Runnable', dash: false, start: 'dot', end: 'arrow', icon: 'M-1.5,3.2A3.6,3.6 0 1 0 -3.4,-1.2M-3.4,-1.2L-4.6,-4.2M-3.4,-1.2L-0.4,-1.6' },
   // thread diagrams: a lane using a shared object; the arrowhead points the way the data goes
   reads: { label: 'Reads', hint: 'object → thread', dash: false, start: 'arrow', access: true },
   writes: { label: 'Writes', hint: 'thread → object', dash: false, end: 'arrow', access: true },
@@ -82,7 +84,7 @@ export const ETYPES: Record<EdgeType, LineStyle> = {
 export const EDGE_TYPES_FOR: Record<DiagramType, Exclude<EdgeType, 'note'>[]> = {
   class: ['inherit', 'realize', 'assoc', 'directed', 'aggr', 'comp', 'dep'],
   architecture: ['flow', 'async'],
-  threads: ['spawn', 'queue', 'invokeLater', 'signal', 'sharedVar', 'wait', 'reads', 'writes', 'readwrite'],
+  threads: ['spawn', 'queue', 'invokeLater', 'signal', 'sharedVar', 'wait', 'callback', 'reads', 'writes', 'readwrite'],
   sequence: ['msgSync', 'msgAsync', 'msgReturn'], state: ['transition'],
 };
 /** the boxes each diagram type offers (notes fit every type) */
