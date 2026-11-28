@@ -1,0 +1,43 @@
+import './styles/app.css';
+import './styles/additions.css';
+import fontCss from './styles/fonts.css?inline';
+import { clearMeasureCache } from './core/measure';
+import { ETYPES } from './core/vocab';
+import { hooks, fitView, renderNow } from './editor/canvas';
+import { buildInspector, initInspector } from './editor/inspector';
+import { closeImport, importHooks, importOpen, initImport } from './editor/importJava';
+import { closeMenus, initMenus, toggleZen, updateEdgeBtn, updateGroupToggle, updateRouteBtn } from './editor/menus';
+import { initPointer, ui } from './editor/pointer';
+import * as session from './editor/session';
+import { S, initRefs } from './editor/state';
+import { SVG_CSS } from './core/render';
+import { prefs } from './store/kv';
+
+/* Start-up: styles and fonts, wiring between the modules, then the last open project. */
+
+// the embedded fonts live in their own <style> so PNG and SVG exports can carry them along
+const fontStyle = document.createElement('style'); fontStyle.id = 'fontcss'; fontStyle.textContent = fontCss; document.head.appendChild(fontStyle);
+const svgStyle = document.createElement('style'); svgStyle.textContent = SVG_CSS; document.head.appendChild(svgStyle);
+
+const theme = prefs.get('theme'); if (theme === 'dark' || theme === 'light') document.documentElement.dataset.theme = theme;
+const em = prefs.get('edge'); if (em && em in ETYPES && em !== 'note') S.edgeMode = em as typeof S.edgeMode;
+
+initRefs();
+Object.assign(hooks, {
+  buildInspector, scheduleSave: session.scheduleSave, updateRouteBtn, updateEdgeBtn, updateGroupToggle, persistView: session.persistViewSoon,
+});
+Object.assign(ui, { closeMenus, closeImport, importOpen, toggleZen, saveToFile: () => void session.saveToFile() });
+Object.assign(importHooks, { openNewDiagram: session.addDiagramFromDoc, openJsonFile: session.openJsonFile });
+
+initPointer();
+initInspector();
+initImport();
+initMenus();
+updateEdgeBtn();
+
+session.boot().then(() => {
+  session.setSave('', 'Saved', '');
+  // widths measured before the web fonts arrived are discarded and the diagram redrawn
+  document.fonts?.ready.then(() => { clearMeasureCache(); renderNow(); if (!S.doc?.view) fitView(); });
+  (window as any).__blueprintReady = true;
+});

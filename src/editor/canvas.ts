@@ -1,0 +1,217 @@
+import type { RNode } from '../core/doc';
+import { bbox, computeGeom, contentBox, contents, GTAB, nodeGeom, visibleGroups } from '../core/geometry';
+import { renderWorld, type RenderCtx } from '../core/render';
+import { uid } from '../model/ids';
+import { GCOLORS, clamp } from '../core/vocab';
+import { $, S, doc, refs, nodeById, edgeById, groupById, clearSel } from './state';
+import type { EdgeType } from '../core/doc';
+import type { RGroup } from '../core/doc';
+
+/* Drawing, view, history and the basic editing operations, ported from the single-file version. */
+
+// hooks other modules plug in (avoids import cycles at start-up)
+export const hooks = {
+  buildInspector: (_focus?: boolean): void => {},
+  scheduleSave: (): void => {},
+  updateRouteBtn: (): void => {},
+  updateEdgeBtn: (): void => {},
+  updateGroupToggle: (): void => {},
+  persistView: (): void => {},
+};
+
+/* ---------- render ---------- */
+let rafId = 0;
+export function render(): void { if (!rafId) rafId = requestAnimationFrame(() => { rafId = 0; renderNow(); }); }
+export function renderNow(): void {
+  const d = doc();
+  const isNoteEdge = (e: { from: string; to: string }) => nodeById(e.from)?.kind === 'note' || nodeById(e.to)?.kind === 'note';
+  // anything attached to a note is a note link; older diagrams may have used another type
+  d.edges.forEach(e => { if (isNoteEdge(e)) { if (e.type !== 'note') e.type = 'note'; } else if (e.type === 'note') e.type = 'assoc'; });
+  S.geom = computeGeom(d);
+  const ctx: RenderCtx = { doc: d, geom: S.geom, interactive: true, selN: S.selN, selE: S.selE, selG: S.selG, k: S.view.k, edgeRaw: S.edgeRaw };
+  refs.world.innerHTML = renderWorld(ctx);
+  S.ends = ctx.ends!;
+  applyView();
+  $('#empty').hidden = d.nodes.length > 0 || visibleGroups(d).length > 0;
+  hooks.updateGroupToggle();
+  ($('#undoBtn') as HTMLButtonElement).disabled = !S.undo.length;
+  ($('#redoBtn') as HTMLButtonElement).disabled = !S.redo.length;
+}
+export function applyView(): void {
+  const { x, y, k } = S.view;
+  refs.world.setAttribute('transform', `translate(${x},${y}) scale(${k})`);
+  refs.overlay.setAttribute('transform', `translate(${x},${y}) scale(${k})`);
+  $('#dots').setAttribute('patternTransform', `translate(${x},${y}) scale(${k})`);
+  $('#zoomPct').textContent = Math.round(k * 100) + '%';
+}
+
+/* ---------- history ---------- */
+export const snap = (): string => { const d = doc(); return JSON.stringify({ nodes: d.nodes, edges: d.edges, groups: d.groups || [], routing: d.routing }); };
+export function pushUndo(s?: string): void { S.undo.push(s || snap()); if (S.undo.length > 150) S.undo.shift(); S.redo = []; }
+function restore(s: string): void { const o = JSON.parse(s), d = doc(); d.nodes = o.nodes; d.edges = o.edges; d.groups = o.groups || []; d.routing = o.routing || d.routing; }
+export function undo(): void { if (!S.undo.length) return; S.redo.push(snap()); restore(S.undo.pop()!); pruneSel(); changed(); hooks.buildInspector(); }
+export function redo(): void { if (!S.redo.length) return; S.undo.push(snap()); restore(S.redo.pop()!); pruneSel(); changed(); hooks.buildInspector(); }
+function pruneSel(): void {
+  S.selN = new Set([...S.selN].filter(id => nodeById(id)));
+  S.selE = new Set([...S.selE].filter(id => edgeById(id)));
+  S.selG = new Set([...S.selG].filter(id => groupById(id)));
+}
+export function changed(): void {
+  const d = doc();
+  delete d.sample;
+  d.updated = Date.now();
+  render();
+  hooks.scheduleSave();
+  hooks.updateRouteBtn();
+}
+/* one-shot undo snapshot per edit session (text fields, drags) */
+let editSnap: string | null = null;
+export const beginEdit = (): void => { editSnap = snap(); };
+export const touchEdit = (): void => { if (editSnap) { pushUndo(editSnap); editSnap = null; } };
+
+/* ---------- view ---------- */
+export function toWorld(cx: number, cy: number): [number, number] { const r = refs.svg.getBoundingClientRect(); return [(cx - r.left - S.view.x) / S.view.k, (cy - r.top - S.view.y) / S.view.k]; }
+export function centerWorld(): [number, number] { const r = refs.svg.getBoundingClientRect(); return toWorld(r.left + r.width / 2, r.top + r.height / 2); }
+export function zoomAt(cx: number, cy: number, f: number): void {
+  const r = refs.svg.getBoundingClientRect(), sx = cx - r.left, sy = cy - r.top, v = S.view;
+  const k = clamp(v.k * f, 0.15, 3);
+  v.x = sx - (sx - v.x) * (k / v.k); v.y = sy - (sy - v.y) * (k / v.k); v.k = k;
+  applyView(); hooks.persistView();
+}
+export function zoomCenter(f: number): void { const r = refs.svg.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, f); }
+export function fitView(): void {
+  const d = doc();
+  S.geom = computeGeom(d);
+  const r = refs.svg.getBoundingClientRect(), b = contentBox(d, S.geom), v = S.view;
+  if (!b) { v.x = r.width / 2; v.y = r.height / 2; v.k = 1; applyView(); return; }
+  const inspW = !refs.insp.hidden && r.width > 640 ? 320 : 0;
+  const pad = 56, W = r.width - inspW - pad * 2, H = r.height - pad * 2;
+  const k = clamp(Math.min(W / (b.x2 - b.x1 + 40), H / (b.y2 - b.y1 + 60)), 0.2, 1);
+  v.k = k;
+  v.x = pad + (W - (b.x2 - b.x1) * k) / 2 - b.x1 * k;
+  v.y = pad + (H - (b.y2 - b.y1) * k) / 2 - b.y1 * k;
+  applyView(); hooks.persistView();
+}
+
+/* ---------- editing ops ---------- */
+export function addNode(kind: RNode['kind'], at?: [number, number]): RNode {
+  pushUndo();
+  const p = at || centerWorld();
+  const names: Record<string, string> = { class: 'NewClass', interface: 'NewInterface', abstract: 'AbstractClass', enum: 'NewEnum', record: 'NewRecord' };
+  const n: RNode = kind === 'note' ? { id: uid(), kind, text: 'Note', w: 180, x: 0, y: 0 } :
+    { id: uid(), kind, name: names[kind], attrs: kind === 'enum' ? ['FIRST', 'SECOND'] : kind === 'record' ? ['- id: long'] : [], methods: [], x: 0, y: 0 };
+  const g = nodeGeom(n);
+  let x = Math.round((p[0] - g.w / 2) / 10) * 10, y = Math.round((p[1] - g.h / 2) / 10) * 10;
+  if (!at) while (doc().nodes.some(o => Math.abs(o.x - x) < 8 && Math.abs(o.y - y) < 8)) { x += 30; y += 30; }
+  n.x = x; n.y = y;
+  doc().nodes.push(n);
+  S.selN = new Set([n.id]); S.selE.clear(); S.selG.clear();
+  changed(); hooks.buildInspector(true);
+  return n;
+}
+function smartType(type: EdgeType, from: string, to: string): EdgeType {
+  const a = nodeById(from), b = nodeById(to);
+  if (!a || !b) return type;
+  if (a.kind === 'note' || b.kind === 'note') return 'note';
+  if (type === 'note') type = 'assoc';
+  if (type === 'inherit' && b.kind === 'interface' && a.kind !== 'interface') return 'realize';
+  if (type === 'realize' && (b.kind !== 'interface' || a.kind === 'interface')) return 'inherit';
+  return type;
+}
+export function addEdge(from: string, to: string, type?: EdgeType) {
+  const t = smartType(type || S.edgeMode, from, to);
+  if (doc().edges.some(e => e.from === from && e.to === to && e.type === t)) return null;
+  const e = { id: uid(), type: t, from, to, label: '', fromMult: '', toMult: '' };
+  doc().edges.push(e);
+  return e;
+}
+export function deleteSelection(): void {
+  const { selN, selE, selG } = S;
+  if (!selN.size && !selE.size && !selG.size) return;
+  pushUndo();
+  const d = doc();
+  d.groups = (d.groups || []).filter(g => !selG.has(g.id));
+  d.nodes = d.nodes.filter(n => !selN.has(n.id));
+  d.edges = d.edges.filter(e => !selE.has(e.id) && !selN.has(e.from) && !selN.has(e.to) && !selG.has(e.from) && !selG.has(e.to));
+  clearSel();
+  changed(); hooks.buildInspector();
+}
+export function copySel(): boolean {
+  if (!S.selN.size) return false;
+  const nodes = doc().nodes.filter(n => S.selN.has(n.id));
+  const edges = doc().edges.filter(e => S.selN.has(e.from) && S.selN.has(e.to));
+  S.clip = JSON.stringify({ nodes, edges }); S.pasteN = 0;
+  return true;
+}
+export function paste(): void {
+  if (!S.clip) return;
+  pushUndo();
+  const o = JSON.parse(S.clip), map: Record<string, string> = {}; S.pasteN++;
+  clearSel();
+  o.nodes.forEach((n: RNode) => { map[n.id] = uid(); n.id = map[n.id]; n.x += 30 * S.pasteN; n.y += 30 * S.pasteN; doc().nodes.push(n); S.selN.add(n.id); });
+  o.edges.forEach((e: any) => { e.id = uid(); e.from = map[e.from]; e.to = map[e.to]; doc().edges.push(e); });
+  changed(); hooks.buildInspector();
+}
+export function duplicate(): void { if (copySel()) paste(); }
+
+/* ---------- groups ---------- */
+/* keep nesting clean when a group is created: it wraps groups it mostly covers, and a group it mostly sits in grows to wrap it.
+   Frames keep a margin around the inner one, name tab included, so "inside" stays unambiguous. */
+function nestGroups(fresh: RGroup): void {
+  const M = 20;
+  const inFrac = (a: RGroup, b: RGroup) => {   // share of a's area that lies inside b
+    const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+    return w > 0 && h > 0 ? (w * h) / (a.w * a.h) : 0;
+  };
+  const wrap = (outer: RGroup, inner: RGroup) => {
+    const x1 = Math.min(outer.x, inner.x - M), y1 = Math.min(outer.y, inner.y - GTAB - M);
+    const x2 = Math.max(outer.x + outer.w, inner.x + inner.w + M), y2 = Math.max(outer.y + outer.h, inner.y + inner.h + M);
+    if (x1 === outer.x && y1 === outer.y && x2 === outer.x + outer.w && y2 === outer.y + outer.h) return false;
+    outer.x = Math.floor(x1 / 10) * 10; outer.y = Math.floor(y1 / 10) * 10;
+    outer.w = Math.ceil((x2 - outer.x) / 10) * 10; outer.h = Math.ceil((y2 - outer.y) / 10) * 10;
+    return true;
+  };
+  const all = doc().groups || [];
+  for (const o of all) if (o !== fresh && inFrac(o, fresh) > 0.5 && o.w * o.h <= fresh.w * fresh.h) wrap(fresh, o);
+  // grow parents outward until every nested frame fits (a few rounds cover any depth)
+  for (let round = 0; round < 12; round++) {
+    let moved = false;
+    for (const a of all) for (const b of all) {
+      if (a === b || a.w * a.h >= b.w * b.h || inFrac(a, b) <= 0.5) continue;
+      if (a !== fresh && b !== fresh && round === 0) continue;   // only groups touched by this creation, then whatever they push
+      if (wrap(b, a)) moved = true;
+    }
+    if (!moved) break;
+  }
+}
+export function addGroup(at?: [number, number]): void {
+  pushUndo(); S.geom = computeGeom(doc());
+  const d = doc();
+  const sel = at ? [] : [...S.selN].map(nodeById).filter((n): n is RNode => !!n), n = (d.groups || []).length;
+  let gp: Omit<RGroup, 'id' | 'label' | 'color'>;
+  if (sel.length) {
+    const b = bbox(sel, S.geom)!, x = Math.floor((b.x1 - 30) / 10) * 10, y = Math.floor((b.y1 - 30) / 10) * 10;
+    gp = { x, y, w: Math.ceil((b.x2 + 30 - x) / 10) * 10, h: Math.ceil((b.y2 + 30 - y) / 10) * 10 };
+  } else {
+    const c = at || centerWorld();
+    gp = { x: Math.round((c[0] - 180) / 10) * 10, y: Math.round((c[1] - 120) / 10) * 10, w: 360, h: 240 };
+  }
+  const g: RGroup = { ...gp, id: uid(), label: 'Group', color: GCOLORS[n % GCOLORS.length] };
+  d.groups = [...(d.groups || []), g];
+  nestGroups(g);
+  d.hideGroups = false;
+  S.selG = new Set([g.id]); S.selN.clear(); S.selE.clear();
+  changed(); hooks.buildInspector(true);
+}
+/** fits a group's frame around whatever sits inside it */
+export function fitGroup(gp: RGroup): boolean {
+  S.geom = computeGeom(doc());
+  const c = contents(doc(), S.geom, gp), items = c.nodes.map(n => S.geom.get(n.id)!).concat(c.groups.map(o => ({ x: o.x, y: o.y - GTAB, w: o.w, h: o.h + GTAB })));
+  if (!items.length) return false;
+  pushUndo();
+  const x1 = Math.min(...items.map(i => i.x)), y1 = Math.min(...items.map(i => i.y)), x2 = Math.max(...items.map(i => i.x + i.w)), y2 = Math.max(...items.map(i => i.y + i.h));
+  Object.assign(gp, { x: Math.floor((x1 - 30) / 10) * 10, y: Math.floor((y1 - 30) / 10) * 10 });
+  Object.assign(gp, { w: Math.ceil((x2 + 30 - gp.x) / 10) * 10, h: Math.ceil((y2 + 30 - gp.y) / 10) * 10 });
+  changed();
+  return true;
+}

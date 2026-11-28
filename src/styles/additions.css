@@ -1,0 +1,13 @@
+/* Additions for the multi-project app. Everything else lives unchanged in app.css. */
+.projname{width:150px;min-width:60px;height:32px;padding:0 8px;border:1px solid transparent;border-radius:7px;background:transparent;font-weight:500;font-size:14px;color:var(--muted);text-overflow:ellipsis}
+.projname:hover{border-color:var(--line)}
+.projname:focus{border-color:var(--accent);outline:none;background:var(--node);color:var(--ink)}
+.crumb{color:var(--muted);opacity:.6;padding:0 1px;flex:none}
+@media (max-width:860px){.projname,.crumb{display:none}}
+
+/* gentle notices (file-save reminder, import of older diagrams), centred under the top bar */
+.notice{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  max-width:calc(100% - 32px);padding:8px 8px 8px 14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);font-size:13px}
+.notice span{flex:1;min-width:180px}
+.notice + .notice{top:72px}
+.mi .fileok{color:var(--v-pub)}

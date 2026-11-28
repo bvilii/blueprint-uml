@@ -1,0 +1,56 @@
+import { expect, type Page } from '@playwright/test';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+// pathToFileURL encodes the space in "Blueprint UML" (file:///C:/AI-projects/Blueprint%20UML/...)
+export const APP = resolve(root, 'dist', 'blueprint.html');
+export const APP_URL = pathToFileURL(APP).href;
+export const LEGACY_URL = pathToFileURL(resolve(root, 'legacy', 'index.html')).href;
+export const hasLegacyApp = existsSync(resolve(root, 'legacy', 'index.html'));
+export const fixturePath = (name: string) => resolve(root, 'tests', 'fixtures', 'legacy', name);
+export const fixtureText = (name: string) => readFileSync(fixturePath(name), 'utf8');
+
+if (!existsSync(APP)) throw new Error('dist/blueprint.html is missing: run `npm run build` first (npm run test:e2e does it for you).');
+
+/** blocks everything that is not the file itself, and records any attempt */
+export async function guardNetwork(page: Page): Promise<string[]> {
+  const outside: string[] = [];
+  page.on('request', r => { const u = r.url(); if (!/^(file|data|blob|about):/i.test(u)) outside.push(u); });
+  await page.route(/^(https?|wss?|ftp):/i, route => route.abort());
+  return outside;
+}
+
+export async function openApp(page: Page): Promise<void> {
+  await page.goto(APP_URL);
+  await page.waitForFunction(() => (window as any).__blueprintReady === true);
+  await settle(page);
+}
+
+/** every embedded font face loaded, then two frames for the redraw */
+export async function settle(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const faces = ['400 13px "IBM Plex Sans"', '500 13px "IBM Plex Sans"', '600 13px "IBM Plex Sans"', 'italic 400 13px "IBM Plex Sans"', 'italic 600 13px "IBM Plex Sans"',
+      '400 13px "IBM Plex Mono"', '500 13px "IBM Plex Mono"', 'italic 400 13px "IBM Plex Mono"'];
+    await Promise.all(faces.flatMap(f => [document.fonts.load(f, 'abcÁő'), document.fonts.load(f, 'ő')]));
+    await document.fonts.ready;
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  });
+}
+
+/** drops files onto the window, the way dragging them from the file manager does */
+export async function dropFiles(page: Page, files: { name: string; text: string }[]): Promise<void> {
+  await page.evaluate(fs => {
+    const dt = new DataTransfer();
+    for (const f of fs) dt.items.add(new File([f.text], f.name, { type: 'application/json' }));
+    document.body.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    document.body.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+  }, files);
+}
+
+export const nodeCount = (page: Page) => page.locator('#world [data-node]').count();
+export async function expectSaved(page: Page): Promise<void> {
+  await expect(page.locator('#saveState')).toHaveText('Saved', { timeout: 5000 });
+  await expect(page.locator('#saveState')).not.toHaveClass(/busy/);
+}
