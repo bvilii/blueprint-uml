@@ -1,6 +1,7 @@
 import type { Doc, RNode, RGroup } from './doc';
-import { KINDS } from './vocab';
-import { F_MEM, F_NAME, F_NAME_I, F_NOTE, F_STEREO, tw } from './measure';
+import { ARCH, KINDS } from './vocab';
+import { F_ADESC, F_AKIND, F_MEM, F_NAME, F_NAME_I, F_NOTE, F_STEREO, tw } from './measure';
+import { isArchKind, type ArchKind } from '../model/types';
 
 /* Sizes of boxes, member lines and notes. Ported unchanged from the single-file version. */
 
@@ -11,6 +12,8 @@ export interface Geom {
   headH?: number; aH?: number; mH?: number; attrs?: MemberLine[]; methods?: MemberLine[]; stereo?: string;
   textH?: number; lines?: NoteLine[];
   group?: boolean;
+  /** architecture boxes: the text lines and where they sit */
+  arch?: { kindLine: string; desc: NoteLine[]; nameY: number; kindY: number; descY: number; depth: number };
 }
 
 export function parseLine(raw: string): MemberLine {
@@ -33,7 +36,26 @@ export const NOTE_MIN_W = 100;
 /** height of a group's name tab above its frame */
 export const GTAB = 22;
 
+/** room above the text for each shape's top: the database lid, the person's head, the machine's top face */
+const ARCH_TOP: Partial<Record<ArchKind, number>> = { database: 20, person: 32, machine: 18 };
+export const MACHINE_DEPTH = 8, DB_RY = 9;
+
+/** an architecture box: name, then "kind · technology", then the description wrapped to the box */
+function archGeom(n: RNode & { kind: ArchKind }): Geom {
+  const depth = n.kind === 'machine' ? MACHINE_DEPTH : 0;
+  const tech = (n.tech || '').trim(), text = (n.description || '').trim();
+  const kindLine = ARCH[n.kind].short + (tech ? ' · ' + tech : '');
+  const need = Math.max(170, tw(n.name || ' ', F_NAME) + 40, tw(kindLine, F_AKIND) + 40, text ? 220 : 0);
+  const w = Math.ceil((need + depth) / 10) * 10;
+  const desc = text ? wrapText(text, w - depth - 28, F_ADESC) : [];
+  const nameY = (ARCH_TOP[n.kind] ?? 14) + 14, kindY = nameY + 17, descY = kindY + 22;
+  let h = kindY + 14 + (desc.length ? 8 + desc.length * 17 : 0) + (n.kind === 'database' ? DB_RY : 0);
+  h = Math.max(h, 64);
+  return { x: n.x, y: n.y, w, h: Math.ceil(h / 2) * 2, arch: { kindLine, desc, nameY, kindY, descY, depth } };
+}
+
 export function nodeGeom(n: RNode): Geom {
+  if (isArchKind(n.kind)) return archGeom(n as RNode & { kind: ArchKind });
   if (n.kind === 'note') {
     // a note keeps the width the user gave it (n.w) and wraps its text to fit; without one it grows to its longest line
     const raw = (n.text || '').split('\n');

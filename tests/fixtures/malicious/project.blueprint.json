@@ -1,6 +1,6 @@
 {
   "format": "blueprint-project",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "savedAt": "2026-01-01T00:00:00.000Z",
   "app": "0.1.0",
   "project": {
@@ -33,6 +33,24 @@
         "name": "Other",
         "attrs": [],
         "methods": []
+      },
+      {
+        "id": "ar1",
+        "kind": "container",
+        "name": "<img src=x onerror=\"window.__pwned='archname'\"><script>window.__pwned='archname'</script>",
+        "attrs": [],
+        "methods": [],
+        "tech": "<img src=x onerror=\"window.__pwned='tech'\"><script>window.__pwned='tech'</script>",
+        "description": "<img src=x onerror=\"window.__pwned='desc'\"><script>window.__pwned='desc'</script>\n<img src=x onerror=\"window.__pwned='desc2'\"><script>window.__pwned='desc2'</script>"
+      },
+      {
+        "id": "ar2",
+        "kind": "database\" onclick=\"window.__pwned='akind'",
+        "name": "DB",
+        "attrs": [],
+        "methods": [],
+        "tech": "PostgreSQL",
+        "description": ""
       }
     ],
     "relations": [
@@ -42,6 +60,15 @@
         "from": "x\" onmouseover=\"window.__pwned='elemid'\" data-x=\"",
         "to": "el2",
         "label": "<img src=x onerror=\"window.__pwned='plabel'\"><script>window.__pwned='plabel'</script>",
+        "fromMult": "",
+        "toMult": ""
+      },
+      {
+        "id": "rr1",
+        "type": "async",
+        "from": "ar1",
+        "to": "ar2",
+        "label": "<img src=x onerror=\"window.__pwned='alabel'\"><script>window.__pwned='alabel'</script>",
         "fromMult": "",
         "toMult": ""
       }
@@ -113,6 +140,54 @@
             "y": -40,
             "w": 700,
             "h": 400
+          }
+        ],
+        "lanes": [],
+        "messages": [],
+        "frames": []
+      },
+      {
+        "id": "arch1",
+        "name": "<img src=x onerror=\"window.__pwned='archdiagram'\"><script>window.__pwned='archdiagram'</script>",
+        "type": "architecture",
+        "folderId": null,
+        "updated": 1000,
+        "view": null,
+        "settings": {
+          "routing": "ortho",
+          "showGroups": true
+        },
+        "nodes": [
+          {
+            "id": "an1",
+            "elementId": "ar1",
+            "x": 0,
+            "y": 0
+          },
+          {
+            "id": "an2",
+            "elementId": "ar2",
+            "x": 400,
+            "y": 0
+          }
+        ],
+        "notes": [],
+        "edges": [
+          {
+            "id": "ae1",
+            "relationId": "rr1"
+          }
+        ],
+        "noteLinks": [],
+        "groups": [
+          {
+            "id": "ag",
+            "label": "<img src=x onerror=\"window.__pwned='boundary'\"><script>window.__pwned='boundary'</script>",
+            "color": "teal",
+            "x": -40,
+            "y": -40,
+            "w": 700,
+            "h": 300
           }
         ],
         "lanes": [],

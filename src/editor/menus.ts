@@ -1,9 +1,9 @@
 import type { EdgeType } from '../core/doc';
 import { computeGeom } from '../core/geometry';
 import { layoutAll } from '../core/layout';
-import { ETYPES, clamp, esc } from '../core/vocab';
+import { EDGE_TYPES_FOR, ETYPES, clamp, esc } from '../core/vocab';
 import { buildSvg, fileBase, pngBlob } from '../export/image';
-import { toMermaid, toPlantUml } from '../export/text';
+import { toMermaid, toMermaidFlow, toPlantUml } from '../export/text';
 import { canPickFiles, download } from '../store/files';
 import { prefs } from '../store/kv';
 import { applyView, changed, fitView, hooks, pushUndo, redo, undo, zoomCenter } from './canvas';
@@ -103,8 +103,8 @@ function exportMenu(anchor: HTMLElement): void {
     <button class="mi" data-a="svg">SVG vector image<small>.svg</small></button>
     <button class="mi" data-a="json">This diagram as a file<small>.blueprint.json</small></button>
     <div class="msep"></div><div class="mh">Clipboard</div>
-    <button class="mi" data-a="mermaid">Mermaid code<small>README</small></button>
-    <button class="mi" data-a="puml">PlantUML code<small>@startuml</small></button>`, async a => {
+    <button class="mi" data-a="mermaid">${doc().type === 'architecture' ? 'Mermaid flowchart' : 'Mermaid code'}<small>README</small></button>
+    ${(doc().type || 'class') === 'class' ? '<button class="mi" data-a="puml">PlantUML code<small>@startuml</small></button>' : ''}`, async a => {
     closeMenus();
     const name = fileBase(doc().name);
     if (a === 'png') {
@@ -115,7 +115,7 @@ function exportMenu(anchor: HTMLElement): void {
       const s = buildSvg(doc()); if (!s) { toast('The diagram is empty'); return; }
       download(name + '.svg', s.text, 'image/svg+xml');
     } else if (a === 'json') download(name + '.blueprint.json', session.diagramAsProjectText(), 'application/json');
-    else if (a === 'mermaid') copyText(toMermaid(doc(), computeGeom(doc())), 'Mermaid code');
+    else if (a === 'mermaid') copyText(doc().type === 'architecture' ? toMermaidFlow(doc(), computeGeom(doc())) : toMermaid(doc(), computeGeom(doc())), 'Mermaid code');
     else if (a === 'puml') copyText(toPlantUml(doc(), computeGeom(doc())), 'PlantUML code');
   }, true);
 }
@@ -131,7 +131,8 @@ async function copyText(t: string, what: string): Promise<void> {
 
 export function updateEdgeBtn(): void {
   $('#edgeTypeIcon').innerHTML = edgeIcon(S.edgeMode); $('#edgeTypeLbl').textContent = ETYPES[S.edgeMode].label;
-  $('#edgeTypeBtn').title = 'New relationship type: ' + ETYPES[S.edgeMode].label; prefs.set('edge', S.edgeMode);
+  $('#edgeTypeBtn').title = 'New line type: ' + ETYPES[S.edgeMode].label;
+  prefs.set(S.doc?.type === 'architecture' ? 'edgeArch' : 'edge', S.edgeMode);   // each diagram type remembers its own
 }
 export function updateRouteBtn(): void {
   const o = S.doc?.routing !== 'straight';
@@ -166,7 +167,7 @@ export function initMenus(): void {
   $('#exportBtn').onclick = ev => { if (openMenu) { closeMenus(); return; } exportMenu(ev.currentTarget as HTMLElement); };
   $('#edgeTypeBtn').onclick = ev => {
     if (openMenu) { closeMenus(); return; }
-    showMenu(ev.currentTarget as HTMLElement, `<div class="mh">New relationship type</div>` + (Object.keys(ETYPES) as EdgeType[]).filter(k => k !== 'note').map(k => `<button class="mi${k === S.edgeMode ? ' on' : ''}" data-a="${k}">${edgeIcon(k).replace('class="eicon"', 'class="eicon" style="width:34px;height:12px"')}${ETYPES[k].label}<small>${esc(ETYPES[k].hint)}</small></button>`).join(''), a => {
+    showMenu(ev.currentTarget as HTMLElement, `<div class="mh">New line type</div>` + EDGE_TYPES_FOR[S.doc?.type || 'class'].map(k => `<button class="mi${k === S.edgeMode ? ' on' : ''}" data-a="${k}">${edgeIcon(k).replace('class="eicon"', 'class="eicon" style="width:34px;height:12px"')}${ETYPES[k].label}<small>${esc(ETYPES[k].hint)}</small></button>`).join(''), a => {
       S.edgeMode = a as typeof S.edgeMode; updateEdgeBtn(); closeMenus();
       if (S.selE.size) { pushUndo(); S.selE.forEach(id => { const e = edgeById(id); if (e && e.type !== 'note') e.type = a as EdgeType; }); changed(); hooks.buildInspector(); }
     });

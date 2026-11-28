@@ -28,3 +28,13 @@ export const ICONS = {
   open: svg(`<path d="M6.5 3.5h-3v9h9v-3 M9 2.5h4.5V7 M13.5 2.5L7.5 8.5" ${S}/>`),
   type: svg(`<rect x="2" y="2" width="5" height="5" rx="1" ${S}/><rect x="9" y="2" width="5" height="5" rx="2.5" ${S}/><rect x="2" y="9" width="5" height="5" rx="1" ${S} stroke-dasharray="1.6 1.1"/><path d="M9 9h5v5H9z" ${S}/>`),
 };
+
+/** the six architecture shapes in miniature (toolbar, legend, inspector) */
+export const ARCH_ICONS: Record<import('../model/types').ArchKind, string> = {
+  component: svg(`<rect x="5" y="3" width="9.5" height="10" rx="1.5" ${S}/><rect x="2.5" y="5" width="5" height="2" rx=".5" ${S}/><rect x="2.5" y="9" width="5" height="2" rx=".5" ${S}/>`),
+  container: svg(`<rect x="1.5" y="3.5" width="13" height="9" rx="1" ${S}/><path d="M5 5.5v5M8 5.5v5M11 5.5v5" ${S}/>`),
+  database: svg(`<ellipse cx="8" cy="3.8" rx="5.5" ry="2" ${S}/><path d="M2.5 3.8v8.4c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2V3.8" ${S}/><path d="M2.5 8c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2" ${S} opacity=".6"/>`),
+  external: svg(`<rect x="1.5" y="4.5" width="10" height="9" rx="1.5" ${S}/><path d="M9 2h5v5M14 2L8 8" ${S}/>`),
+  person: svg(`<circle cx="8" cy="4.5" r="2.6" ${S}/><path d="M2.5 14c0-3.2 2.5-5.3 5.5-5.3s5.5 2.1 5.5 5.3z" ${S}/>`),
+  machine: svg(`<path d="M2 5.5h9.5v8.5H2z M2 5.5L4.5 3h9.5l-2.5 2.5 M14 3v8.5l-2.5 2.5" ${S}/>`),
+};

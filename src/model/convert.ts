@@ -1,10 +1,10 @@
 import type { Doc, RNode, REdge } from '../core/doc';
 import { uid } from './ids';
-import type { Diagram, DiagramType, Element, ElementKind, Project, Relation, RelationType } from './types';
+import { ARCH_KINDS, CLASS_KINDS, isArchKind, type Diagram, type DiagramType, type Element, type ElementKind, type Project, type Relation, type RelationType } from './types';
 
 /* Converting between the persisted project model and the editor's working diagram (Doc). */
 
-const CLASS_KINDS = new Set(['class', 'interface', 'abstract', 'enum', 'record']);
+const ELEMENT_KINDS = new Set<string>([...CLASS_KINDS, ...ARCH_KINDS]);
 
 /** Project + diagram → the editor's working shape. */
 export function toDoc(project: Project, diagram: Diagram): Doc {
@@ -15,7 +15,10 @@ export function toDoc(project: Project, diagram: Diagram): Doc {
   for (const n of diagram.nodes) {
     const e = el.get(n.elementId);
     if (!e) continue;
-    placed.push([n.z ?? placed.length, { id: n.id, kind: e.kind, name: e.name, attrs: [...e.attrs], methods: [...e.methods], x: n.x, y: n.y }]);
+    const rn: RNode = isArchKind(e.kind)
+      ? { id: n.id, kind: e.kind, name: e.name, tech: e.tech || '', description: e.description || '', x: n.x, y: n.y }
+      : { id: n.id, kind: e.kind, name: e.name, attrs: [...e.attrs], methods: [...e.methods], x: n.x, y: n.y };
+    placed.push([n.z ?? placed.length, rn]);
   }
   for (const t of diagram.notes) {
     const note: RNode = { id: t.id, kind: 'note', text: t.text, x: t.x, y: t.y };
@@ -84,10 +87,16 @@ export function fromDoc(project: Project, doc: Doc): void {
     }
     const elementId = oldNodes.get(n.id)?.elementId || uid();
     const e: Element = elements.get(elementId) || { id: elementId, kind: 'class', name: '', attrs: [], methods: [] };
-    e.kind = (CLASS_KINDS.has(n.kind) ? n.kind : 'class') as ElementKind;
+    e.kind = (ELEMENT_KINDS.has(n.kind) ? n.kind : 'class') as ElementKind;
     e.name = n.name || '';
-    e.attrs = [...(n.attrs || [])];
-    e.methods = [...(n.methods || [])];
+    if (isArchKind(e.kind)) {
+      e.attrs = []; e.methods = [];
+      e.tech = n.tech || ''; e.description = n.description || '';
+    } else {
+      e.attrs = [...(n.attrs || [])];
+      e.methods = [...(n.methods || [])];
+      delete e.tech; delete e.description;
+    }
     elements.set(elementId, e);
     elementOfNode.set(n.id, elementId);
     const dn: Diagram['nodes'][number] = { id: n.id, elementId, x: n.x, y: n.y, z };

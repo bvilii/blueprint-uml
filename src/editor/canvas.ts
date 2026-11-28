@@ -2,7 +2,8 @@ import type { RNode } from '../core/doc';
 import { bbox, computeGeom, contentBox, contents, GTAB, nodeGeom, visibleGroups } from '../core/geometry';
 import { renderWorld, type RenderCtx } from '../core/render';
 import { uid } from '../model/ids';
-import { GCOLORS, clamp } from '../core/vocab';
+import { EDGE_TYPES_FOR, GCOLORS, NODE_KINDS_FOR, clamp } from '../core/vocab';
+import { isArchKind } from '../model/types';
 import { $, S, doc, refs, nodeById, edgeById, groupById, clearSel, toast } from './state';
 import type { EdgeType } from '../core/doc';
 import type { RGroup } from '../core/doc';
@@ -26,7 +27,7 @@ export function renderNow(): void {
   const d = doc();
   const isNoteEdge = (e: { from: string; to: string }) => nodeById(e.from)?.kind === 'note' || nodeById(e.to)?.kind === 'note';
   // anything attached to a note is a note link; older diagrams may have used another type
-  d.edges.forEach(e => { if (isNoteEdge(e)) { if (e.type !== 'note') e.type = 'note'; } else if (e.type === 'note') e.type = 'assoc'; });
+  d.edges.forEach(e => { if (isNoteEdge(e)) { if (e.type !== 'note') e.type = 'note'; } else if (e.type === 'note') e.type = plainLine(); });
   S.geom = computeGeom(d);
   const ctx: RenderCtx = { doc: d, geom: S.geom, interactive: true, selN: S.selN, selE: S.selE, selG: S.selG, k: S.view.k, edgeRaw: S.edgeRaw };
   refs.world.innerHTML = renderWorld(ctx);
@@ -97,8 +98,12 @@ export function fitView(): void {
 export function addNode(kind: RNode['kind'], at?: [number, number]): RNode {
   pushUndo();
   const p = at || centerWorld();
-  const names: Record<string, string> = { class: 'NewClass', interface: 'NewInterface', abstract: 'AbstractClass', enum: 'NewEnum', record: 'NewRecord' };
+  const names: Record<string, string> = {
+    class: 'NewClass', interface: 'NewInterface', abstract: 'AbstractClass', enum: 'NewEnum', record: 'NewRecord',
+    component: 'Component', container: 'Container', database: 'Database', external: 'External system', person: 'User', machine: 'Server',
+  };
   const n: RNode = kind === 'note' ? { id: uid(), kind, text: 'Note', w: 180, x: 0, y: 0 } :
+    isArchKind(kind) ? { id: uid(), kind, name: names[kind], tech: '', description: '', x: 0, y: 0 } :
     { id: uid(), kind, name: names[kind], attrs: kind === 'enum' ? ['FIRST', 'SECOND'] : kind === 'record' ? ['- id: long'] : [], methods: [], x: 0, y: 0 };
   const g = nodeGeom(n);
   let x = Math.round((p[0] - g.w / 2) / 10) * 10, y = Math.round((p[1] - g.h / 2) / 10) * 10;
@@ -109,11 +114,14 @@ export function addNode(kind: RNode['kind'], at?: [number, number]): RNode {
   changed(); hooks.buildInspector(true);
   return n;
 }
+/** the plain line of the open diagram's type, and whether a line type belongs to it */
+const lineTypes = () => EDGE_TYPES_FOR[doc().type || 'class'];
+const plainLine = (): EdgeType => (doc().type === 'architecture' ? 'flow' : 'assoc');
 function smartType(type: EdgeType, from: string, to: string): EdgeType {
   const a = nodeById(from), b = nodeById(to);
   if (!a || !b) return type;
   if (a.kind === 'note' || b.kind === 'note') return 'note';
-  if (type === 'note') type = 'assoc';
+  if (type === 'note' || (lineTypes().length && !(lineTypes() as EdgeType[]).includes(type))) type = plainLine();
   if (type === 'inherit' && b.kind === 'interface' && a.kind !== 'interface') return 'realize';
   if (type === 'realize' && (b.kind !== 'interface' || a.kind === 'interface')) return 'inherit';
   return type;
@@ -146,11 +154,12 @@ export function copySel(): boolean {
 export function paste(): void {
   if (!S.clip) return;
   const o = JSON.parse(S.clip), map: Record<string, string> = {};
-  // classes belong on class diagrams; other diagram types take only the notes
-  if ((doc().type || 'class') !== 'class') {
-    const all = o.nodes.length;
-    o.nodes = o.nodes.filter((n: RNode) => n.kind === 'note');
-    if (!o.nodes.length) { if (all) toast('Classes can only be pasted into class diagrams'); return; }
+  // each diagram type takes only its own boxes (and notes, which fit everywhere)
+  const fits = NODE_KINDS_FOR[doc().type || 'class'], all = o.nodes.length;
+  o.nodes = o.nodes.filter((n: RNode) => fits.includes(n.kind));
+  if (!o.nodes.length) {
+    if (all) toast(doc().type === 'architecture' ? 'Only architecture boxes and notes can be pasted here' : doc().type === 'class' || !doc().type ? 'Only classes and notes can be pasted here' : 'Classes can only be pasted into class diagrams');
+    return;
   }
   pushUndo(); S.pasteN++;
   clearSel();

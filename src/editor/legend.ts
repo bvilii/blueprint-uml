@@ -1,10 +1,13 @@
 import type { EdgeType } from '../core/doc';
-import { ETYPES } from '../core/vocab';
+import { ARCH, EDGE_TYPES_FOR, ETYPES, KINDS } from '../core/vocab';
+import { ARCH_KINDS, type ArchKind } from '../model/types';
+import { ARCH_ICONS } from './icons';
+import { hooks } from './canvas';
 import { TYPE_INFO } from '../model/tree';
 import type { DiagramType } from '../model/types';
 import { prefs } from '../store/kv';
 import { edgeIcon } from './inspector';
-import { $ } from './state';
+import { $, S } from './state';
 
 /* ------------------------------------------------------------------------------------------------
    Every diagram type has a legend: each shape, colour and line style has one meaning, listed here.
@@ -13,7 +16,6 @@ import { $ } from './state';
 
 /** what the shapes of each later type will be, until their phase arrives */
 const COMING: Partial<Record<DiagramType, string>> = {
-  architecture: 'Components, containers, databases, external systems and machines',
   threads: 'Thread lanes, the classes that run in them and the hand-offs between them',
   sequence: 'Participants with lifelines, messages, activations and alt / loop / opt frames',
   state: 'States and the transitions between them',
@@ -41,6 +43,15 @@ function legendHtml(type: DiagramType): string {
       <h3>Members</h3>
       <div class="li vis"><span class="vi"><b style="color:var(--v-pub)">+</b>public</span><span class="vi"><b style="color:var(--v-priv)">-</b>private</span><span class="vi"><b style="color:var(--v-prot)">#</b>protected</span><span class="vi"><b style="color:var(--v-pkg)">~</b>package</span></div>`;
   }
+  if (type === 'architecture') {
+    return `${title}<h3>Boxes</h3>
+      ${ARCH_KINDS.map(k => `<div class="li arch"><span class="aic aic-${k}">${ARCH_ICONS[k]}</span><span>${KINDS[k].label}<span class="meaning">${ARCH[k].meaning}</span></span></div>`).join('')}
+      <div class="li arch"><i class="kdot grp"></i><span>Group<span class="meaning">a boundary: a VM, a network, a cluster</span></span></div>
+      <div class="li arch"><i class="kdot note"></i><span>Note<span class="meaning">a comment</span></span></div>
+      <h3>Lines</h3>
+      ${lineItem('flow')}${lineItem('async')}${lineItem('note', 'to a note')}
+      <p>Each box shows its name, then its kind and technology, then an optional description. Arrow labels say what flows (HTTPS, JDBC, events…).</p>`;
+  }
   return `${title}<h3>Boxes</h3>${COMMON}<h3>Lines</h3>${lineItem('note', 'to a note')}
     <p>Coming in a later version: ${COMING[type] || ''}.</p>`;
 }
@@ -59,9 +70,16 @@ export function setLegend(on: boolean): void {
 export function applyType(type: DiagramType): void {
   current = type;
   document.body.dataset.dtype = type;
+  // new lines use the last line type chosen for this kind of diagram
+  const lines = EDGE_TYPES_FOR[type];
+  if (lines.length && !lines.includes(S.edgeMode)) {
+    const saved = prefs.get(type === 'architecture' ? 'edgeArch' : 'edge') as typeof S.edgeMode | null;
+    S.edgeMode = saved && lines.includes(saved) ? saved : lines[type === 'architecture' ? 0 : 3];
+    hooks.updateEdgeBtn();
+  }
   const p = $('#emptyTypeText');
   p.replaceChildren();
-  if (type !== 'class') {
+  if (COMING[type]) {
     const b = document.createElement('b'); b.textContent = TYPE_INFO[type].label;
     p.append(b, `Its own shapes arrive in a later version: ${(COMING[type] || '').toLowerCase()}. Notes and groups already work.`);
   }
@@ -69,6 +87,7 @@ export function applyType(type: DiagramType): void {
 }
 
 export function initLegend(): void {
+  document.querySelectorAll<HTMLElement>('[data-aic]').forEach(el => { el.innerHTML = ARCH_ICONS[el.dataset.aic as ArchKind] || ''; });
   setLegend(prefs.get('legend') === '1');
   $('#legendBtn').onclick = () => setLegend($('#legend').hidden);
 }

@@ -1,6 +1,8 @@
 import type { REdge, RGroup, RNode } from '../core/doc';
 import { F_MEM, tw } from '../core/measure';
-import { ALIGN_ICONS, ETYPES, GCOLORS, KINDS, clamp, esc, safeColor } from '../core/vocab';
+import { ALIGN_ICONS, ARCH, EDGE_TYPES_FOR, ETYPES, GCOLORS, KINDS, clamp, esc, safeColor } from '../core/vocab';
+import { ARCH_KINDS, isArchKind } from '../model/types';
+import { ARCH_ICONS } from './icons';
 import { normalizeLine } from '../java/parser';
 import { prefs } from '../store/kv';
 import { beginEdit, changed, deleteSelection, duplicate, fitGroup, hooks, pushUndo, render, touchEdit } from './canvas';
@@ -64,7 +66,24 @@ function groupInspector(gp: RGroup, focusName?: boolean): void {
 
 function nodeInspector(n: RNode, focusName?: boolean): void {
   const kc = `var(--k-${n.kind})`;
-  if (n.kind === 'note') {
+  if (isArchKind(n.kind)) {
+    const k = n.kind;
+    insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--${ARCH[k].color})">${KINDS[k].label.toLowerCase()}</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
+      <label class="fld"><span>Name</span><input class="in" id="iName" spellcheck="false" value="${esc(n.name || '')}"></label>
+      <div class="seg seg-arch" id="iKind">${ARCH_KINDS.map(a => `<button data-k="${a}" class="${a === k ? 'on' : ''}" style="--c:var(--${ARCH[a].color})" title="${KINDS[a].label}: ${esc(ARCH[a].meaning)}">${ARCH_ICONS[a]}<span>${a === 'external' ? 'External' : KINDS[a].label}</span></button>`).join('')}</div>
+      <label class="fld"><span>Technology</span><input class="in" id="iTech" spellcheck="false" placeholder="Java 21, PostgreSQL 16, Docker…" value="${esc(n.tech || '')}"></label>
+      <label class="fld"><span>Description</span><textarea class="ta" id="iDesc" style="font-family:var(--f-ui);white-space:pre-wrap" placeholder="What it does, in a sentence or two">${esc(n.description || '')}</textarea></label>
+      <div class="row"><button class="btn ghost" id="iDup">Duplicate</button><button class="btn ghost danger" id="iDel">Delete</button></div>`;
+    const nm = $<HTMLInputElement>('#iName');
+    bindText(nm, v => { n.name = v; });
+    bindText($<HTMLInputElement>('#iTech'), v => { n.tech = v; });
+    const ta = $<HTMLTextAreaElement>('#iDesc'); bindText(ta, v => { n.description = v; }); autoGrow(ta);
+    $('#iKind').onclick = ev => {
+      const b = (ev.target as Element).closest<HTMLElement>('[data-k]'); if (!b || b.dataset.k === n.kind) return;
+      pushUndo(); n.kind = b.dataset.k as RNode['kind']; changed(); buildInspector();
+    };
+    if (focusName) setTimeout(() => { nm.focus(); nm.select(); }, 0);
+  } else if (n.kind === 'note') {
     insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--note-ink)">note</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
       <label class="fld"><span>Text</span><textarea class="ta" id="iText" style="font-family:var(--f-ui);white-space:pre-wrap">${esc(n.text || '')}</textarea></label>
       <div class="fld"><span>Alignment</span><div class="seg" id="iAlign" style="grid-template-columns:repeat(4,1fr)">${(['left', 'center', 'right', 'justify'] as const).map(a => `<button data-al="${a}" class="${(n.align || 'left') === a ? 'on' : ''}" title="${a[0].toUpperCase() + a.slice(1)}" aria-label="${a}"><svg viewBox="0 0 16 16" style="width:16px;height:16px;vertical-align:middle"><path d="${ALIGN_ICONS[a]}" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>`).join('')}</div></div>
@@ -117,11 +136,12 @@ function edgeInspector(e: REdge): void {
     $('#iDel').onclick = deleteSelection;
     return;
   }
-  insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--edge)">relationship</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
+  const arch = doc().type === 'architecture', types = EDGE_TYPES_FOR[doc().type || 'class'];
+  insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--edge)">${arch ? 'arrow' : 'relationship'}</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
     <div class="ends"><b>${nm(a)}</b><span class="muted">→</span><b>${nm(b)}</b><button class="btn ib" id="iRev" title="Reverse direction" aria-label="Reverse direction"><svg viewBox="0 0 16 16"><path d="M3 5.5h9.5L10 3M13 10.5H3.5L6 13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
-    <div class="elist" id="iType">${(Object.keys(ETYPES) as EdgeType[]).filter(k => k !== 'note').map(k => `<button class="eopt${k === e.type ? ' on' : ''}" data-t="${k}">${edgeIcon(k)}${ETYPES[k].label}<small>${esc(ETYPES[k].hint)}</small></button>`).join('')}</div>
-    <label class="fld"><span>Label</span><input class="in" id="iLabel" spellcheck="false" value="${esc(e.label || '')}"></label>
-    <div class="two"><label class="fld"><span>Source end</span><input class="in" id="iFM" list="multList" spellcheck="false" placeholder="1" value="${esc(e.fromMult || '')}"></label>
+    <div class="elist" id="iType">${(types.length ? types : (Object.keys(ETYPES) as EdgeType[]).filter(k => k !== 'note')).map(k => `<button class="eopt${k === e.type ? ' on' : ''}" data-t="${k}">${edgeIcon(k)}${ETYPES[k].label}<small>${esc(ETYPES[k].hint)}</small></button>`).join('')}</div>
+    <label class="fld"><span>Label</span><input class="in" id="iLabel" spellcheck="false" placeholder="${arch ? 'HTTPS, JDBC, publishes…' : ''}" value="${esc(e.label || '')}"></label>
+    <div class="two"${arch ? ' hidden' : ''}><label class="fld"><span>Source end</span><input class="in" id="iFM" list="multList" spellcheck="false" placeholder="1" value="${esc(e.fromMult || '')}"></label>
     <label class="fld"><span>Target end</span><input class="in" id="iTM" list="multList" spellcheck="false" placeholder="0..*" value="${esc(e.toMult || '')}"></label></div>
     <datalist id="multList"><option value="1"><option value="0..1"><option value="*"><option value="1..*"><option value="0..*"></datalist>
     <div class="row"><button class="btn ghost danger" id="iDel">Delete</button></div>`;

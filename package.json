@@ -1,6 +1,6 @@
 {
   "name": "blueprint-uml",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Blueprint UML: a diagram editor that ships as one self-contained HTML file.",
   "type": "module",

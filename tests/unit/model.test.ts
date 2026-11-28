@@ -69,7 +69,8 @@ describe('project files', () => {
     fromDoc(p, sampleDoc());
     const text = serializeProject(p);
     const raw = JSON.parse(text);
-    expect(raw).toMatchObject({ format: 'blueprint-project', schemaVersion: SCHEMA_VERSION });
+    // a class-only project is written as format 1, so older copies of the app still open it
+    expect(raw).toMatchObject({ format: 'blueprint-project', schemaVersion: 1 });
     expect(raw.project.id).toBe(p.id);
     const opened = parseOpenedFile(text, 'yapper.blueprint.json');
     expect(opened.kind).toBe('project');
@@ -91,10 +92,14 @@ describe('project files', () => {
   it('runs migration steps in order for older files', () => {
     // simulate the future format 3: a version 1 file goes through the 1→2 and 2→3 steps, in that order
     const raw = { format: 'blueprint-project', schemaVersion: 1, project: { ...blankProject('Old'), name: 'v1' } };
+    const keep = { ...MIGRATIONS };
     MIGRATIONS[1] = f => ({ ...f, project: { ...f.project, name: f.project.name + '>v2' } });
     MIGRATIONS[2] = f => ({ ...f, project: { ...f.project, name: f.project.name + '>v3' } });
-    try { expect(readProjectFile(raw, 3).name).toBe('v1>v2>v3'); } finally { delete MIGRATIONS[1]; delete MIGRATIONS[2]; }
-    expect(() => readProjectFile(raw, 3)).toThrow(/No migration from format 1/);
+    try {
+      expect(readProjectFile(raw, 3).name).toBe('v1>v2>v3');
+      delete MIGRATIONS[2];
+      expect(() => readProjectFile(raw, 3)).toThrow(/No migration from format 2/);
+    } finally { for (const k of Object.keys(MIGRATIONS)) delete MIGRATIONS[+k]; Object.assign(MIGRATIONS, keep); }
   });
 
   it('fills in missing parts of a hand-edited file', () => {

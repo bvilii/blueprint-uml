@@ -1,4 +1,4 @@
-import type { Align, Anchor, ClassKind, DiagramGroup, DiagramType, RelationType, Routing, View } from '../model/types';
+import type { Align, Anchor, DiagramGroup, DiagramType, ElementKind, RelationType, Routing, View } from '../model/types';
 
 /* ------------------------------------------------------------------------------------------------
    The editor's working shape of ONE open diagram. It is the same shape the single-file version
@@ -6,7 +6,7 @@ import type { Align, Anchor, ClassKind, DiagramGroup, DiagramType, RelationType,
    model/convert.ts turns it into the persisted project model and back.
    ------------------------------------------------------------------------------------------------ */
 
-export type NodeKind = ClassKind | 'note';
+export type NodeKind = ElementKind | 'note';
 export type EdgeType = RelationType | 'note';
 
 export interface RNode {
@@ -17,6 +17,9 @@ export interface RNode {
   name?: string;
   attrs?: string[];
   methods?: string[];
+  /** architecture boxes: technology label (e.g. "Java 21", "PostgreSQL 16") and an optional description */
+  tech?: string;
+  description?: string;
   /** notes only */
   text?: string;
   w?: number;

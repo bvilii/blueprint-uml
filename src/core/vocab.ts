@@ -1,5 +1,5 @@
 import type { EdgeType, NodeKind } from './doc';
-import type { GroupColor } from '../model/types';
+import type { ArchKind, DiagramType, GroupColor } from '../model/types';
 
 /* The visual vocabulary: every kind of box and line, and what it is called. */
 
@@ -10,6 +10,25 @@ export const KINDS: Record<NodeKind, { label: string; stereo?: string }> = {
   enum: { label: 'Enum', stereo: 'enumeration' },
   record: { label: 'Record', stereo: 'record' },
   note: { label: 'Note' },
+  component: { label: 'Component' },
+  container: { label: 'Container' },
+  database: { label: 'Database' },
+  external: { label: 'External system' },
+  person: { label: 'Person' },
+  machine: { label: 'Machine' },
+};
+
+/**
+ * Architecture boxes: what each one means (shown in the legend and on hover), and its colour.
+ * The colours reuse the theme's kind colours, so they work in light and dark and in exports.
+ */
+export const ARCH: Record<ArchKind, { meaning: string; color: string; fill: string; short: string }> = {
+  component: { meaning: 'a part of your software: a module, service or library', color: 'k-class', fill: 'kb-class', short: 'component' },
+  container: { meaning: 'something that runs on its own: an app, a Docker container, a process', color: 'k-record', fill: 'kb-record', short: 'container' },
+  database: { meaning: 'stored data: a database, a schema, a file store', color: 'k-interface', fill: 'kb-interface', short: 'database' },
+  external: { meaning: 'a system you do not build or run yourself', color: 'gt-gray', fill: 'gb-gray', short: 'external' },
+  person: { meaning: 'a user or role that uses the system', color: 'k-enum', fill: 'kb-enum', short: 'person' },
+  machine: { meaning: 'where things run: a server, a VM, a device', color: 'k-abstract', fill: 'kb-abstract', short: 'machine' },
 };
 
 export type Marker = 'tri' | 'arrow' | 'diamond' | 'diamondF';
@@ -22,6 +41,21 @@ export const ETYPES: Record<EdgeType, { label: string; hint: string; dash: boole
   comp: { label: 'Composition', hint: 'owns', dash: false, start: 'diamondF' },
   dep: { label: 'Dependency', hint: 'uses', dash: true, end: 'arrow' },
   note: { label: 'Note link', hint: '', dash: true },
+  flow: { label: 'Arrow', hint: 'calls, connects', dash: false, end: 'arrow' },
+  async: { label: 'Dashed arrow', hint: 'async, events', dash: true, end: 'arrow' },
+};
+
+/** the line types each diagram type offers (note links are made by connecting a note) */
+export const EDGE_TYPES_FOR: Record<DiagramType, Exclude<EdgeType, 'note'>[]> = {
+  class: ['inherit', 'realize', 'assoc', 'directed', 'aggr', 'comp', 'dep'],
+  architecture: ['flow', 'async'],
+  threads: [], sequence: [], state: [],
+};
+/** the boxes each diagram type offers (notes fit every type) */
+export const NODE_KINDS_FOR: Record<DiagramType, NodeKind[]> = {
+  class: ['class', 'interface', 'abstract', 'enum', 'record', 'note'],
+  architecture: ['component', 'container', 'database', 'external', 'person', 'machine', 'note'],
+  threads: ['note'], sequence: ['note'], state: ['note'],
 };
 
 export const GCOLORS: GroupColor[] = ['blue', 'green', 'amber', 'violet', 'gray', 'lemon', 'rose', 'teal'];

@@ -2,9 +2,9 @@ import { blankDiagram } from './convert';
 import { sanitizeProject } from './sanitize';
 import { legacyDocFromJson, looksLikeLegacyDiagram } from './legacy';
 import type { Doc } from '../core/doc';
-import { FILE_FORMAT, SCHEMA_VERSION, type Diagram, type Project, type ProjectFile } from './types';
+import { ARCH_RELATIONS, FILE_FORMAT, SCHEMA_VERSION, isArchKind, type Diagram, type Project, type ProjectFile } from './types';
 
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.2.0';
 
 export class FileFormatError extends Error {}
 
@@ -13,7 +13,10 @@ export class FileFormatError extends Error {}
  * Each step gets the raw parsed JSON and returns it upgraded; they run in order on open.
  * (Version 1 is the first version, so there is nothing to migrate yet.)
  */
-export const MIGRATIONS: Record<number, (file: any) => any> = {};
+export const MIGRATIONS: Record<number, (file: any) => any> = {
+  // 1 → 2 adds architecture elements and arrows; nothing in a version 1 file changes
+  1: file => file,
+};
 
 export type Opened = { kind: 'project'; project: Project } | { kind: 'legacy'; doc: Doc };
 
@@ -62,8 +65,17 @@ export function normalizeProject(p: any): Project {
   return sanitizeProject(project);
 }
 
+/**
+ * Files are written in the oldest format that can hold them, so older copies of blueprint.html can
+ * still open projects that use nothing new, and refuse (with a clear message) the ones that do.
+ */
+export function neededSchemaVersion(p: Project): number {
+  const arch = p.elements.some(e => isArchKind(e.kind)) || p.relations.some(r => (ARCH_RELATIONS as string[]).includes(r.type));
+  return arch ? 2 : 1;
+}
+
 export function toProjectFile(project: Project): ProjectFile {
-  return { format: FILE_FORMAT, schemaVersion: SCHEMA_VERSION, savedAt: new Date().toISOString(), app: APP_VERSION, project };
+  return { format: FILE_FORMAT, schemaVersion: neededSchemaVersion(project), savedAt: new Date().toISOString(), app: APP_VERSION, project };
 }
 
 export const serializeProject = (project: Project): string => JSON.stringify(toProjectFile(project), null, 2);

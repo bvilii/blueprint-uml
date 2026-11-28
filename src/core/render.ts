@@ -1,8 +1,9 @@
 import type { Doc, REdge, RGroup, RNode } from './doc';
-import { CP, GTAB, LH, PX, VIS_CLASS, visibleGroups, type Geom, type MemberLine } from './geometry';
+import { CP, DB_RY, GTAB, LH, PX, VIS_CLASS, visibleGroups, type Geom, type MemberLine } from './geometry';
+import { ARCH_KINDS, isArchKind } from '../model/types';
 import { F_GLABEL, F_NOTE, tw } from './measure';
 import { computeEnds, edgePoints, MARK_LEN, unit, type EndRec, type Pt } from './routing';
-import { ETYPES, GCOLORS, esc, safeColor } from './vocab';
+import { ARCH, ETYPES, GCOLORS, esc, safeColor } from './vocab';
 
 /** numbers going into attributes: a real number, printed exactly as before */
 const nm = (v: unknown): number => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
@@ -13,6 +14,7 @@ const nm = (v: unknown): number => { const n = Number(v); return Number.isFinite
    ------------------------------------------------------------------------------------------------ */
 
 const groupCss = GCOLORS.map(c => `.ng-${c} .nt-box{stroke:var(--gt-${c});stroke-width:1.6}.ng-${c} .nt-fold{fill:var(--gt-${c});opacity:.45}.eg-${c} .ed-line{stroke:var(--gt-${c})}`).join('\n');
+const archCss = ARCH_KINDS.map(k => `.k-${k} .ak-shape{fill:var(--${ARCH[k].fill});stroke:var(--${ARCH[k].color})}.k-${k} .ak-k{fill:var(--${ARCH[k].color})}`).join('\n');
 const groupFrameCss = GCOLORS.map(c => `.gc-${c} .gr-box,.gc-${c} .gr-tab{fill:var(--gb-${c});stroke:var(--gs-${c})}.gc-${c} .gr-label{fill:var(--gt-${c})}`).join('\n');
 
 /** styles of everything drawn on the canvas; exports embed them with the theme colours filled in */
@@ -35,6 +37,12 @@ ${groupCss}
 .gr-box,.gr-tab{stroke-width:1.2}
 .gr-label{font:600 12px var(--f-ui)}
 ${groupFrameCss}
+.ak-shape{stroke-width:1.4}
+${archCss}
+.ak-face{fill:var(--k-abstract);fill-opacity:.22;stroke:var(--k-abstract);stroke-width:1.4;stroke-linejoin:round}
+.ak-glyph{fill:var(--node);stroke:var(--k-class);stroke-width:1.1}
+.ak-kind{font:400 11px var(--f-mono);fill:var(--muted)}
+.ak-desc{font:400 12.5px var(--f-ui);fill:var(--ink);fill-opacity:.82}
 .ed-line{fill:none;stroke:var(--edge);stroke-width:1.4;stroke-linejoin:round}
 .dash{stroke-dasharray:6 4}
 .ed-hollow{fill:var(--node);stroke:var(--edge);stroke-width:1.4;stroke-linejoin:round}
@@ -103,6 +111,8 @@ function renderNode(ctx: RenderCtx, n: RNode, g: Geom): string {
       } else s += `<text class="nt-text" x="14" y="${y}">${esc(l.text)}</text>`;
     });
     if (sel && ctx.selN!.size === 1) grip = `<g class="rhandle" data-rhandle="${esc(n.id)}"><rect x="${g.w - 14}" y="${g.h - 14}" width="18" height="18" fill="transparent"/><path d="M${g.w - 9},${g.h + 1} L${g.w + 1},${g.h - 9} M${g.w - 4},${g.h + 1} L${g.w + 1},${g.h - 4}"/></g>`;
+  } else if (isArchKind(n.kind) && g.arch) {
+    s += archShape(n, g);
   } else {
     const r = 6, w = g.w, hh = g.headH!;
     s += `<rect class="nd-box" width="${w}" height="${g.h}" rx="${r}"/>`;
@@ -124,6 +134,30 @@ function renderNode(ctx: RenderCtx, n: RNode, g: Geom): string {
   return s + grip + '</g>';
 }
 
+/** the six architecture shapes, each with one meaning (see vocab ARCH and the legend) */
+function archShape(n: RNode, g: Geom): string {
+  const kind = n.kind, a = g.arch!, w = g.w, h = g.h, d = a.depth, cx = (w - d) / 2;
+  let s = '';
+  if (kind === 'database') {
+    const ry = DB_RY;
+    s += `<path class="ak-shape" d="M0,${ry} V${h - ry} A${w / 2},${ry} 0 0 0 ${w},${h - ry} V${ry} A${w / 2},${ry} 0 0 0 0,${ry} Z"/>`;
+    s += `<ellipse class="ak-shape" cx="${w / 2}" cy="${ry}" rx="${w / 2}" ry="${ry}"/>`;
+  } else if (kind === 'person') {
+    s += `<rect class="ak-shape" y="20" width="${w}" height="${h - 20}" rx="16"/><circle class="ak-shape" cx="${w / 2}" cy="12" r="11"/>`;
+  } else if (kind === 'machine') {
+    s += `<path class="ak-face" d="M0,${d} L${d},0 H${w} L${w - d},${d} Z"/><path class="ak-face" d="M${w - d},${d} L${w},0 V${h - d} L${w - d},${h} Z"/>`;
+    s += `<rect class="ak-shape" y="${d}" width="${w - d}" height="${h - d}" rx="2"/>`;
+  } else {
+    s += `<rect class="ak-shape" width="${w}" height="${h}" rx="${kind === 'container' ? 3 : 8}"/>`;
+    // the UML component symbol in the corner
+    if (kind === 'component') s += `<g class="ak-glyph" transform="translate(${w - 25},9)"><rect x="4" width="14" height="11" rx="1.5"/><rect x="1" y="2" width="6" height="2.6" rx=".6"/><rect x="1" y="6.4" width="6" height="2.6" rx=".6"/></g>`;
+  }
+  const [k, ...rest] = a.kindLine.split(' · ');
+  s += `<text class="nd-name" x="${cx}" y="${a.nameY}" text-anchor="middle">${esc(n.name || ' ')}</text>`;
+  s += `<text class="ak-kind" x="${cx}" y="${a.kindY}" text-anchor="middle"><tspan class="ak-k">${esc(k)}</tspan>${rest.length ? esc(' · ' + rest.join(' · ')) : ''}</text>`;
+  a.desc.forEach((l, i) => { s += `<text class="ak-desc" x="${cx}" y="${a.descY + i * 17}" text-anchor="middle">${esc(l.text)}</text>`; });
+  return s;
+}
 function markerShape(kind: string, P: Pt, u: Pt): string {
   const n: Pt = [-u[1], u[0]], at = (d: number, s: number): Pt => [P[0] - u[0] * d + n[0] * s, P[1] - u[1] * d + n[1] * s];
   const pts = (a: Pt[]) => a.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');

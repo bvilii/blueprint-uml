@@ -7,9 +7,14 @@
    ------------------------------------------------------------------------------------------------ */
 
 export type ClassKind = 'class' | 'interface' | 'abstract' | 'enum' | 'record';
-/** Element kinds; the architecture, thread and state kinds arrive in later phases. */
-export type ElementKind = ClassKind;
-export type RelationType = 'inherit' | 'realize' | 'assoc' | 'directed' | 'aggr' | 'comp' | 'dep';
+/** Phase 2: the boxes of architecture diagrams. */
+export type ArchKind = 'component' | 'container' | 'database' | 'external' | 'person' | 'machine';
+/** Element kinds; the thread and state kinds arrive in later phases. */
+export type ElementKind = ClassKind | ArchKind;
+export type ClassRelationType = 'inherit' | 'realize' | 'assoc' | 'directed' | 'aggr' | 'comp' | 'dep';
+/** Phase 2: architecture arrows: solid (calls, connects) and dashed (asynchronous: events, queues). */
+export type ArchRelationType = 'flow' | 'async';
+export type RelationType = ClassRelationType | ArchRelationType;
 export type DiagramType = 'class' | 'architecture' | 'threads' | 'sequence' | 'state';
 export type GroupColor = 'blue' | 'green' | 'amber' | 'violet' | 'gray' | 'lemon' | 'rose' | 'teal';
 export type Side = 'top' | 'bottom' | 'left' | 'right';
@@ -91,7 +96,14 @@ export interface Project {
 }
 
 export const FILE_FORMAT = 'blueprint-project';
-export const SCHEMA_VERSION = 1;
+/** 2: architecture elements (component, container, …) and arrows (flow, async). */
+export const SCHEMA_VERSION = 2;
+
+export const CLASS_KINDS: ClassKind[] = ['class', 'interface', 'abstract', 'enum', 'record'];
+export const ARCH_KINDS: ArchKind[] = ['component', 'container', 'database', 'external', 'person', 'machine'];
+export const CLASS_RELATIONS: ClassRelationType[] = ['inherit', 'realize', 'assoc', 'directed', 'aggr', 'comp', 'dep'];
+export const ARCH_RELATIONS: ArchRelationType[] = ['flow', 'async'];
+export const isArchKind = (k: string): k is ArchKind => (ARCH_KINDS as string[]).includes(k);
 
 /** One .blueprint.json file always holds exactly one project. */
 export interface ProjectFile {

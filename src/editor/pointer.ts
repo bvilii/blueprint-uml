@@ -1,3 +1,4 @@
+import { isArchKind } from '../model/types';
 import { contents, NOTE_MIN_W } from '../core/geometry';
 import { clipRect, perimeterAnchor, sidePoint, type Pt } from '../core/routing';
 import { KINDS, clamp } from '../core/vocab';
@@ -160,9 +161,10 @@ export function initPointer(): void {
         pushUndo();
         const e = addEdge(d.from, tgt, lt!.group ? 'note' : undefined);
         if (e) { S.selE = new Set([e.id]); S.selN.clear(); S.selG.clear(); changed(); buildInspector(); } else S.undo.pop();
-      } else if (!tgt && d.moved > 40) {
+      } else if (!tgt && d.moved > 40 && newBoxKind(d.from)) {
+        // dropped on empty canvas: a new box of the same family, already connected
         const before = snap();
-        const n = addNode('class', d.cur);
+        const n = addNode(newBoxKind(d.from)!, d.cur);
         S.undo.pop(); pushUndo(before);
         const e = addEdge(d.from, n.id);
         S.selN = new Set([n.id]); S.selE.clear(); S.selG.clear();
@@ -316,6 +318,14 @@ function dragTo(clientX: number, clientY: number, alt: boolean): void {
     doc().nodes.forEach(n => { const g = S.geom.get(n.id)!; if (g.x < x + w && g.x + g.w > x && g.y < y + h && g.y + g.h > y) S.selN.add(n.id); });
     render();
   }
+}
+
+/** the box a port drag into empty space creates: a class in class diagrams, the same kind in architecture */
+function newBoxKind(from: string): RNode['kind'] | null {
+  const t = doc().type || 'class', src = nodeById(from);
+  if (t === 'class') return 'class';
+  if (t === 'architecture') return src && isArchKind(src.kind) ? src.kind : 'component';
+  return null;
 }
 
 function linkTarget(cx: number, cy: number, from: string): { id: string; group?: boolean } | null {

@@ -11,6 +11,7 @@ Blueprint turns Java source code into UML class diagrams you can edit: boxes, ar
 3. Drop `.java` files, a source folder or a `.zip` on the window to import a project, or start drawing.
 
 - **Projects, folders, diagram types:** the sidebar (Ctrl+B) holds your projects, each with its own nested folders and diagrams. Create, rename, move (drag and drop), duplicate and delete them there; right-click or the ⋯ button shows every action. A diagram is a class, architecture, thread or sequence diagram, and the legend button (bottom left) explains its shapes and lines.
+- **Architecture diagrams:** components, containers, databases, external systems, people and machines, each with a technology label and an optional description. Connect them with labelled solid or dashed arrows, and use groups as boundaries (a VM, a Docker network). Copy them as a Mermaid flowchart from the export menu.
 - **Autosave:** every change is kept in this browser. Browser data can be cleared, so Blueprint reminds you when a project has not been saved to a file for a while.
 - **Save to file:** *Save to file* in the diagram menu, or **Ctrl+S**, writes a `.blueprint.json` project file you can keep next to your code. *Open file…* opens one again.
 - **Chrome asks once:** after you reopen Blueprint, the first Ctrl+S asks for permission to save to the same file again. Choose **Allow on every visit**, and later saves go straight to the file without asking. This is expected and comes from the browser. In browsers without this feature, Save downloads the file instead.

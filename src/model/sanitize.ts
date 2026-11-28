@@ -10,8 +10,9 @@ import type { Anchor, Project } from './types';
 
 export const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const CLASS_KINDS = ['class', 'interface', 'abstract', 'enum', 'record'];
+const ELEMENT_KINDS = [...CLASS_KINDS, 'component', 'container', 'database', 'external', 'person', 'machine'];
 const NODE_KINDS = [...CLASS_KINDS, 'note'];
-const RELATION_TYPES = ['inherit', 'realize', 'assoc', 'directed', 'aggr', 'comp', 'dep'];
+const RELATION_TYPES = ['inherit', 'realize', 'assoc', 'directed', 'aggr', 'comp', 'dep', 'flow', 'async'];
 const EDGE_TYPES = [...RELATION_TYPES, 'note'];
 const SIDES = ['top', 'bottom', 'left', 'right'];
 const ALIGNS = ['left', 'center', 'right', 'justify'];
@@ -45,6 +46,7 @@ export function anchor(a: any): Anchor | null {
 }
 export const safeKind = (k: unknown) => oneOf(k, NODE_KINDS, 'class');
 export const safeClassKind = (k: unknown) => oneOf(k, CLASS_KINDS, 'class');
+export const safeElementKind = (k: unknown) => oneOf(k, ELEMENT_KINDS, 'class');
 export const safeEdgeType = (t: unknown) => oneOf(t, EDGE_TYPES, 'assoc');
 export const safeRelationType = (t: unknown) => oneOf(t, RELATION_TYPES, 'assoc');
 export const safeAlign = (a: unknown) => oneOf(a, ALIGNS, 'left');
@@ -73,7 +75,7 @@ export function sanitizeProject(p: Project): Project {
   for (const e of p.elements as any[]) {
     if (!e || typeof e !== 'object') continue;
     project.elements.push({
-      id: els.define(e.id), kind: safeClassKind(e.kind), name: str(e.name), attrs: strList(e.attrs), methods: strList(e.methods),
+      id: els.define(e.id), kind: safeElementKind(e.kind), name: str(e.name), attrs: strList(e.attrs), methods: strList(e.methods),
       ...(e.tech != null ? { tech: str(e.tech) } : {}), ...(e.description != null ? { description: str(e.description) } : {}),
       ...(Array.isArray(e.threadIds) ? { threadIds: strList(e.threadIds) } : {}),
     });

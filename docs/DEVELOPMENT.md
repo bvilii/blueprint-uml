@@ -42,13 +42,14 @@ A `.blueprint.json` file:
 ```jsonc
 {
   "format": "blueprint-project",
-  "schemaVersion": 1,
+  "schemaVersion": 2,                    // 1 = class diagrams only; 2 adds architecture elements and arrows
   "savedAt": "2026-11-28T14:00:00.000Z",
   "app": "0.1.0",
   "project": {
     "id": "…", "name": "Yapper",
     "folders": [ { "id": "…", "name": "Backend", "parentId": null } ],   // nested through parentId
-    "elements": [ { "id": "…", "kind": "class", "name": "ServerConnection", "attrs": [], "methods": [] } ],
+    "elements": [ { "id": "…", "kind": "class", "name": "ServerConnection", "attrs": [], "methods": [] },
+                  { "id": "…", "kind": "database", "name": "Users DB", "attrs": [], "methods": [], "tech": "PostgreSQL 16", "description": "" } ],
     "relations": [ { "id": "…", "type": "dep", "from": "<element>", "to": "<element>", "label": "", "fromMult": "", "toMult": "" } ],
     "threads": [],                       // Phase 3
     "diagrams": [ {
@@ -61,6 +62,8 @@ A `.blueprint.json` file:
   }
 }
 ```
+
+Element kinds: `class`, `interface`, `abstract`, `enum`, `record` (class diagrams) and `component`, `container`, `database`, `external`, `person`, `machine` (architecture diagrams). Relation types: `inherit`, `realize`, `assoc`, `directed`, `aggr`, `comp`, `dep`, and for architecture `flow` (solid arrow) and `async` (dashed arrow). A file is written in the oldest format that can hold it (`neededSchemaVersion`), so older copies of the app still open class-only projects and refuse the rest with a clear message.
 
 Elements and relations are defined once per project; diagrams hold views of them. Each schema change gets a migration step in `src/model/migrate.ts` (`MIGRATIONS[n]` upgrades version *n* to *n + 1*), and files from a newer version are refused with a clear message instead of being half-read.
 

@@ -35,15 +35,16 @@ test('folders nest, diagrams get a type, and everything is still there after reo
   // the new architecture diagram is open: its own empty state, no class tools, notes and groups
   await expect(page.locator('#docName')).toHaveValue('Deployment');
   await expect(page.locator('body')).toHaveAttribute('data-dtype', 'architecture');
-  await expect(page.locator('#emptyTypeText')).toContainText('Architecture diagram');
+  await expect(page.locator('#empty .only-arch')).toContainText('Architecture diagram');
   await expect(page.locator('#tools [data-add="class"]')).toBeHidden();
-  await expect(page.locator('#edgeTypeBtn')).toBeHidden();
+  await expect(page.locator('#tools [data-add="component"]')).toBeVisible();   // its own boxes (Phase 2)
   await expect(page.locator('#tools [data-add="note"]')).toBeVisible();
   await expect(page.locator('#folderCrumb')).toHaveText('Backend / Services');
 
   await menu(page, proj, 'new:sequence'); await typeName(page, 'Login flow');
   await menu(page, proj, 'new:threads'); await typeName(page, 'Threads');
   await expect(page.locator('body')).toHaveAttribute('data-dtype', 'threads');
+  await expect(page.locator('#edgeTypeBtn')).toBeHidden();   // no line types of its own yet
   await expect(page.locator('#folderCrumb')).toBeHidden();
 
   await expectSaved(page);

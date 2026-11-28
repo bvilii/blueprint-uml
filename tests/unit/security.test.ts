@@ -7,6 +7,7 @@ import { computeGeom } from '../../src/core/geometry';
 import { renderWorld } from '../../src/core/render';
 import type { Doc } from '../../src/core/doc';
 import { toDoc } from '../../src/model/convert';
+import { toMermaidFlow } from '../../src/export/text';
 import { parseOpenedFile } from '../../src/model/migrate';
 import { SAFE_ID } from '../../src/model/sanitize';
 import { ZipLimitError, unzipJava, type ZipLimits } from '../../src/java/zip';
@@ -28,13 +29,13 @@ function expectSafeDoc(d: Doc): void {
   const ids = [d.id, ...d.nodes.map(n => n.id), ...d.edges.flatMap(e => [e.id, e.from, e.to]), ...d.groups.map(g => g.id)];
   for (const id of ids) expect(id).toMatch(SAFE_ID);
   for (const n of d.nodes) {
-    expect(['class', 'interface', 'abstract', 'enum', 'record', 'note']).toContain(n.kind);
+    expect(['class', 'interface', 'abstract', 'enum', 'record', 'note', 'component', 'container', 'database', 'external', 'person', 'machine']).toContain(n.kind);
     expect(Number.isFinite(n.x) && Number.isFinite(n.y)).toBe(true);
     if (n.w != null) expect(Number.isFinite(n.w)).toBe(true);
     if (n.align != null) expect(['left', 'center', 'right', 'justify']).toContain(n.align);
   }
   for (const e of d.edges) {
-    expect(['inherit', 'realize', 'assoc', 'directed', 'aggr', 'comp', 'dep', 'note']).toContain(e.type);
+    expect(['inherit', 'realize', 'assoc', 'directed', 'aggr', 'comp', 'dep', 'note', 'flow', 'async']).toContain(e.type);
     for (const a of [e.fromAnchor, e.toAnchor]) if (a) { expect(['top', 'bottom', 'left', 'right']).toContain(a.side); expect(Number.isFinite(a.t)).toBe(true); }
   }
   for (const g of d.groups) expect(['blue', 'green', 'amber', 'violet', 'gray', 'lemon', 'rose', 'teal']).toContain(g.color);
@@ -72,9 +73,18 @@ describe('a malicious project file', () => {
     expect(opened.kind).toBe('project');
     for (const id of [p.id, ...p.folders.map(f => f.id), ...p.elements.map(e => e.id), ...p.relations.flatMap(r => [r.id, r.from, r.to]), ...p.diagrams.map(x => x.id)])
       expect(id).toMatch(SAFE_ID);
-    expect(p.relations).toHaveLength(1);
+    expect(p.relations).toHaveLength(2);   // the class relation and the architecture arrow
     expect(p.diagrams[0].folderId).toBe(p.folders[0].id);
     expect(p.diagrams[0].noteLinks).toHaveLength(1);
+  });
+  it('its architecture diagram (technology, description, arrow label) renders to inert markup and a safe flowchart', () => {
+    const d = toDoc(p, p.diagrams.find(x => x.type === 'architecture')!);
+    expectSafeDoc(d);
+    expect(d.nodes.map(n => n.kind)).toEqual(['container', 'class']);   // an unknown kind falls back
+    expectInert(renderAll(d));
+    const m = toMermaidFlow(d, computeGeom(d));
+    expect(m).not.toMatch(/[<>]script|onerror="/);
+    expect(m).toContain('#lt;script#gt;');
   });
   it('renders to inert markup', () => {
     const d = toDoc(p, p.diagrams[0]);
