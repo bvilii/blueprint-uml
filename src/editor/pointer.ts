@@ -39,6 +39,9 @@ export function initPointer(): void {
       drag = null; overlay.innerHTML = ''; return;
     }
     const t = ev.target as Element, p = toWorld(ev.clientX, ev.clientY);
+    // a link badge opens the diagram the box points to
+    const lk = t.closest<HTMLElement>('[data-link]');
+    if (lk && ev.button === 0) { const nid = lk.closest<HTMLElement>('[data-node]')?.dataset.node; hooks.openLink(lk.dataset.link!, nid ? nodeById(nid)?.elementId : undefined); ev.preventDefault(); return; }
     const port = t.closest<HTMLElement>('[data-port]'), nodeEl = t.closest<HTMLElement>('[data-node]'), edgeEl = t.closest<HTMLElement>('[data-edge]'), eh = t.closest<HTMLElement>('[data-ehandle]');
     const rh = t.closest<HTMLElement>('[data-rhandle]'), gh = t.closest<HTMLElement>('[data-ghandle]'), grEl = t.closest<HTMLElement>('[data-group]');
     if (gh && ev.button === 0 && !spaceDown && !S.inst) {
@@ -392,7 +395,7 @@ function initKeyboard(): void {
     if (!mod && (ev.key === '+' || ev.key === '=')) { zoomCenter(1.2); return; }
     if (!mod && ev.key === '-') { zoomCenter(1 / 1.2); return; }
     const arrows: Record<string, Pt> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-    if (arrows[ev.key] && S.selN.size) {
+    if (arrows[ev.key] && S.selN.size && !ev.altKey) {
       ev.preventDefault();
       const s = ev.shiftKey ? 50 : 10, [dx, dy] = arrows[ev.key];
       pushUndo();

@@ -48,6 +48,15 @@ Object.assign(seqHooks, { add: (k: string) => (k === 'participant' ? addParticip
 initLegend();
 session.treeHooks.applyType = applyType;
 document.getElementById('instBtn')!.addEventListener('click', () => session.setInstanceView(!S.inst));
+// Phase 5: links between diagrams, back and forward
+Object.assign(hooks, { project: () => session.currentProject(), openLink: (did: string, el?: string) => void session.followLink(did, el) });
+document.getElementById('navBack')!.addEventListener('click', () => void session.goBack());
+document.getElementById('navFwd')!.addEventListener('click', () => void session.goForward());
+window.addEventListener('keydown', ev => {
+  if (!ev.altKey || ev.ctrlKey || ev.metaKey) return;
+  if (ev.key === 'ArrowLeft') { ev.preventDefault(); void session.goBack(); }
+  else if (ev.key === 'ArrowRight') { ev.preventDefault(); void session.goForward(); }
+});
 updateEdgeBtn();
 
 session.boot().then(() => {

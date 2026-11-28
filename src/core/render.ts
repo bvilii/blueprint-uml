@@ -99,6 +99,8 @@ ${laneCss}
 .sq .sel .ed-line,.sq .sel .sq-frame{stroke:var(--accent)}
 .sq .sel .ed-solid{fill:var(--accent);stroke:var(--accent)}
 .sq .sel .ed-open{stroke:var(--accent)}
+.nd-link{cursor:pointer}.nd-link circle{fill:var(--accent);stroke:var(--panel);stroke-width:2}.nd-link path{fill:none;stroke:var(--accent-ink);stroke-width:1.8;stroke-linecap:round}
+.nd-link:hover circle{filter:brightness(1.1)}
 .st-shape{fill:var(--kb-record);stroke:var(--k-record);stroke-width:1.4}
 .st-name{font:600 13.5px var(--f-ui);fill:var(--ink)}
 .st-dot{fill:var(--ink)}
@@ -214,6 +216,8 @@ function renderNode(ctx: RenderCtx, n: RNode, g: Geom): string {
     s += memRows(g.attrs!, hh);
     s += memRows(g.methods!, hh + g.aH!);
   }
+  // Phase 5: a box that opens another diagram carries a small link badge on its corner
+  if (ctx.interactive && n.linkTo) s += `<g class="nd-link" data-link="${esc(n.linkTo)}" transform="translate(${g.w - 2},${g.h - 2})"><title>Opens a linked diagram</title><circle r="9"/><path d="M-3.2,1.6 l-1,1 a2.2,2.2 0 0 1 -3.1,-3.1 l2,-2 a2.2,2.2 0 0 1 3.1,0 M3.2,-1.6 l1,-1 a2.2,2.2 0 0 1 3.1,3.1 l-2,2 a2.2,2.2 0 0 1 -3.1,0 M-2,2 L2,-2" transform="scale(.82)"/></g>`;
   if (ctx.interactive) {
     s += `<rect class="ring" x="-4" y="-4" width="${g.w + 8}" height="${g.h + 8}" rx="9"/>`;
     [[g.w / 2, 0], [g.w, g.h / 2], [g.w / 2, g.h], [0, g.h / 2]].forEach(([px, py]) => {
@@ -458,7 +462,10 @@ function renderSequence(ctx: RenderCtx): string {
     if (ctx.interactive) s += `<rect class="sq-lhit" data-sl="${esc(c.id)}" x="${c.x - 12}" y="${SEQ.headH}" width="24" height="${L.height - SEQ.headH}"/>`;
     s += `<g class="sq-p${c.kind === 'external' ? ' sq-ext' : ''}${lc}${cls(c.id)}" data-sp="${esc(c.id)}" transform="translate(${c.x - c.w / 2},0)">`;
     s += c.color ? `<rect class="ln-head sq-head" width="${c.w}" height="${SEQ.headH}" rx="6"/><rect class="ln-stripe" width="${c.w}" height="5" rx="2.5"/>` : `<rect class="sq-head" width="${c.w}" height="${SEQ.headH}" rx="6"/>`;
-    s += `<text class="sq-name" x="${c.w / 2}" y="24" text-anchor="middle">${esc(c.name || ' ')}</text><text class="sq-sub" x="${c.w / 2}" y="41" text-anchor="middle">${esc(c.sub)}</text></g>`;
+    s += `<text class="sq-name" x="${c.w / 2}" y="24" text-anchor="middle">${esc(c.name || ' ')}</text><text class="sq-sub" x="${c.w / 2}" y="41" text-anchor="middle">${esc(c.sub)}</text>`;
+    const lk = ctx.doc.seq?.participants.find(x => x.id === c.id)?.linkTo;
+    if (ctx.interactive && lk) s += `<g class="nd-link" data-link="${esc(lk)}" transform="translate(${c.w - 2},${SEQ.headH - 2})"><title>Opens a linked diagram</title><circle r="9"/><path d="M-3.2,1.6 l-1,1 a2.2,2.2 0 0 1 -3.1,-3.1 l2,-2 a2.2,2.2 0 0 1 3.1,0 M3.2,-1.6 l1,-1 a2.2,2.2 0 0 1 3.1,3.1 l-2,2 a2.2,2.2 0 0 1 -3.1,0 M-2,2 L2,-2" transform="scale(.82)"/></g>`;
+    s += '</g>';
   }
   for (const a of L.acts) {
     const col = L.cols.find(c => c.id === a.pid), lc = col?.color ? ` lc-${safeColor(col.color)}` : '';

@@ -3,7 +3,7 @@ import type { Doc } from '../../src/core/doc';
 import { addDocAsNewDiagram, blankProject, fromDoc, toDoc } from '../../src/model/convert';
 import { FileFormatError, MIGRATIONS, parseOpenedFile, readProjectFile, serializeProject } from '../../src/model/migrate';
 import { SCHEMA_VERSION } from '../../src/model/types';
-import { useFakeMeasure } from './helpers';
+import { useFakeMeasure, withoutModelIds } from './helpers';
 
 beforeAll(useFakeMeasure);
 
@@ -31,7 +31,7 @@ describe('project model', () => {
     const d = p.diagrams[0];
     expect(d.notes).toHaveLength(1);
     expect(d.noteLinks).toEqual([{ id: 'l1', from: 't1', to: 'g1', z: 1 }]);
-    expect(toDoc(p, d)).toEqual({ ...sampleDoc(), updated: d.updated, type: 'class' });
+    expect(withoutModelIds(toDoc(p, d))).toEqual({ ...sampleDoc(), updated: d.updated, type: 'class' });
   });
 
   it('keeps drawing order across notes and nodes', () => {

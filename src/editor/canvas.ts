@@ -4,6 +4,7 @@ import { diagramBox, renderWorld, type RenderCtx } from '../core/render';
 import { uid } from '../model/ids';
 import { EDGE_TYPES_FOR, GCOLORS, NODE_KINDS_FOR, clamp } from '../core/vocab';
 import { isArchKind } from '../model/types';
+import { relationsWith } from '../model/usage';
 import { $, S, doc, refs, nodeById, edgeById, groupById, clearSel, toast } from './state';
 import type { EdgeType } from '../core/doc';
 import type { RGroup, REdge } from '../core/doc';
@@ -24,6 +25,9 @@ export const hooks = {
   allElements: (): { id: string; name: string; kind: string }[] => [],
   threads: (): { id: string; name: string; color: string }[] => [],
   seqInspector: (): void => {},
+  /** Phase 5: the project's model, for placing existing elements, "appears on" lists and links */
+  project: (): import('../model/types').Project | null => null,
+  openLink: (_diagramId: string, _elementId?: string): void => {},
 };
 
 /* ---------- render ---------- */
@@ -196,6 +200,50 @@ export function addEdge(from: string, to: string, type?: EdgeType) {
   doc().edges.push(e);
   return e;
 }
+/** places an element of the project on this diagram (another view of it), with its relations to what is already here */
+export function placeElement(elementId: string): void {
+  const p = hooks.project(), e = p?.elements.find(x => x.id === elementId);
+  if (!p || !e) return;
+  const d = doc(), have = d.nodes.find(n => n.elementId === elementId);
+  if (have) { S.selN = new Set([have.id]); S.selE.clear(); S.selG.clear(); render(); hooks.buildInspector(); centerOn(have.id); toast('Already on this diagram'); return; }
+  pushUndo();
+  const c = centerWorld();
+  const n: RNode = isArchKind(e.kind)
+    ? { id: uid(), kind: e.kind, name: e.name, tech: e.tech || '', description: e.description || '', ...(e.icon ? { icon: e.icon } : {}), x: 0, y: 0, elementId }
+    : { id: uid(), kind: e.kind, name: e.name, attrs: [...e.attrs], methods: [...e.methods], x: 0, y: 0, elementId };
+  // the first free spot near the middle of the view: never on top of another box
+  const g = nodeGeom(n, d), boxes = d.nodes.map(o => S.geom.get(o.id) || nodeGeom(o, d));
+  const free = (x: number, y: number) => boxes.every(b => x + g.w + 30 <= b.x || x >= b.x + b.w + 30 || y + g.h + 30 <= b.y || y >= b.y + b.h + 30);
+  const x0 = Math.round((c[0] - g.w / 2) / 10) * 10, y0 = Math.round((c[1] - g.h / 2) / 10) * 10;
+  let spot: [number, number] = [x0, y0];
+  search: for (let ring = 0; ring < 40; ring++) for (let dy = -ring; dy <= ring; dy++) for (let dx = -ring; dx <= ring; dx++) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+    const x = x0 + dx * 60, y = y0 + dy * 60;
+    if (free(x, y)) { spot = [x, y]; break search; }
+  }
+  [n.x, n.y] = spot;
+  const here = new Map(d.nodes.filter(o => o.elementId).map(o => [o.elementId!, o.id]));
+  d.nodes.push(n);
+  let added = 0;
+  for (const r of relationsWith(p, elementId, new Set(here.keys()))) {
+    if (d.edges.some(x2 => x2.relationId === r.id)) continue;
+    const from = r.from === elementId ? n.id : here.get(r.from)!, to = r.to === elementId ? n.id : here.get(r.to)!;
+    d.edges.push({ id: uid(), type: r.type, from, to, label: r.label, fromMult: r.fromMult, toMult: r.toMult, relationId: r.id, ...(r.protocol ? { protocol: r.protocol } : {}), ...(r.port ? { port: r.port } : {}) });
+    added++;
+  }
+  S.selN = new Set([n.id]); S.selE.clear(); S.selG.clear();
+  changed(); hooks.buildInspector();
+  toast(added ? `${e.name} placed, with ${added} relationship${added === 1 ? '' : 's'}` : `${e.name} placed`);
+}
+
+/** brings a box into the middle of the view */
+export function centerOn(id: string): void {
+  const g = S.geom.get(id); if (!g) return;
+  const r = refs.svg.getBoundingClientRect();
+  S.view.x = r.width / 2 - (g.x + g.w / 2) * S.view.k; S.view.y = r.height / 2 - (g.y + g.h / 2) * S.view.k;
+  applyView(); hooks.persistView();
+}
+
 /** the sequence editor plugs in its own adding and deleting */
 export const seqHooks = { add: (_k: string): void => {}, del: (): void => {} };
 const seqAdd = (k: string) => seqHooks.add(k);
@@ -240,6 +288,12 @@ export function paste(): void {
   }
   pushUndo(); S.pasteN++;
   clearSel();
+  // pasted into another diagram, a box shows the same element (a second view of it);
+  // pasted where that element is already shown, it becomes a copy with an element (and relations) of its own
+  const usedEl = new Set(doc().nodes.map(n => n.elementId).filter(Boolean)), usedRel = new Set(doc().edges.map(e => e.relationId).filter(Boolean));
+  const fresh = new Set<string>();
+  o.nodes.forEach((n: RNode) => { if (n.elementId && n.kind !== 'step' && n.kind !== 'shared' && usedEl.has(n.elementId)) { delete n.elementId; fresh.add(n.id); } });
+  o.edges.forEach((e: REdge) => { if (e.relationId && (usedRel.has(e.relationId) || fresh.has(e.from) || fresh.has(e.to))) delete e.relationId; });
   o.nodes.forEach((n: RNode) => {
     // a pasted lane next to its original becomes a new thread type; elsewhere it shows the same one
     if (n.kind === 'lane' && doc().nodes.some(x => x.kind === 'lane' && x.threadId === n.threadId)) { n.threadId = uid(); n.name = (n.name || 'Thread') + ' (copy)'; }

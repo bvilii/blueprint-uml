@@ -49,7 +49,7 @@ export const THREAD_LINKS: ThreadLinkType[] = [...HANDOFFS, ...ACCESSES, 'transi
 /* ---------- Phase 4: sequence and state diagrams ---------- */
 /** a participant is a project element (a class, a component…), a thread type, or an outside party with just a name */
 export type ParticipantKind = 'element' | 'thread' | 'external';
-export interface SeqParticipant { id: string; kind: ParticipantKind; ref: string | null; name: string }
+export interface SeqParticipant { id: string; kind: ParticipantKind; ref: string | null; name: string; linkTo?: string | null }
 export type SeqMsgType = 'sync' | 'async' | 'return';
 export type FrameKind = 'alt' | 'loop' | 'opt';
 /** the rows of a sequence diagram, top to bottom; frames are begin / else / end markers between them */
@@ -62,7 +62,7 @@ export type SeqRow =
 export const SEQ_MSG_TYPES: SeqMsgType[] = ['sync', 'async', 'return'];
 export const FRAME_KINDS: FrameKind[] = ['alt', 'loop', 'opt'];
 /** a state of a lifecycle, or its start / end point */
-export interface DiagramState { id: string; kind: 'state' | 'initial' | 'final'; name: string; x: number; y: number; z?: number }
+export interface DiagramState { id: string; kind: 'state' | 'initial' | 'final'; name: string; x: number; y: number; z?: number; linkTo?: string | null }
 
 /** the two example instances a "1 per X" or pool lane shows in instance view */
 export const INSTANCES = ['A', 'B'] as const;
@@ -131,17 +131,17 @@ export interface DiagramNode {
  */
 export interface DiagramThreadGroup {
   id: string; name: string; multiplicity: Multiplicity; of: string; color: GroupColor;
-  instances: [string, string]; x: number; y: number; w: number; h: number; z?: number;
+  instances: [string, string]; x: number; y: number; w: number; h: number; z?: number; linkTo?: string | null;
 }
 /** A lane: one thread type placed on a thread diagram. */
-export interface DiagramLane { id: string; threadId: string; x: number; y: number; w: number; h: number; z?: number }
+export interface DiagramLane { id: string; threadId: string; x: number; y: number; w: number; h: number; z?: number; linkTo?: string | null }
 /** A hand-off or an access arrow on a thread diagram. Instance arrows join example instances ("id~A"). */
 export interface DiagramLink {
   id: string; type: ThreadLinkType; from: string; to: string; label: string; z?: number;
   instance?: boolean; fromAnchor?: Anchor | null; toAnchor?: Anchor | null;
 }
 /** Notes belong to one diagram only. */
-export interface DiagramNote { id: string; text: string; x: number; y: number; z?: number; w?: number; h?: number; align?: Align }
+export interface DiagramNote { id: string; text: string; x: number; y: number; z?: number; w?: number; h?: number; align?: Align; linkTo?: string | null }
 /** A drawn relation: the relation itself lives in the project, the edge only stores routing. */
 export interface DiagramEdge { id: string; relationId: string; z?: number; fromAnchor?: Anchor | null; toAnchor?: Anchor | null }
 /** Dashed note link from a note to a node, a group or another note. */
@@ -194,8 +194,9 @@ export const FILE_FORMAT = 'blueprint-project';
  *  3: thread types, lanes, steps, shared objects and thread arrows.
  *  4: sequence diagrams (participants, messages, frames) and state diagrams.
  *  5: thread groups.
- *  6: architecture: software system and queue kinds, element icons, protocol and port on arrows. */
-export const SCHEMA_VERSION = 6;
+ *  6: architecture: software system and queue kinds, element icons, protocol and port on arrows.
+ *  7: links from notes, lanes, states, thread groups and participants to other diagrams. */
+export const SCHEMA_VERSION = 7;
 
 export const CLASS_KINDS: ClassKind[] = ['class', 'interface', 'abstract', 'enum', 'record'];
 export const ARCH_KINDS: ArchKind[] = ['person', 'system', 'external', 'container', 'component', 'database', 'queue', 'machine'];

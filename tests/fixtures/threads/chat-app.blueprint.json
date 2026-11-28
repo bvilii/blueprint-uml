@@ -140,6 +140,42 @@
         "methods": [],
         "tech": "MySQL 8 · Docker container",
         "description": ""
+      },
+      {
+        "id": "e-ClientMessage",
+        "kind": "interface",
+        "name": "ClientMessage",
+        "attrs": [],
+        "methods": [
+          "+ type(): String"
+        ]
+      },
+      {
+        "id": "e-LoginMessage",
+        "kind": "record",
+        "name": "LoginMessage",
+        "attrs": [
+          "- user: String",
+          "- password: char[]"
+        ],
+        "methods": []
+      },
+      {
+        "id": "e-ChatMessage",
+        "kind": "record",
+        "name": "ChatMessage",
+        "attrs": [
+          "- room: String",
+          "- text: String"
+        ],
+        "methods": []
+      },
+      {
+        "id": "e-LogoutMessage",
+        "kind": "record",
+        "name": "LogoutMessage",
+        "attrs": [],
+        "methods": []
       }
     ],
     "relations": [
@@ -194,6 +230,42 @@
         "toMult": "",
         "protocol": "JDBC",
         "port": "TCP 3306"
+      },
+      {
+        "id": "r-sealed-0",
+        "type": "realize",
+        "from": "e-LoginMessage",
+        "to": "e-ClientMessage",
+        "label": "",
+        "fromMult": "",
+        "toMult": ""
+      },
+      {
+        "id": "r-sealed-1",
+        "type": "realize",
+        "from": "e-ChatMessage",
+        "to": "e-ClientMessage",
+        "label": "",
+        "fromMult": "",
+        "toMult": ""
+      },
+      {
+        "id": "r-sealed-2",
+        "type": "realize",
+        "from": "e-LogoutMessage",
+        "to": "e-ClientMessage",
+        "label": "",
+        "fromMult": "",
+        "toMult": ""
+      },
+      {
+        "id": "r-reads",
+        "type": "dep",
+        "from": "e-ClientHandler",
+        "to": "e-ClientMessage",
+        "label": "reads",
+        "fromMult": "",
+        "toMult": ""
       }
     ],
     "threads": [
@@ -1219,6 +1291,75 @@
         "frames": []
       },
       {
+        "id": "messages",
+        "name": "Messages",
+        "type": "class",
+        "folderId": null,
+        "updated": 7,
+        "view": null,
+        "settings": {
+          "routing": "ortho",
+          "showGroups": true
+        },
+        "nodes": [
+          {
+            "id": "m0",
+            "elementId": "e-ClientMessage",
+            "x": 260,
+            "y": 0,
+            "z": 0
+          },
+          {
+            "id": "m1",
+            "elementId": "e-LoginMessage",
+            "x": 0,
+            "y": 220,
+            "z": 1
+          },
+          {
+            "id": "m2",
+            "elementId": "e-ChatMessage",
+            "x": 260,
+            "y": 220,
+            "z": 2
+          },
+          {
+            "id": "m3",
+            "elementId": "e-LogoutMessage",
+            "x": 520,
+            "y": 220,
+            "z": 3
+          }
+        ],
+        "notes": [],
+        "edges": [
+          {
+            "id": "mr0",
+            "relationId": "r-sealed-0",
+            "z": 0
+          },
+          {
+            "id": "mr1",
+            "relationId": "r-sealed-1",
+            "z": 1
+          },
+          {
+            "id": "mr2",
+            "relationId": "r-sealed-2",
+            "z": 2
+          }
+        ],
+        "noteLinks": [],
+        "groups": [],
+        "lanes": [],
+        "tgroups": [],
+        "links": [],
+        "participants": [],
+        "messages": [],
+        "states": [],
+        "frames": []
+      },
+      {
         "id": "classes",
         "name": "Server classes",
         "type": "class",
@@ -1236,10 +1377,24 @@
             "x": 0,
             "y": 0,
             "z": 0
+          },
+          {
+            "id": "k2",
+            "elementId": "e-ClientMessage",
+            "x": 300,
+            "y": 0,
+            "z": 1,
+            "linkTo": "messages"
           }
         ],
         "notes": [],
-        "edges": [],
+        "edges": [
+          {
+            "id": "ke1",
+            "relationId": "r-reads",
+            "z": 0
+          }
+        ],
         "noteLinks": [],
         "groups": [],
         "lanes": [],

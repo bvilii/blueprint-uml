@@ -9,7 +9,7 @@ import * as tree from '../model/tree';
 import type { Outline } from '../model/tree';
 import { pickProjectFile, projectFileName, saveText, type FileHandle } from '../store/files';
 import { openKV, prefs, type KV } from '../store/kv';
-import { fitView, hooks, renderNow } from './canvas';
+import { centerOn, fitView, hooks, renderNow } from './canvas';
 import { sampleDoc } from './sample';
 import { $, S, clearSel, toast } from './state';
 
@@ -107,6 +107,7 @@ async function loadProject(id: string): Promise<Project | null> {
 /** opens a project and one of its diagrams (or its most recent one) */
 function setProject(p: Project, diagramId?: string): void {
   if (S.inst) setInstanceView(false);
+  remember();
   project = p;
   if (!project.diagrams.length) project.diagrams.push(blankDiagram(uid(), 'Untitled diagram'));
   ws.current = p.id;
@@ -121,8 +122,52 @@ function setProject(p: Project, diagramId?: string): void {
 }
 
 /** shows a diagram of the current project in the editor */
+/* ---------- back and forward (Phase 5) ---------- */
+const back: string[] = [], fwd: string[] = [];
+let navigating = false;
+const here = () => (project && S.doc ? project.id + '|' + S.doc.id : '');
+function remember(): void {
+  const k = here();
+  if (!k || navigating || back[back.length - 1] === k) return;
+  back.push(k); fwd.length = 0;
+  if (back.length > 100) back.shift();
+}
+export function updateNav(): void {
+  const b = document.getElementById('navBack') as HTMLButtonElement | null, f = document.getElementById('navFwd') as HTMLButtonElement | null;
+  if (b) b.disabled = !back.length; if (f) f.disabled = !fwd.length;
+}
+async function go(from: string[], to: string[]): Promise<void> {
+  while (from.length) {
+    const k = from.pop()!, [pid, did] = k.split('|');
+    if (!ws.projects.some(x => x.id === pid)) continue;   // a deleted project or diagram is skipped
+    if (pid === project.id && !project.diagrams.some(d => d.id === did)) continue;
+    to.push(here());
+    navigating = true;
+    try { await openDiagramAt(pid, did); } finally { navigating = false; }
+    break;
+  }
+  updateNav();
+}
+export const goBack = (): Promise<void> => go(back, fwd);
+export const goForward = (): Promise<void> => go(fwd, back);
+
+/** follows a link to another diagram of this project; the same element there is selected and centred */
+export async function followLink(did: string, elementId?: string): Promise<void> {
+  if (!project.diagrams.some(d => d.id === did)) { toast('The linked diagram no longer exists'); return; }
+  await openDiagramAt(project.id, did);
+  if (elementId) revealElement(elementId);
+}
+export function revealElement(elementId: string): void {
+  const n = S.doc?.nodes.find(x => x.elementId === elementId) || S.doc?.nodes.find(x => x.id === elementId);
+  if (!n) return;
+  S.selN = new Set([n.id]); S.selE.clear(); S.selG.clear();
+  renderNow(); hooks.buildInspector();
+  setTimeout(() => centerOn(n.id), 0);
+}
+
 export function openDiagram(id: string): void {
   if (S.doc?.id === id) return;   // already open: keep its unsaved edits and its undo history
+  remember();
   if (S.inst) setInstanceView(false);
   if (S.doc) commit();
   const d = project.diagrams.find(x => x.id === id);
@@ -133,6 +178,7 @@ export function openDiagram(id: string): void {
   $<HTMLInputElement>('#docName').value = S.doc.name;
   if (S.doc.view) Object.assign(S.view, S.doc.view); else setTimeout(fitView, 0);
   treeHooks.applyType(d.type);
+  updateNav();
   renderNow(); hooks.buildInspector(); hooks.updateRouteBtn();
   writeWorkspace();
   treeHooks.changed();
@@ -355,6 +401,9 @@ export async function newDiagram(type: DiagramType = 'class'): Promise<void> {
 export function addDiagramFromDoc(doc: Doc): void {
   commit();
   const id = addDocAsNewDiagram(project, doc, { folderId: currentFolderId(), type: 'class' });
+  // the open diagram was saved above; saving its (now older) copy again would undo what the new diagram
+  // changed in elements both show (one model, many views)
+  remember(); S.doc = null;
   openDiagram(id); fitView(); scheduleSave();
 }
 export const duplicateDiagram = (): Promise<void> => duplicateItem(project.id, 'diagram', S.doc!.id);

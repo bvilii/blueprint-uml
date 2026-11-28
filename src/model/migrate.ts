@@ -17,6 +17,8 @@ export const MIGRATIONS: Record<number, (file: any) => any> = {
   // 1 → 2 adds architecture elements and arrows; nothing in a version 1 file changes
   1: file => file,
   // 2 → 3 adds thread types, lanes and thread arrows; diagrams get an empty list of arrows
+  // 6 → 7 adds links on more kinds of box; nothing in a version 6 file changes
+  6: file => file,
   // 5 → 6 adds architecture kinds, icons and protocol / port; nothing in a version 5 file changes
   5: file => file,
   // 4 → 5 adds thread groups; existing diagrams simply have none
@@ -82,7 +84,8 @@ export function neededSchemaVersion(p: Project): number {
   const threads = p.threads.length > 0 || p.diagrams.some(d => d.lanes.length || d.links.length || d.nodes.some(n => n.role));
   const seq = p.diagrams.some(d => d.participants.length || d.messages.length || d.states.length);
   const arch6 = p.elements.some(e => e.kind === 'system' || e.kind === 'queue' || e.icon) || p.relations.some(r => r.protocol || r.port);
-  return arch6 ? 6 : p.diagrams.some(d => d.tgroups.length) ? 5 : seq ? 4 : threads ? 3 : arch ? 2 : 1;
+  const links7 = p.diagrams.some(d => [...d.notes, ...d.lanes, ...d.states, ...d.tgroups, ...d.participants].some((x: { linkTo?: string | null }) => x.linkTo));
+  return links7 ? 7 : arch6 ? 6 : p.diagrams.some(d => d.tgroups.length) ? 5 : seq ? 4 : threads ? 3 : arch ? 2 : 1;
 }
 
 export function toProjectFile(project: Project): ProjectFile {

@@ -49,6 +49,10 @@ body:not([data-dtype="class"]) .only-class{display:none!important}
 body:not([data-dtype="architecture"]) .only-arch{display:none!important}
 body:not([data-dtype="threads"]) .only-threads{display:none!important}
 body:not([data-dtype="sequence"]) .only-seq{display:none!important}
+body:not([data-dtype="class"]):not([data-dtype="architecture"]) .only-model{display:none!important}
+body.inst-view .only-model{display:none!important}
+.menu .mfilter{width:100%;height:30px;margin:2px 0 4px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--node);color:var(--ink);font-size:13px;outline:none}
+.menu .mfilter:focus{border-color:var(--accent)}
 body:not([data-dtype="state"]) .only-state{display:none!important}
 body[data-dtype="sequence"] #routeBtn, body[data-dtype="sequence"] #groupBtn, body[data-dtype="sequence"] #groupToggle{display:none!important}
 body:not([data-dtype="class"]):not([data-dtype="architecture"]):not([data-dtype="state"]) .only-layout{display:none!important}
@@ -117,3 +121,10 @@ body.inst-view #tools [data-add], body.inst-view #groupBtn, body.inst-view #layo
 .legend .lg-icons svg{flex:none;color:var(--muted)}
 /* architecture has many kinds of box: icons only (names in the tooltips) until the window is very wide */
 @media (max-width:2200px){body[data-dtype="architecture"] .tools .only-arch .lbl{display:none}body[data-dtype="architecture"] .tools .only-arch{padding:0 8px}}
+.nav{display:inline-flex;gap:0}.nav .btn{width:28px;padding:0;justify-content:center}@media (max-width:560px){.nav{display:none}}
+.insp .model{display:flex;flex-direction:column;gap:12px;padding-top:4px;border-top:1px solid var(--line)}
+.usage{display:flex;flex-wrap:wrap;gap:5px}
+.chipbtn{height:26px;padding:0 9px;border:1px solid var(--line);border-radius:13px;background:var(--node);font-size:12px;cursor:pointer;color:var(--accent)}
+.chipbtn:hover{background:var(--accent-soft)}
+.linkrow{display:flex;gap:6px}.linkrow select{flex:1;min-width:0}
+@media (max-width:1700px){.tools .lbl{display:none}.tools .btn{padding:0 8px}}

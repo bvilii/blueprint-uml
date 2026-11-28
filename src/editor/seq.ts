@@ -91,6 +91,12 @@ export function initSeq(): void {
   // runs before the canvas's own handler, which would pan or start a selection box
   svg.addEventListener('pointerdown', ev => {
     if (!isSeq() || ev.button !== 0) return;
+    const lk = (ev.target as Element).closest<HTMLElement>('[data-link]');
+    if (lk) {
+      ev.stopImmediatePropagation(); ev.preventDefault();
+      const pid = lk.closest<HTMLElement>('[data-sp]')?.dataset.sp, part = parts().find(x => x.id === pid);
+      hooks.openLink(lk.dataset.link!, part?.kind === 'element' ? part.ref || undefined : undefined); return;
+    }
     const t = at(ev);
     if (!t) { if (S.seqSel.size) { S.seqSel.clear(); render(); hooks.buildInspector(); } return; }
     ev.stopImmediatePropagation(); ev.preventDefault();
@@ -144,6 +150,16 @@ export function initSeq(): void {
 }
 
 /* ---------- inspector ---------- */
+/** a participant can open another diagram (e.g. its class diagram) */
+function linkField(cur: string | null): string {
+  const ds = (hooks.project()?.diagrams || []).filter(d => d.id !== doc().id);
+  return `<div class="fld"><span>Opens diagram</span><div class="linkrow"><select class="in" id="iLink"><option value="">none</option>${ds.map(d => `<option value="${esc(d.id)}"${d.id === cur ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select>${cur ? '<button class="btn ghost" id="iLinkGo">Open ↗</button>' : ''}</div></div>`;
+}
+function bindLink(set: (v: string | null) => void): void {
+  const sel = $<HTMLSelectElement>('#iLink'); if (!sel) return;
+  sel.onchange = () => { pushUndo(); set(sel.value || null); changed(); seqInspector(); };
+  const go = $('#iLinkGo'); if (go) go.onclick = () => hooks.openLink(sel.value);
+}
 const insp = () => refs.insp;
 function focusFirst(): void { setTimeout(() => insp().querySelector<HTMLInputElement | HTMLTextAreaElement>('input.in, textarea')?.focus(), 0); }
 function bind(sel: string, apply: (v: string) => void): void {
@@ -180,6 +196,7 @@ export function seqInspector(): void {
       ${p.kind === 'element' ? `<label class="fld"><span>Element<em>pick one, or type a new name</em></span><input class="in" id="sName" list="sEls" spellcheck="false" value="${esc(p.name)}"></label><datalist id="sEls">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist>` : ''}
       ${p.kind === 'thread' ? `<label class="fld"><span>Thread</span><select class="in" id="sThread"><option value="">pick a thread type…</option>${threads.map(t => `<option value="${esc(t.id)}"${t.id === p.ref ? ' selected' : ''}>${esc(t.name || 'thread')}</option>`).join('')}</select></label>${threads.length ? '' : '<p class="muted" style="margin:0;font-size:12.5px">Thread types come from the lanes of thread diagrams in this project.</p>'}` : ''}
       ${p.kind === 'external' ? `<label class="fld"><span>Name</span><input class="in" id="sName" spellcheck="false" value="${esc(p.name)}"></label>` : ''}
+      ${linkField(p.linkTo || null)}
       <div class="row"><button class="btn ghost" id="sLeft">← Move left</button><button class="btn ghost" id="sRight">Move right →</button></div>${del}`;
     $('#sKind').onclick = ev => {
       const b = (ev.target as Element).closest<HTMLElement>('[data-v]'); if (!b || b.dataset.v === p.kind) return;
@@ -199,6 +216,7 @@ export function seqInspector(): void {
       const t = threads.find(x => x.id === (ev.target as HTMLSelectElement).value);
       pushUndo(); p.ref = t?.id || null; p.name = t?.name || ''; p.color = (t?.color as Part['color']) || null; p.sub = t ? 'thread' : 'thread'; changed(); seqInspector();
     };
+    bindLink(v => { p.linkTo = v; });
     const move = (d: number) => { const i = parts().indexOf(p), j = i + d; if (j < 0 || j >= parts().length) return; pushUndo(); [parts()[i], parts()[j]] = [parts()[j], parts()[i]]; changed(); };
     $('#sLeft').onclick = () => move(-1); $('#sRight').onclick = () => move(1);
   } else if (r?.kind === 'msg') {

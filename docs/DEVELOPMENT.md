@@ -42,7 +42,7 @@ A `.blueprint.json` file:
 ```jsonc
 {
   "format": "blueprint-project",
-  "schemaVersion": 5,                    // 1 = class diagrams only; 2 adds architecture; 3 adds threads; 4 adds sequence and state diagrams; 5 adds thread groups; 6 adds architecture kinds, icons, protocol and port
+  "schemaVersion": 5,                    // 1 = class diagrams only; 2 adds architecture; 3 adds threads; 4 adds sequence and state diagrams; 5 adds thread groups; 6 adds architecture kinds, icons, protocol and port; 7 adds links on notes, lanes, states, thread groups and participants
   "savedAt": "2026-11-28T14:00:00.000Z",
   "app": "0.1.0",
   "project": {
@@ -70,6 +70,8 @@ Sequence and state diagrams (format 4): a sequence diagram has `participants` (`
 Thread diagrams are routed by `src/core/threadRoute.ts` (also used for state diagrams): arrows go around boxes, lane arrows attach to the lane header, access arrows into one shared object are bundled, and labels are placed where nothing overlaps. `tests/e2e/thread-layout.spec.ts` checks this on the examples.
 
 Format 6: architecture elements may have `icon` (one of the built-in names in `src/core/elementIcons.ts`) and the kinds `system` and `queue`; architecture relations may have `protocol` and `port`. Architecture diagrams are routed like thread diagrams (around boxes, labels placed without overlap).
+
+One model, many views (Phase 5): a diagram node points at a project element (`elementId`) and an arrow at a relation (`relationId`); several diagrams may point at the same ones, so a rename or an edit shows everywhere. In the editor, boxes and arrows carry these ids; pasting into another diagram keeps them (another view), pasting or duplicating within one diagram makes a copy. `src/model/usage.ts` answers where an element appears and what can be placed. Boxes, notes, lanes, states, thread groups and participants may have `linkTo`, a diagram of the same project (links to missing diagrams are dropped when a file is opened).
 
 Element kinds: `class`, `interface`, `abstract`, `enum`, `record` (class diagrams) and `component`, `container`, `database`, `external`, `person`, `machine` (architecture diagrams). Relation types: `inherit`, `realize`, `assoc`, `directed`, `aggr`, `comp`, `dep`, and for architecture `flow` (solid arrow) and `async` (dashed arrow). A file is written in the oldest format that can hold it (`neededSchemaVersion`), so older copies of the app still open class-only projects and refuse the rest with a clear message.
 

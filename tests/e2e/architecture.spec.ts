@@ -57,6 +57,7 @@ test('build an architecture diagram: boxes, technology, arrows, legend, export, 
   await addBox(page, 'machine', 'Oracle VM', 'Ubuntu 24.04');
   await expect(page.locator('#world [data-node]')).toHaveCount(6);
   await page.click('#layoutBtn');
+  await page.waitForTimeout(150);   // the layout is drawn on the next frame; boxes are measured below
   await expect(page.locator('#world')).toContainText('database · PostgreSQL 16');
   await expect(page.locator('#world')).toContainText('Routes messages between clients');
   await expect(page.locator('#world .k-database path.ak-shape')).toHaveCount(1);
@@ -92,7 +93,11 @@ test('build an architecture diagram: boxes, technology, arrows, legend, export, 
   await page.keyboard.press('Escape');
 
   // the kind of a box can change in the inspector
-  await page.locator('#world [data-node]').nth(3).click({ force: true });
+  // the canvas may be redrawing just now (after the undo): try until the box's inspector is open
+  await expect(async () => {
+    await page.locator('#world [data-node]').nth(3).locator('.nd-name').click({ force: true, timeout: 1000 });
+    await expect(page.locator('#iKind')).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 8000 });
   await page.click('#iKind [data-k="container"]');
   await expect(page.locator('#world .k-container')).toHaveCount(2);
   await page.keyboard.press('Escape');

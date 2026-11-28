@@ -7,7 +7,7 @@ import {
   duplicateFolder, duplicateProject, folderPath, moveDiagram, moveFolder, newDiagram, outlineOf, renameDiagram, renameFolder, setDiagramType,
 } from '../../src/model/tree';
 import type { Project } from '../../src/model/types';
-import { readFixture, useFakeMeasure } from './helpers';
+import { readFixture, useFakeMeasure, withoutModelIds } from './helpers';
 
 beforeAll(useFakeMeasure);
 
@@ -88,7 +88,7 @@ describe('diagrams', () => {
     expect(copy.name).toBe('server (copy)');
     expect(copy.folderId).toBe(p.diagrams[0].folderId);
     const a = toDoc(p, p.diagrams.find(d => d.id === server)!), b = toDoc(p, copy);
-    const strip = (d: ReturnType<typeof toDoc>) => ({ ...d, id: '', name: '', updated: 0 });
+    const strip = (d: ReturnType<typeof toDoc>) => ({ ...withoutModelIds(d), id: '', name: '', updated: 0 });
     expect(strip(b)).toEqual(strip(a));
     b.nodes[0].name = 'Renamed';
     fromDoc(p, b);

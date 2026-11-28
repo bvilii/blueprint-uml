@@ -14,3 +14,6 @@ export function useFakeMeasure(): void {
 
 export const FIXTURES = ['Client.json', 'server.json'];
 export const readFixture = (name: string): string => readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'legacy', name), 'utf8');
+
+/** a diagram without the ids that tie its boxes and arrows to project elements and relations (they differ between copies) */
+export const withoutModelIds = <T>(d: T): T => JSON.parse(JSON.stringify(d, (k, v) => (k === 'elementId' || k === 'relationId' ? undefined : v)));

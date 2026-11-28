@@ -5,7 +5,8 @@ import { GCOLORS, baseName } from '../core/vocab';
 import { javaRelations, parseJava, type ParseOptions } from '../java/parser';
 import { ZIP_LIMITS, ZipLimitError, unzipJava } from '../java/zip';
 import { uid } from '../model/ids';
-import { changed, fitView, pushUndo } from './canvas';
+import { changed, fitView, hooks, pushUndo } from './canvas';
+import { CLASS_KINDS } from '../model/types';
 import { $, S, doc, nodeById, toast } from './state';
 
 /* The Java import dialog: files, folders, .zip and pasted code. Ported from the single-file version. */
@@ -103,7 +104,13 @@ function doImport(): void {
   if (mode === 'new' || !doc().nodes.length || (doc().type || 'class') !== 'class') {
     const d: Doc = { id: uid(), name: folder && impFiles[0].path.includes('/') ? folder : (types[0]?.simple || 'Java import'), nodes: [], edges: [], groups: [], routing: 'ortho', view: null, updated: Date.now() };
     const idOf: Record<string, string> = {};
-    types.forEach(t => { const n: RNode = { id: uid(), kind: t.kind, name: t.name, attrs: t.attrs, methods: t.methods, x: 0, y: 0 }; idOf[t.simple] = n.id; d.nodes.push(n); });
+    // a class the project already has is the same class: the new diagram shows it (and updates it) instead of making a copy
+    const known = new Map((hooks.project()?.elements || []).filter(e => (CLASS_KINDS as string[]).includes(e.kind)).map(e => [baseName(e), e.id]));
+    types.forEach(t => {
+      const n: RNode = { id: uid(), kind: t.kind, name: t.name, attrs: t.attrs, methods: t.methods, x: 0, y: 0 };
+      const same = known.get(t.simple); if (same) n.elementId = same;
+      idOf[t.simple] = n.id; d.nodes.push(n);
+    });
     rels.forEach(r => d.edges.push({ id: uid(), type: r.type, from: idOf[r.from], to: idOf[r.to], label: '', fromMult: r.fromMult, toMult: r.toMult }));
     const pkgs = [...new Set(types.map(t => t.pkg || ''))];
     if (opts.pkg && pkgs.length > 1) {

@@ -99,12 +99,12 @@ export function sanitizeProject(p: Project): Project {
     if (!d || typeof d !== 'object') continue;
     const ids = new IdMap();   // lanes, nodes, notes and groups share one id space per diagram
     const lanes = (Array.isArray(d.lanes) ? d.lanes : []).filter((l: any) => l && typeof l === 'object' && thr.ref(l.threadId)).map((l: any) => ({
-      id: ids.define(l.id), threadId: thr.ref(l.threadId)!, x: num(l.x), y: num(l.y), w: Math.max(120, num(l.w, 240)), h: Math.max(120, num(l.h, 480)), ...(l.z != null ? { z: num(l.z) } : {}),
+      id: ids.define(l.id), threadId: thr.ref(l.threadId)!, x: num(l.x), y: num(l.y), w: Math.max(120, num(l.w, 240)), h: Math.max(120, num(l.h, 480)), ...(l.z != null ? { z: num(l.z) } : {}), ...(l.linkTo != null ? { linkTo: str(l.linkTo) } : {}),
     }));
     const tgroups = (Array.isArray(d.tgroups) ? d.tgroups : []).filter((t: any) => t && typeof t === 'object').map((t: any) => ({
       id: ids.define(t.id), name: str(t.name), multiplicity: oneOf(t.multiplicity, MULTIPLICITIES, 'per'), of: str(t.of), color: safeGroupColor(t.color),
       instances: [str(Array.isArray(t.instances) ? t.instances[0] : '') || 'A', str(Array.isArray(t.instances) ? t.instances[1] : '') || 'B'] as [string, string],
-      x: num(t.x), y: num(t.y), w: Math.max(160, num(t.w, 600)), h: Math.max(120, num(t.h, 600)), ...(t.z != null ? { z: num(t.z) } : {}),
+      x: num(t.x), y: num(t.y), w: Math.max(160, num(t.w, 600)), h: Math.max(120, num(t.h, 600)), ...(t.z != null ? { z: num(t.z) } : {}), ...(t.linkTo != null ? { linkTo: str(t.linkTo) } : {}),
     }));
     const nodes = (d.nodes as any[]).filter(n => n && typeof n === 'object' && els.ref(n.elementId)).map(n => ({
       id: ids.define(n.id), elementId: els.ref(n.elementId)!, x: num(n.x), y: num(n.y), ...(n.z != null ? { z: num(n.z) } : {}), ...(n.linkTo != null ? { linkTo: str(n.linkTo) } : {}),
@@ -118,7 +118,7 @@ export function sanitizeProject(p: Project): Project {
     }));
     const notes = (d.notes as any[]).filter(t => t && typeof t === 'object').map(t => ({
       id: ids.define(t.id), text: str(t.text), x: num(t.x), y: num(t.y), ...(t.z != null ? { z: num(t.z) } : {}),
-      ...(t.w != null ? { w: num(t.w, 180) } : {}), ...(t.h != null ? { h: num(t.h) } : {}), ...(t.align ? { align: safeAlign(t.align) } : {}),
+      ...(t.w != null ? { w: num(t.w, 180) } : {}), ...(t.h != null ? { h: num(t.h) } : {}), ...(t.align ? { align: safeAlign(t.align) } : {}), ...(t.linkTo != null ? { linkTo: str(t.linkTo) } : {}),
     }));
     const groups = (d.groups as any[]).filter(g => g && typeof g === 'object').map(g => ({
       id: ids.define(g.id), label: str(g.label), color: safeGroupColor(g.color), x: num(g.x), y: num(g.y), w: Math.max(1, num(g.w, 120)), h: Math.max(1, num(g.h, 70)),
@@ -139,7 +139,7 @@ export function sanitizeProject(p: Project): Project {
       return out;
     });
     const states = (Array.isArray(d.states) ? d.states : []).filter((x: any) => x && typeof x === 'object').map((x: any) => ({
-      id: ids.define(x.id), kind: oneOf(x.kind, ['state', 'initial', 'final'], 'state'), name: str(x.name), x: num(x.x), y: num(x.y), ...(x.z != null ? { z: num(x.z) } : {}),
+      id: ids.define(x.id), kind: oneOf(x.kind, ['state', 'initial', 'final'], 'state'), name: str(x.name), x: num(x.x), y: num(x.y), ...(x.z != null ? { z: num(x.z) } : {}), ...(x.linkTo != null ? { linkTo: str(x.linkTo) } : {}),
     }));
     // thread arrows: both ends must exist; an instance arrow's end is "<id>~A" or "<id>~B"
     const end = (raw: unknown, inst: boolean): string | null => {
@@ -162,7 +162,7 @@ export function sanitizeProject(p: Project): Project {
     const participants = (Array.isArray(d.participants) ? d.participants : []).filter((x: any) => x && typeof x === 'object').map((x: any) => {
       const kind = oneOf<'element' | 'thread' | 'external'>(x.kind, ['element', 'thread', 'external'], 'external');
       const ref = kind === 'element' ? els.ref(x.ref) : kind === 'thread' ? thr.ref(x.ref) : null;
-      return { id: pids.define(x.id), kind: ref || kind === 'external' ? kind : 'external', ref, name: str(x.name) };
+      return { id: pids.define(x.id), kind: ref || kind === 'external' ? kind : 'external', ref, name: str(x.name), ...(x.linkTo != null ? { linkTo: str(x.linkTo) } : {}) };
     });
     const rowIds = new IdMap();
     const messages = (Array.isArray(d.messages) ? d.messages : []).filter((r: any) => r && typeof r === 'object').flatMap((r: any) => {
@@ -185,6 +185,14 @@ export function sanitizeProject(p: Project): Project {
       frames: Array.isArray(d.frames) ? d.frames : [],
       ...(d.sample ? { sample: true } : {}),
     });
+  }
+  // links to other diagrams: only to diagrams of this project (their ids may have been renewed above)
+  for (const d of project.diagrams) {
+    for (const x of [...d.nodes, ...d.notes, ...d.lanes, ...d.states, ...d.tgroups, ...d.participants] as { linkTo?: string | null }[]) {
+      if (x.linkTo == null) continue;
+      const to = diagIds.ref(x.linkTo);
+      if (to) x.linkTo = to; else delete x.linkTo;
+    }
   }
   return project;
 }

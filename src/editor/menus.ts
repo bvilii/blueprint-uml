@@ -6,7 +6,8 @@ import { buildSvg, fileBase, pngBlob } from '../export/image';
 import { toMermaid, toMermaidFlow, toMermaidSequence, toMermaidState, toMermaidThreads, toPlantUml } from '../export/text';
 import { canPickFiles, download } from '../store/files';
 import { prefs } from '../store/kv';
-import { applyView, changed, fitView, hooks, pushUndo, redo, undo, zoomCenter } from './canvas';
+import { applyView, changed, fitView, hooks, placeElement, pushUndo, redo, undo, zoomCenter } from './canvas';
+import { elementUsage, placeable } from '../model/usage';
 import { edgeIcon } from './inspector';
 import { openImport } from './importJava';
 import * as session from './session';
@@ -166,8 +167,25 @@ function updateFs(): void {
 }
 export function toggleZen(): void { document.body.classList.toggle('zen'); updateFs(); applyView(); }
 
+/** Phase 5: place an element the project already has, as another view of it */
+function existingMenu(anchor: HTMLElement): void {
+  const p = session.currentProject(), here = new Set(doc().nodes.map(n => n.elementId).filter(Boolean));
+  const list = placeable(p, doc().type || 'class');
+  if (!list.length) { toast('This project has no elements of this kind yet'); return; }
+  showMenu(anchor, `<div class="mh">Place an existing element</div><input class="mfilter" placeholder="Filter…" spellcheck="false" aria-label="Filter">
+    ${list.map(e => {
+      const on = elementUsage(p, e.id).filter(u => u.diagramId !== doc().id).length;
+      return `<button class="mi${here.has(e.id) ? ' on' : ''}" data-a="el:${esc(e.id)}" data-name="${esc(e.name.toLowerCase())}"><span class="nm">${esc(e.name || '(unnamed)')}</span><small>${here.has(e.id) ? 'on this diagram' : on ? `on ${on} other diagram${on === 1 ? '' : 's'}` : 'on no diagram'}</small></button>`;
+    }).join('')}`, a => { closeMenus(); placeElement(a.slice(3)); });
+  const m = document.querySelector('.menu')!, f = m.querySelector<HTMLInputElement>('.mfilter')!;
+  f.focus();
+  f.addEventListener('input', () => { const q = f.value.trim().toLowerCase(); m.querySelectorAll<HTMLElement>('[data-name]').forEach(b => { b.hidden = !!q && !b.dataset.name!.includes(q); }); });
+  f.addEventListener('keydown', ev => { if (ev.key === 'Enter') { const b = m.querySelector<HTMLElement>('[data-name]:not([hidden])'); if (b) { closeMenus(); placeElement(b.dataset.a!.slice(3)); } } });
+}
+
 export function initMenus(): void {
-  document.addEventListener('pointerdown', ev => { if (openMenu && !openMenu.contains(ev.target as Node) && !(ev.target as Element).closest('#docMenuBtn,#exportBtn,#edgeTypeBtn')) closeMenus(); });
+  $('#existingBtn').onclick = ev => { if (openMenu) { closeMenus(); return; } existingMenu(ev.currentTarget as HTMLElement); };
+  document.addEventListener('pointerdown', ev => { if (openMenu && !openMenu.contains(ev.target as Node) && !(ev.target as Element).closest('#docMenuBtn,#exportBtn,#edgeTypeBtn,#existingBtn')) closeMenus(); });
   $('#docMenuBtn').onclick = ev => { if (openMenu) { closeMenus(); return; } docMenu(ev.currentTarget as HTMLElement); };
   $('#exportBtn').onclick = ev => { if (openMenu) { closeMenus(); return; } exportMenu(ev.currentTarget as HTMLElement); };
   $('#edgeTypeBtn').onclick = ev => {

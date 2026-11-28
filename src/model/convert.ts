@@ -16,22 +16,24 @@ export function toDoc(project: Project, diagram: Diagram): Doc {
   // thread groups, then lanes, come first, so they lie behind everything else
   diagram.tgroups.forEach((t, i) => placed.push([(t.z ?? i) - 2e6, {
     id: t.id, kind: 'tgroup', name: t.name, multi: t.multiplicity, of: t.of, color: t.color, instances: [...t.instances] as [string, string], x: t.x, y: t.y, w: t.w, h: t.h,
+    ...(t.linkTo ? { linkTo: t.linkTo } : {}),
   }]));
   diagram.lanes.forEach((l, i) => {
     const t = threads.get(l.threadId);
     if (!t) return;
     placed.push([(l.z ?? i) - 1e6, {
       id: l.id, kind: 'lane', threadId: t.id, name: t.name, tkind: t.kind, multi: t.multiplicity, of: t.of, color: t.color,
-      startedBy: t.startedBy, endsWhen: t.endsWhen, x: l.x, y: l.y, w: l.w, h: l.h,
+      startedBy: t.startedBy, endsWhen: t.endsWhen, x: l.x, y: l.y, w: l.w, h: l.h, ...(l.linkTo ? { linkTo: l.linkTo } : {}),
     }]);
   });
   const tags = diagram.type === 'class' ? threadTags(project) : null;
-  diagram.states.forEach((st, i) => placed.push([st.z ?? i, { id: st.id, kind: st.kind, name: st.name, x: st.x, y: st.y }]));
+  diagram.states.forEach((st, i) => placed.push([st.z ?? i, { id: st.id, kind: st.kind, name: st.name, x: st.x, y: st.y, ...(st.linkTo ? { linkTo: st.linkTo } : {}) }]));
   for (const n of diagram.nodes) {
     const e = el.get(n.elementId);
     if (!e) continue;
     if (n.role) {
       const r: RNode = { id: n.id, kind: n.role, elementId: e.id, name: e.name, member: n.member || '', x: n.x, y: n.y };
+      if (n.linkTo) r.linkTo = n.linkTo;
       if (n.role === 'step') r.lane = n.laneId ?? null; else { r.badge = n.badge ?? null; r.owner = n.owner ?? null; if (n.collapsed) r.collapsed = true; }
       placed.push([n.z ?? placed.length, r]);
       continue;
@@ -39,12 +41,15 @@ export function toDoc(project: Project, diagram: Diagram): Doc {
     const rn: RNode = isArchKind(e.kind)
       ? { id: n.id, kind: e.kind, name: e.name, tech: e.tech || '', description: e.description || '', ...(e.icon ? { icon: e.icon } : {}), x: n.x, y: n.y }
       : { id: n.id, kind: e.kind, name: e.name, attrs: [...e.attrs], methods: [...e.methods], x: n.x, y: n.y };
+    rn.elementId = e.id;   // the element is shared: other diagrams may show it too
+    if (n.linkTo) rn.linkTo = n.linkTo;
     const tg = tags?.get(e.id);
     if (tg?.length) rn.tags = tg.map(t => ({ name: t.name, color: t.color }));
     placed.push([n.z ?? placed.length, rn]);
   }
   for (const t of diagram.notes) {
     const note: RNode = { id: t.id, kind: 'note', text: t.text, x: t.x, y: t.y };
+    if (t.linkTo) note.linkTo = t.linkTo;
     if (t.w != null) note.w = t.w;
     if (t.h != null) note.h = t.h;
     if (t.align) note.align = t.align;
@@ -56,7 +61,7 @@ export function toDoc(project: Project, diagram: Diagram): Doc {
     const r = rel.get(d.relationId);
     const from = r && nodeOfElement.get(r.from), to = r && nodeOfElement.get(r.to);
     if (!r || !from || !to) continue;
-    const e: REdge = { id: d.id, type: r.type, from, to, label: r.label, fromMult: r.fromMult, toMult: r.toMult };
+    const e: REdge = { id: d.id, type: r.type, from, to, label: r.label, fromMult: r.fromMult, toMult: r.toMult, relationId: r.id };
     if (r.protocol) e.protocol = r.protocol;
     if (r.port) e.port = r.port;
     if (d.fromAnchor) e.fromAnchor = { ...d.fromAnchor };
@@ -124,11 +129,11 @@ export function fromDoc(project: Project, doc: Doc): void {
   doc.nodes.forEach((n, z) => {
     if (n.kind === 'tgroup') {
       diagram.tgroups.push({ id: n.id, name: n.name || '', multiplicity: n.multi || 'per', of: n.of || '', color: n.color || 'gray',
-        instances: [n.instances?.[0] || 'A', n.instances?.[1] || 'B'], x: n.x, y: n.y, w: n.w || 600, h: n.h || 600, z });
+        instances: [n.instances?.[0] || 'A', n.instances?.[1] || 'B'], x: n.x, y: n.y, w: n.w || 600, h: n.h || 600, z, ...(n.linkTo ? { linkTo: n.linkTo } : {}) });
       return;
     }
     if (n.kind === 'state' || n.kind === 'initial' || n.kind === 'final') {
-      diagram.states.push({ id: n.id, kind: n.kind, name: n.name || '', x: n.x, y: n.y, z });
+      diagram.states.push({ id: n.id, kind: n.kind, name: n.name || '', x: n.x, y: n.y, z, ...(n.linkTo ? { linkTo: n.linkTo } : {}) });
       return;
     }
     if (n.kind === 'lane') {
@@ -139,7 +144,7 @@ export function fromDoc(project: Project, doc: Doc): void {
         id, name: n.name || '', kind: n.tkind || 'platform', multiplicity: n.multi || 'app', of: n.of || '', color: n.color || 'blue',
         startedBy: n.startedBy || '', endsWhen: n.endsWhen || '',
       });
-      diagram.lanes.push({ id: n.id, threadId: id, x: n.x, y: n.y, w: n.w || 240, h: n.h || 480, z });
+      diagram.lanes.push({ id: n.id, threadId: id, x: n.x, y: n.y, w: n.w || 240, h: n.h || 480, z, ...(n.linkTo ? { linkTo: n.linkTo } : {}) });
       return;
     }
     if (n.kind === 'step' || n.kind === 'shared') {
@@ -148,6 +153,7 @@ export function fromDoc(project: Project, doc: Doc): void {
       if (!e) { e = { id: n.elementId || uid(), kind: 'class', name: n.name || '', attrs: [], methods: [] }; elements.set(e.id, e); n.elementId = e.id; }
       e.name = n.name || e.name;
       const dn: Diagram['nodes'][number] = { id: n.id, elementId: e.id, x: n.x, y: n.y, z, role: n.kind, member: n.member || '' };
+      if (n.linkTo) dn.linkTo = n.linkTo;
       if (n.kind === 'step') dn.laneId = n.lane ?? null; else { dn.badge = n.badge ?? null; dn.owner = n.owner ?? null; if (n.collapsed) dn.collapsed = true; }
       diagram.nodes.push(dn);
       return;
@@ -157,10 +163,13 @@ export function fromDoc(project: Project, doc: Doc): void {
       if (n.w != null) t.w = n.w;
       if (n.h != null) t.h = n.h;
       if (n.align && n.align !== 'left') t.align = n.align;
+      if (n.linkTo) t.linkTo = n.linkTo;
       diagram.notes.push(t);
       return;
     }
-    const elementId = oldNodes.get(n.id)?.elementId || uid();
+    // the box keeps the element it shows; one that is new gets an element of its own
+    const elementId = (n.elementId && elements.has(n.elementId) ? n.elementId : oldNodes.get(n.id)?.elementId) || n.elementId || uid();
+    n.elementId = elementId;
     const e: Element = elements.get(elementId) || { id: elementId, kind: 'class', name: '', attrs: [], methods: [] };
     e.kind = (ELEMENT_KINDS.has(n.kind) ? n.kind : 'class') as ElementKind;
     e.name = n.name || '';
@@ -176,8 +185,7 @@ export function fromDoc(project: Project, doc: Doc): void {
     elements.set(elementId, e);
     elementOfNode.set(n.id, elementId);
     const dn: Diagram['nodes'][number] = { id: n.id, elementId, x: n.x, y: n.y, z };
-    const prev = oldNodes.get(n.id);
-    if (prev?.linkTo) dn.linkTo = prev.linkTo;
+    if (n.linkTo) dn.linkTo = n.linkTo;
     diagram.nodes.push(dn);
   });
   doc.edges.forEach((e, z) => {
@@ -199,7 +207,10 @@ export function fromDoc(project: Project, doc: Doc): void {
     }
     const from = elementOfNode.get(e.from), to = elementOfNode.get(e.to);
     if (!from || !to) return;
-    const relationId = oldEdges.get(e.id)?.relationId || uid();
+    // an arrow keeps its relation; a new arrow between two elements that already have this relation shows that one
+    const same = [...relations.values()].find(r => r.from === from && r.to === to && r.type === e.type && !diagram.edges.some(x => x.relationId === r.id));
+    const relationId = (e.relationId && relations.has(e.relationId) ? e.relationId : oldEdges.get(e.id)?.relationId) || same?.id || e.relationId || uid();
+    e.relationId = relationId;
     const r: Relation = relations.get(relationId) || { id: relationId, type: 'assoc', from, to, label: '', fromMult: '', toMult: '' };
     Object.assign(r, { type: e.type as RelationType, from, to, label: e.label || '', fromMult: e.fromMult || '', toMult: e.toMult || '' });
     if (e.protocol) r.protocol = e.protocol; else delete r.protocol;

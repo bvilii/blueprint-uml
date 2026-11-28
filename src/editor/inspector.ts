@@ -3,6 +3,7 @@ import { F_MEM, tw } from '../core/measure';
 import { ALIGN_ICONS, ARCH, EDGE_TYPES_FOR, ETYPES, GCOLORS, KINDS, clamp, esc, safeColor } from '../core/vocab';
 import { ARCH_KINDS, isArchKind } from '../model/types';
 import { BADGE_TEXT, sharedStatus } from '../core/render';
+import { elementUsage } from '../model/usage';
 import { uid } from '../model/ids';
 import { ARCH_ICONS, ELEMENT_ICONS } from './icons';
 import { normalizeLine } from '../java/parser';
@@ -44,7 +45,7 @@ export function buildInspector(focusName?: boolean): void {
   const nodes = [...S.selN].map(nodeById).filter((x): x is RNode => !!x), edges = [...S.selE].map(id => doc().edges.find(e => e.id === id)).filter((x): x is REdge => !!x), groups = [...S.selG].map(groupById).filter((x): x is RGroup => !!x);
   if (!nodes.length && !edges.length && !groups.length) { el.hidden = true; el.innerHTML = ''; return; }
   el.hidden = false; el.style.width = ''; placeInsp();
-  if (nodes.length === 1 && !edges.length && !groups.length) return nodeInspector(nodes[0], focusName);
+  if (nodes.length === 1 && !edges.length && !groups.length) { nodeInspector(nodes[0], focusName); modelSection(nodes[0]); return; }
   if (groups.length === 1 && !nodes.length && !edges.length) return groupInspector(groups[0], focusName);
   if (edges.length === 1 && !nodes.length && !groups.length) return edgeInspector(edges[0]);
   el.innerHTML = `<div class="ih"><h3>${nodes.length ? nodes.length + (nodes.length === 1 ? ' item' : ' items') : ''}${nodes.length && edges.length ? ', ' : ''}${edges.length ? edges.length + (edges.length === 1 ? ' relationship' : ' relationships') : ''}${groups.length ? ((nodes.length || edges.length) ? ', ' : '') + groups.length + (groups.length === 1 ? ' group' : ' groups') : ''}</h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
@@ -153,6 +154,26 @@ function nodeInspector(n: RNode, focusName?: boolean): void {
   $('#iClose').onclick = () => { S.selN.clear(); render(); buildInspector(); };
   $('#iDel').onclick = deleteSelection;
   $('#iDup').onclick = duplicate;
+}
+
+/* ---------- Phase 5: one model, many views ---------- */
+/** where else this element appears, and the diagram this box opens */
+function modelSection(n: RNode): void {
+  const p = hooks.project(), el = insp(); if (!p || S.inst) return;
+  const usage = n.elementId ? elementUsage(p, n.elementId).filter(u => u.diagramId !== doc().id) : [];
+  const ds = p.diagrams.filter(d => d.id !== doc().id);
+  const box = document.createElement('div');
+  box.className = 'model';
+  // boxes that show a project element (a new one gets its element when the diagram is saved)
+  const isElement = !!n.elementId || ['class', 'interface', 'abstract', 'enum', 'record', 'step', 'shared'].includes(n.kind) || isArchKind(n.kind);
+  box.innerHTML = `${isElement ? `<div class="fld"><span>Also on</span><div class="usage" id="iUsage">${usage.length ? usage.map(u => `<button class="chipbtn" data-d="${esc(u.diagramId)}">${esc(u.name)}</button>`).join('') : '<em class="muted">no other diagram</em>'}</div></div>` : ''}
+    <div class="fld"><span>Opens diagram</span><div class="linkrow"><select class="in" id="iLink"><option value="">none</option>${ds.map(d => `<option value="${esc(d.id)}"${d.id === n.linkTo ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select>${n.linkTo ? '<button class="btn ghost" id="iLinkGo">Open ↗</button>' : ''}</div></div>`;
+  const actions = el.querySelector(':scope > .row:last-of-type');
+  if (actions) el.insertBefore(box, actions); else el.append(box);
+  box.querySelectorAll<HTMLElement>('[data-d]').forEach(b => { b.onclick = () => hooks.openLink(b.dataset.d!, n.elementId); });
+  const sel = $<HTMLSelectElement>('#iLink');
+  sel.onchange = () => { pushUndo(); n.linkTo = sel.value || null; if (!n.linkTo) delete n.linkTo; changed(); buildInspector(); };
+  const go = $('#iLinkGo'); if (go) go.onclick = () => hooks.openLink(n.linkTo!, n.elementId);
 }
 
 /* ---------- thread diagrams ---------- */

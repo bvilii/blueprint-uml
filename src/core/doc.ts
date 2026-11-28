@@ -53,6 +53,8 @@ export interface RNode {
   /** instance view only: which example instance this copy is, and the id it is a copy of */
   inst?: 'A' | 'B';
   base?: string;
+  /** Phase 5: a diagram this box opens (click its link badge) */
+  linkTo?: string | null;
   /** notes only */
   text?: string;
   w?: number;
@@ -68,6 +70,8 @@ export interface REdge {
   label?: string;
   fromMult?: string;
   toMult?: string;
+  /** class and architecture arrows: the project relation this arrow shows (shared by every diagram that shows it) */
+  relationId?: string;
   /** architecture arrows: protocol and port */
   protocol?: string;
   port?: string;

@@ -187,13 +187,21 @@ export function threadExamplesProject(): Project {
   p.id = 'chat-app';
   for (const d of [chatServerDoc(), swingClientDoc()]) { computeGeom(d); fromDoc(p, d); p.diagrams.find(x => x.id === d.id)!.type = 'threads'; }
   for (const d of [disconnectDoc(), connectionStateDoc(), deploymentDoc()]) { fromDoc(p, d); p.diagrams.find(x => x.id === d.id)!.type = d.type!; }
-  fromDoc(p, { id: 'classes', name: 'Server classes', type: 'class', routing: 'ortho', view: null, updated: 3, groups: [], edges: [],
-    nodes: [{ id: 'k1', kind: 'class', name: 'ClientHandler', attrs: ['- user: User'], methods: ['+ run()'], x: 0, y: 0 }] });
-  // the class diagram shows the same ClientHandler the thread diagram uses
-  const k = p.diagrams.find(d => d.id === 'classes')!;
-  const own = p.elements.find(e => e.id === k.nodes[0].elementId)!, shared = p.elements.find(e => e.id === 'e-ClientHandler')!;
-  shared.attrs = own.attrs; shared.methods = own.methods;
-  k.nodes[0].elementId = 'e-ClientHandler';
+  // Phase 5: the messages' sealed hierarchy has its own diagram; ClientMessage on the class diagram links to it
+  const msg = (id: string, name: string, x: number, attrs: string[]): RNode => ({ id, kind: 'record', name, attrs, methods: [], x, y: 220, elementId: 'e-' + name });
+  fromDoc(p, { id: 'messages', name: 'Messages', type: 'class', routing: 'ortho', view: null, updated: 7, groups: [],
+    nodes: [
+      { id: 'm0', kind: 'interface', name: 'ClientMessage', attrs: [], methods: ['+ type(): String'], x: 260, y: 0, elementId: 'e-ClientMessage' },
+      msg('m1', 'LoginMessage', 0, ['- user: String', '- password: char[]']), msg('m2', 'ChatMessage', 260, ['- room: String', '- text: String']), msg('m3', 'LogoutMessage', 520, []),
+    ],
+    edges: ['m1', 'm2', 'm3'].map((m, i) => ({ id: 'mr' + i, type: 'realize' as const, from: m, to: 'm0', label: '', fromMult: '', toMult: '', relationId: 'r-sealed-' + i })) });
+  fromDoc(p, { id: 'classes', name: 'Server classes', type: 'class', routing: 'ortho', view: null, updated: 3, groups: [],
+    nodes: [
+      // the same ClientHandler the thread diagrams use
+      { id: 'k1', kind: 'class', name: 'ClientHandler', attrs: ['- user: User'], methods: ['+ run()'], x: 0, y: 0, elementId: 'e-ClientHandler' },
+      { id: 'k2', kind: 'interface', name: 'ClientMessage', attrs: [], methods: ['+ type(): String'], x: 300, y: 0, elementId: 'e-ClientMessage', linkTo: 'messages' },
+    ],
+    edges: [{ id: 'ke1', type: 'dep', from: 'k1', to: 'k2', label: 'reads', fromMult: '', toMult: '', relationId: 'r-reads' }] });
   // fixed ids for the deployment's elements and relations, so the saved example file stays the same
   const dep = p.diagrams.find(d => d.id === 'deployment')!;
   for (const n of dep.nodes) {
