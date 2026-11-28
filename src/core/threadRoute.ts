@@ -3,6 +3,7 @@ import type { Geom } from './geometry';
 import { F_ELABEL, tw } from './measure';
 import type { Pt } from './routing';
 import { ETYPES, arrowText } from './vocab';
+import { spawnText } from './threadView';
 import type { Side } from '../model/types';
 
 /* ------------------------------------------------------------------------------------------------
@@ -16,7 +17,7 @@ import type { Side } from '../model/types';
    - Labels (with the hand-off icon) are put where they overlap no box and no other label.
    ------------------------------------------------------------------------------------------------ */
 
-export interface Route { pts: Pt[]; label?: { x: number; y: number; anchor: 'start' | 'middle' }; icon?: Pt }
+export interface Route { pts: Pt[]; label?: { x: number; y: number; anchor: 'start' | 'middle' | 'end' }; icon?: Pt }
 type Box = { x: number; y: number; w: number; h: number };
 
 const M = 10;            // clearance around obstacles
@@ -204,12 +205,13 @@ function candidate(P: Pt, horiz: boolean, textW: number, hasIcon: boolean, above
   if (horiz) {
     // over or under the line, starting just after the icon
     // after the icon, or (before) ending just before it
-    const x = before ? P[0] - (hasIcon ? ICON_R + 3 : 0) - textW : P[0] + (hasIcon ? ICON_R + 3 : -textW / 2), y = above ? P[1] - 6 - lift : P[1] + 15 + lift;
-    label = { x, y, anchor: 'start' };
+    const x = before ? P[0] - (hasIcon ? ICON_R + 6 : 0) - textW : P[0] + (hasIcon ? ICON_R + 6 : -textW / 2), y = above ? P[1] - 6 - lift : P[1] + 15 + lift;
+    // before the icon the text is anchored at its end, so it stops short of the icon whatever its drawn width
+    label = before ? { x: x + textW, y, anchor: 'end' } : { x, y, anchor: 'start' };
     rects.push({ x1: x - 1, y1: y - 12, x2: x + textW + 1, y2: y + 4 });
   } else {
     const x = above ? P[0] + (hasIcon ? ICON_R + 4 : 6) : P[0] - (hasIcon ? ICON_R + 4 : 6) - textW, y = P[1] + 4 + (lift ? (above ? -lift : lift) : 0);
-    label = { x, y, anchor: 'start' };
+    label = above ? { x, y, anchor: 'start' } : { x: x + textW, y, anchor: 'end' };
     rects.push({ x1: x - 1, y1: y - 12, x2: x + textW + 1, y2: y + 4 });
   }
   return { label, icon, rects };
@@ -226,7 +228,7 @@ function placeLabels(doc: Doc, edges: REdge[], routes: Map<string, Route>, boxes
   // longer labels first: they have the fewest places to go
   const list = edges.filter(e => routes.has(e.id)).sort((a, b) => (b.label || '').length - (a.label || '').length);
   for (const e of list) {
-    const r = routes.get(e.id)!, T = ETYPES[e.type] || {}, text = e.protocol || e.port ? arrowText(e) : e.label || '';
+    const r = routes.get(e.id)!, T = ETYPES[e.type] || {}, text = e.protocol || e.port ? arrowText(e) : spawnText(e);
     const hasIcon = !!T.icon, textW = text ? Math.ceil(tw(text, F_ELABEL)) + 2 : 0;
     if (!hasIcon && !textW) continue;
     let best: { score: number; c: ReturnType<typeof candidate> } | null = null;

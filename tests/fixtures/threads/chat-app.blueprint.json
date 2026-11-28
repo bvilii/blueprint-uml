@@ -1,8 +1,8 @@
 {
   "format": "blueprint-project",
-  "schemaVersion": 8,
+  "schemaVersion": 9,
   "savedAt": "2026-01-01T00:00:00.000Z",
-  "app": "0.2.0",
+  "app": "0.3.0",
   "project": {
     "id": "chat-app",
     "name": "Chat app threads",
@@ -544,7 +544,8 @@
             "from": "s-start",
             "to": "accept",
             "label": "new Thread",
-            "z": 0
+            "z": 0,
+            "how": "thread"
           },
           {
             "id": "h2",
@@ -552,7 +553,8 @@
             "from": "s-accept",
             "to": "reader",
             "label": "per connection",
-            "z": 1
+            "z": 1,
+            "how": "startVirtual"
           },
           {
             "id": "h3",
@@ -560,7 +562,8 @@
             "from": "s-run",
             "to": "writer",
             "label": "starts its writer",
-            "z": 2
+            "z": 2,
+            "how": "startVirtual"
           },
           {
             "id": "h4",
@@ -639,7 +642,71 @@
         "participants": [],
         "messages": [],
         "states": [],
-        "frames": []
+        "frames": [],
+        "summary": "Which threads the chat server runs, who starts them, and what they share",
+        "startHere": "s-main",
+        "scenarios": [
+          {
+            "id": "sc-send",
+            "name": "Alice sends a message to Bob",
+            "steps": [
+              {
+                "ref": "s-run",
+                "text": "Alice's reader thread reads her message from the socket."
+              },
+              {
+                "ref": "s-handle",
+                "text": "MessageController.handleMessage() works out who it is for."
+              },
+              {
+                "ref": "a1",
+                "text": "It looks Bob up in the client registry, which every connection shares."
+              },
+              {
+                "ref": "a2",
+                "text": "It puts the message into Bob's writer queue."
+              },
+              {
+                "ref": "o-queue",
+                "text": "The queue is a BlockingQueue, so two threads can use it safely."
+              },
+              {
+                "ref": "a3",
+                "text": "Bob's writer thread takes the message from the queue..."
+              },
+              {
+                "ref": "s-write",
+                "text": "...and writes it to his socket."
+              }
+            ]
+          },
+          {
+            "id": "sc-disc",
+            "name": "The client disconnects",
+            "steps": [
+              {
+                "ref": "s-rdisc",
+                "text": "The reader sees the socket close and calls disconnect() in its finally block."
+              },
+              {
+                "ref": "h4",
+                "text": "disconnect() interrupts the writer, which may be waiting on take()."
+              },
+              {
+                "ref": "h5",
+                "text": "If the writer fails first, it calls the disconnect callback it was given."
+              },
+              {
+                "ref": "s-wdisc",
+                "text": "So disconnect() can run on the writer thread too: it must be safe to call twice."
+              },
+              {
+                "ref": "h6",
+                "text": "Closing the socket wakes a reader blocked on readLine()."
+              }
+            ]
+          }
+        ]
       },
       {
         "id": "client-threads",
@@ -831,7 +898,8 @@
         "participants": [],
         "messages": [],
         "states": [],
-        "frames": []
+        "frames": [],
+        "summary": "The Swing client: the UI thread and the two threads that talk to the server"
       },
       {
         "id": "disconnect",
@@ -1090,7 +1158,8 @@
           }
         ],
         "states": [],
-        "frames": []
+        "frames": [],
+        "summary": "What happens, thread by thread, when a client goes away"
       },
       {
         "id": "lifecycle",
@@ -1204,7 +1273,8 @@
             "z": 4
           }
         ],
-        "frames": []
+        "frames": [],
+        "summary": "The states one client connection goes through"
       },
       {
         "id": "writer-lifecycle",
@@ -1334,7 +1404,8 @@
             "z": 5
           }
         ],
-        "frames": []
+        "frames": [],
+        "summary": "How a client writer thread starts, waits and stops"
       },
       {
         "id": "deployment",
@@ -1446,7 +1517,8 @@
         "participants": [],
         "messages": [],
         "states": [],
-        "frames": []
+        "frames": [],
+        "summary": "Where the server and the clients run, and how they connect"
       },
       {
         "id": "messages",
@@ -1515,7 +1587,8 @@
         "participants": [],
         "messages": [],
         "states": [],
-        "frames": []
+        "frames": [],
+        "summary": "The messages a client can send"
       },
       {
         "id": "classes",
@@ -1561,7 +1634,8 @@
         "participants": [],
         "messages": [],
         "states": [],
-        "frames": []
+        "frames": [],
+        "summary": "The server classes behind the threads"
       }
     ]
   }

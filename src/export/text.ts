@@ -20,6 +20,25 @@ function textIds(doc: Doc): Record<string, string> {
 }
 const nodeIn = (doc: Doc, id: string) => doc.nodes.find(n => n.id === id);
 
+/** the diagram's "What this shows" line as a comment on top of the exported text (Mermaid %%, PlantUML ') */
+export function withSummary(doc: Doc, code: string, lang: 'mermaid' | 'plantuml'): string {
+  const sum = (doc.summary || '').replace(/\s+/g, ' ').trim();
+  if (!sum) return code;
+  if (lang === 'mermaid') return `%% What this shows: ${sum}\n${code}`;
+  const nl = code.indexOf('\n');
+  return nl < 0 ? `${code}\n' What this shows: ${sum}` : `${code.slice(0, nl)}\n' What this shows: ${sum}${code.slice(nl)}`;
+}
+
+/** what the Mermaid / PlantUML text leaves out of this diagram (the .blueprint.json file keeps all of it) */
+export function notExported(doc: Doc): string[] {
+  const out: string[] = [];
+  if (doc.scenarios?.length) out.push('scenarios');
+  if (doc.type === 'threads' && doc.edges.some(e => e.type === 'spawn')) out.push('the start tree');
+  if (doc.nodes.some(n => n.kind === 'tgroup' && n.collapsed)) out.push('folded groups (exported unfolded)');
+  if (doc.startHere) out.push('the Start here marker');
+  return out;
+}
+
 export function toMermaid(doc: Doc, geom: Map<string, Geom>): string {
   const ids = textIds(doc), L = ['classDiagram'], tl = (s: string) => s.replace(/</g, '~').replace(/>/g, '~');
   const mem = (raw: string) => { const p = parseLine(raw); return '    ' + (p.vis || '') + tl(p.text) + (p.st ? '$' : '') + (p.ab ? '*' : ''); };

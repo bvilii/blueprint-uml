@@ -26,6 +26,12 @@ export const S = {
   hover: null as string | null,
   /** sequence diagrams: selected participants and rows */
   seqSel: new Set<string>(),
+  /** the scenario player: which scenario and which step (null when it is closed) */
+  play: null as { id: string; step: number } | null,
+  /** thread diagrams: selecting one lane dims what it does not touch */
+  focusOn: true,
+  /** the start tree as last seen, to notice when a spawn arrow changes it (null: not seen yet) */
+  treeKey: null as string | null,
 };
 
 /** the open diagram (always set once the app has started) */

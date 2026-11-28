@@ -4,7 +4,7 @@ import { legacyDocFromJson, looksLikeLegacyDiagram } from './legacy';
 import type { Doc } from '../core/doc';
 import { ARCH_RELATIONS, FILE_FORMAT, SCHEMA_VERSION, isArchKind, type Diagram, type Project, type ProjectFile } from './types';
 
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.3.0';
 
 export class FileFormatError extends Error {}
 
@@ -17,6 +17,8 @@ export const MIGRATIONS: Record<number, (file: any) => any> = {
   // 1 → 2 adds architecture elements and arrows; nothing in a version 1 file changes
   1: file => file,
   // 2 → 3 adds thread types, lanes and thread arrows; diagrams get an empty list of arrows
+  // 8 → 9 adds spawn details, collapsed groups, summaries, "start here", scenarios and lane order; nothing in a version 8 file changes
+  8: file => file,
   // 7 → 8 adds callback hand-offs; nothing in a version 7 file changes
   7: file => file,
   // 6 → 7 adds links on more kinds of box; nothing in a version 6 file changes
@@ -88,7 +90,8 @@ export function neededSchemaVersion(p: Project): number {
   const arch6 = p.elements.some(e => e.kind === 'system' || e.kind === 'queue' || e.icon) || p.relations.some(r => r.protocol || r.port);
   const links7 = p.diagrams.some(d => [...d.notes, ...d.lanes, ...d.states, ...d.tgroups, ...d.participants].some((x: { linkTo?: string | null }) => x.linkTo));
   const cb8 = p.diagrams.some(d => d.links.some(l => l.type === 'callback') || d.nodes.some(n => n.via));
-  return cb8 ? 8 : links7 ? 7 : arch6 ? 6 : p.diagrams.some(d => d.tgroups.length) ? 5 : seq ? 4 : threads ? 3 : arch ? 2 : 1;
+  const v9 = p.diagrams.some(d => d.summary || d.startHere || d.scenarios?.length || d.laneOrder || d.tgroups.some(t => t.collapsed) || d.links.some(l => l.how || l.executor));
+  return v9 ? 9 : cb8 ? 8 : links7 ? 7 : arch6 ? 6 : p.diagrams.some(d => d.tgroups.length) ? 5 : seq ? 4 : threads ? 3 : arch ? 2 : 1;
 }
 
 export function toProjectFile(project: Project): ProjectFile {

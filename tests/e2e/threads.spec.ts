@@ -71,8 +71,13 @@ test('draw a thread diagram: lanes, steps, a shared object, a warning until it g
   // the legend explains it all
   await page.click('#legendBtn');
   await expect(page.locator('#legend')).toContainText('Thread diagram');
+  // it lists what this diagram uses; Show all lists the rest too
+  await expect(page.locator('#legend')).toContainText('concurrent collection');
+  await expect(page.locator('#legend')).not.toContainText('invokeLater');
+  await page.check('#legendAll');
   await expect(page.locator('#legend')).toContainText('invokeLater');
   await expect(page.locator('#legend')).toContainText('no thread-safety');
+  await page.uncheck('#legendAll');
 
   await expectSaved(page);
   await page.reload(); await waitReady(page);

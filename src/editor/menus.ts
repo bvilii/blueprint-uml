@@ -3,7 +3,7 @@ import { computeGeom } from '../core/geometry';
 import { layoutAll } from '../core/layout';
 import { EDGE_TYPES_FOR, ETYPES, clamp, esc } from '../core/vocab';
 import { buildSvg, fileBase, pngBlob } from '../export/image';
-import { toMermaid, toMermaidFlow, toMermaidSequence, toMermaidState, toMermaidThreads, toPlantUml } from '../export/text';
+import { notExported, toMermaid, toMermaidFlow, toMermaidSequence, toMermaidState, toMermaidThreads, toPlantUml, withSummary } from '../export/text';
 import { canPickFiles, download } from '../store/files';
 import { prefs } from '../store/kv';
 import { applyView, changed, fitView, hooks, placeElement, pushUndo, redo, undo, zoomCenter } from './canvas';
@@ -105,7 +105,8 @@ function exportMenu(anchor: HTMLElement): void {
     <button class="mi" data-a="json">This diagram as a file<small>.blueprint.json</small></button>
     <div class="msep"></div><div class="mh">Clipboard</div>
     <button class="mi" data-a="mermaid">${({ architecture: 'Mermaid flowchart', threads: 'Mermaid flowchart', sequence: 'Mermaid sequenceDiagram', state: 'Mermaid stateDiagram' } as Record<string, string>)[doc().type || ''] || 'Mermaid code'}<small>README</small></button>
-    ${(doc().type || 'class') === 'class' ? '<button class="mi" data-a="puml">PlantUML code<small>@startuml</small></button>' : ''}`, async a => {
+    ${(doc().type || 'class') === 'class' ? '<button class="mi" data-a="puml">PlantUML code<small>@startuml</small></button>' : ''}
+    ${notExported(doc()).length ? `<p class="mnote" id="expNote">Not in the ${doc().type === 'class' ? 'Mermaid or PlantUML' : 'Mermaid'} code: ${esc(notExported(doc()).join(', '))}. The .blueprint.json file keeps everything.</p>` : ''}`, async a => {
     closeMenus();
     const name = fileBase(doc().name);
     if (a === 'png') {
@@ -118,9 +119,9 @@ function exportMenu(anchor: HTMLElement): void {
     } else if (a === 'json') download(name + '.blueprint.json', session.diagramAsProjectText(), 'application/json');
     else if (a === 'mermaid') {
       const d = doc(), t = d.type || 'class', g = computeGeom(d);
-      copyText(t === 'architecture' ? toMermaidFlow(d, g) : t === 'threads' ? toMermaidThreads(d, g) : t === 'sequence' ? toMermaidSequence(d) : t === 'state' ? toMermaidState(d) : toMermaid(d, g), 'Mermaid code');
+      copyText(withSummary(d, t === 'architecture' ? toMermaidFlow(d, g) : t === 'threads' ? toMermaidThreads(d, g) : t === 'sequence' ? toMermaidSequence(d) : t === 'state' ? toMermaidState(d) : toMermaid(d, g), 'mermaid'), 'Mermaid code');
     }
-    else if (a === 'puml') copyText(toPlantUml(doc(), computeGeom(doc())), 'PlantUML code');
+    else if (a === 'puml') copyText(withSummary(doc(), toPlantUml(doc(), computeGeom(doc())), 'plantuml'), 'PlantUML code');
   }, true);
 }
 
@@ -185,7 +186,7 @@ function existingMenu(anchor: HTMLElement): void {
 
 export function initMenus(): void {
   $('#existingBtn').onclick = ev => { if (openMenu) { closeMenus(); return; } existingMenu(ev.currentTarget as HTMLElement); };
-  document.addEventListener('pointerdown', ev => { if (openMenu && !openMenu.contains(ev.target as Node) && !(ev.target as Element).closest('#docMenuBtn,#exportBtn,#edgeTypeBtn,#existingBtn')) closeMenus(); });
+  document.addEventListener('pointerdown', ev => { if (openMenu && !openMenu.contains(ev.target as Node) && !(ev.target as Element).closest('#docMenuBtn,#exportBtn,#edgeTypeBtn,#existingBtn,#scenBtn')) closeMenus(); });
   $('#docMenuBtn').onclick = ev => { if (openMenu) { closeMenus(); return; } docMenu(ev.currentTarget as HTMLElement); };
   $('#exportBtn').onclick = ev => { if (openMenu) { closeMenus(); return; } exportMenu(ev.currentTarget as HTMLElement); };
   $('#edgeTypeBtn').onclick = ev => {

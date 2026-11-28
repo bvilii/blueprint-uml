@@ -58,7 +58,7 @@ describe('links between diagrams', () => {
     p.diagrams.find(d => d.id === 'lifecycle')!.states[1].linkTo = 'disconnect';
     p.diagrams.find(d => d.id === 'disconnect')!.participants[2].linkTo = 'classes';
     const raw = JSON.parse(serializeProject(p));
-    expect(raw.schemaVersion).toBe(8);
+    expect(raw.schemaVersion).toBe(9);
     raw.project.diagrams.find((d: any) => d.id === 'chat-threads').lanes[0].linkTo = 'no-such-diagram';
     const q = readProjectFile(raw);
     expect(q.diagrams.find(d => d.id === 'lifecycle')!.states[1].linkTo).toBe('disconnect');

@@ -7,6 +7,8 @@ import { routeThreads, type Route } from './threadRoute';
 import { computeEnds, edgePoints, MARK_LEN, unit, type EndRec, type Pt } from './routing';
 import { ARCH, ETYPES, GCOLORS, arrowText, esc, safeColor } from './vocab';
 import { ELEMENT_ICONS } from './elementIcons';
+import { spawnText } from './threadView';
+import { BADGE_HELP_TEXT, EDGE_HELP, laneHelp } from './help';
 
 /** numbers going into attributes: a real number, printed exactly as before */
 const nm = (v: unknown): number => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
@@ -112,6 +114,13 @@ ${laneCss}
 .ed-open{fill:none;stroke:var(--edge);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 .ed-label{font:500 12px var(--f-ui);fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
 .ed-mult{font:400 11.5px var(--f-mono);fill:var(--muted);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.dim{opacity:.16}
+.hl-ring{fill:none;stroke:var(--accent);stroke-width:3;stroke-opacity:.85}
+.ed.hl .ed-line,.ed.hl .ed-open,.ed.hl .ed-hollow{stroke:var(--accent);stroke-width:2.6}.ed.hl .ed-solid{fill:var(--accent);stroke:var(--accent)}
+.sq .hl .sq-head,.sq .hl .nt-box{stroke:var(--accent);stroke-width:2.6}.sq .hl .ed-line{stroke:var(--accent);stroke-width:2.6}.sq .hl .ed-solid{fill:var(--accent);stroke:var(--accent)}.sq .hl .ed-open{stroke:var(--accent)}
+.sh-pill rect{fill:var(--accent)}.sh-pill text{font:600 11px var(--f-ui);fill:var(--accent-ink)}
+.tg-sum{font:400 12px var(--f-ui);fill:var(--muted)}
+.tg-fold{cursor:pointer}.tg-fold rect{fill:var(--node);stroke:var(--muted);stroke-width:1.1}.tg-fold path{fill:none;stroke:var(--ink);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.tg-fold:hover rect{stroke:var(--accent)}
 `;
 
 export interface RenderCtx {
@@ -132,7 +141,16 @@ export interface RenderCtx {
   routes?: Map<string, Route>;
   /** sequence diagrams: the selected participants and rows */
   selSeq?: Set<string>;
+  /** focus or scenario playback: only these ids are drawn at full strength, the rest is dimmed */
+  focus?: Set<string> | null;
+  /** scenario playback: the item of the current step, ringed */
+  hl?: Set<string> | null;
 }
+/** " dim" when focus is on and this id is not part of it, " hl" when it is the highlighted item */
+const fx = (ctx: RenderCtx, id: string): string => (ctx.focus && !ctx.focus.has(id) ? ' dim' : '') + (ctx.hl?.has(id) ? ' hl' : '');
+/** the text an arrow shows: protocol and port for architecture, how a thread starts for spawns, else its label */
+export const edgeText = (e: REdge): string => (e.protocol || e.port ? arrowText(e) : spawnText(e));
+const START_PILL = (w: number) => `<g class="sh-pill" transform="translate(${w / 2 - 38},-26)"><title>Start reading here</title><rect width="76" height="19" rx="9.5"/><text x="38" y="13.3" text-anchor="middle">Start here</text></g>`;
 
 function memRows(list: MemberLine[], y0: number): string {
   let s = '';
@@ -163,7 +181,7 @@ function renderNode(ctx: RenderCtx, n: RNode, g: Geom): string {
   const sel = ctx.interactive && !!ctx.selN?.has(n.id);
   const ngc = n.kind === 'note' ? noteGroupColor(ctx.doc, n.id) : null;
   const lc = n.kind === 'lane' || n.kind === 'tgroup' ? safeColor(n.color) : n.kind === 'step' ? laneColor(ctx.doc, n) : null;
-  let s = `<g class="nd k-${esc(n.kind)}${ngc ? ' ng-' + ngc : ''}${lc ? ' lc-' + lc : ''}${sel ? ' sel' : ''}" data-node="${esc(n.id)}" transform="translate(${nm(n.x)},${nm(n.y)})">`, grip = '';
+  let s = `<g class="nd k-${esc(n.kind)}${ngc ? ' ng-' + ngc : ''}${lc ? ' lc-' + lc : ''}${sel ? ' sel' : ''}${fx(ctx, n.id)}" data-node="${esc(n.id)}" transform="translate(${nm(n.x)},${nm(n.y)})">`, grip = '';
   if (n.kind === 'note') {
     const f = 12;
     s += `<path class="nt-box" d="M0,0 H${g.w - f} L${g.w},${f} V${g.h} H0 Z"/><path class="nt-fold" d="M${g.w - f},0 V${f} H${g.w} Z"/>`;
@@ -190,6 +208,9 @@ function renderNode(ctx: RenderCtx, n: RNode, g: Geom): string {
     // several at once: a stack of cards behind the group's header
     if (n.multi && n.multi !== 'app' && !n.inst) s += `<rect class="ln-card" x="8" y="8" width="${g.w}" height="${g.tg.headH}" rx="8"/><rect class="ln-card" x="4" y="4" width="${g.w}" height="${g.tg.headH}" rx="8"/>`;
     s += `<rect class="tg-head" width="${g.w}" height="${g.tg.headH}" rx="8"/><text class="tg-name" x="14" y="25">${esc(g.tg.info)}</text>`;
+    // folded: one box with what it holds; a button to fold or unfold it
+    if (n.collapsed && g.tg.summary) s += `<text class="tg-sum" x="14" y="${g.tg.headH - 16}">${esc(g.tg.summary)}</text>`;
+    if (ctx.interactive && !n.inst) s += `<g class="tg-fold" data-tgfold="${esc(n.id)}" transform="translate(${g.w - 30},9)"><title>${n.collapsed ? 'Expand the group' : 'Collapse into one box'}</title><rect width="22" height="22" rx="5"/><path d="${n.collapsed ? 'M6,9 L11,14 L16,9' : 'M6,13 L11,8 L16,13'}"/></g>`;
     if (sel && ctx.selN!.size === 1) grip = `<g class="rhandle" data-rhandle="${esc(n.id)}"><rect x="${g.w - 14}" y="${g.h - 14}" width="18" height="18" fill="transparent"/><path d="M${g.w - 9},${g.h + 1} L${g.w + 1},${g.h - 9} M${g.w - 4},${g.h + 1} L${g.w + 1},${g.h - 4}"/></g>`;
   } else if (n.kind === 'lane' && g.lane) {
     s += laneHead(n, g);
@@ -220,6 +241,8 @@ function renderNode(ctx: RenderCtx, n: RNode, g: Geom): string {
   }
   // Phase 5: a box that opens another diagram carries a small link badge on its corner
   if (ctx.interactive && n.linkTo) s += `<g class="nd-link" data-link="${esc(n.linkTo)}" transform="translate(${g.w - 2},${g.h - 2})"><title>Opens a linked diagram</title><circle r="9"/><path d="M-3.2,1.6 l-1,1 a2.2,2.2 0 0 1 -3.1,-3.1 l2,-2 a2.2,2.2 0 0 1 3.1,0 M3.2,-1.6 l1,-1 a2.2,2.2 0 0 1 3.1,3.1 l-2,2 a2.2,2.2 0 0 1 -3.1,0 M-2,2 L2,-2" transform="scale(.82)"/></g>`;
+  if (ctx.hl?.has(n.id)) s += `<rect class="hl-ring" x="-6" y="-6" width="${g.w + 12}" height="${g.h + 12}" rx="10"/>`;
+  if (ctx.doc.startHere === n.id) s += START_PILL(g.w);
   if (ctx.interactive) {
     s += `<rect class="ring" x="-4" y="-4" width="${g.w + 8}" height="${g.h + 8}" rx="9"/>`;
     [[g.w / 2, 0], [g.w, g.h / 2], [g.w / 2, g.h], [0, g.h / 2]].forEach(([px, py]) => {
@@ -274,13 +297,13 @@ function laneHead(n: RNode, g: Geom): string {
   if (n.multi && n.multi !== 'app' && !n.tgroup) s += `<rect class="ln-card" x="8" y="8" width="${w}" height="${hh}" rx="6"/><rect class="ln-card" x="4" y="4" width="${w}" height="${hh}" rx="6"/>`;
   s += `<rect class="ln-head" width="${w}" height="${hh}" rx="6"/><rect class="ln-stripe" width="${w}" height="5" rx="2.5"/>`;
   s += `<text class="ln-name" x="14" y="27">${esc(n.name || 'Thread')}</text>`;
-  s += `<text class="ln-info" x="14" y="44">${esc(L.info)}</text>`;
+  s += `<text class="ln-info" x="14" y="44" data-help="${esc(laneHelp(n.tkind, n.multi, !!n.tgroup))}">${esc(L.info)}</text>`;
   L.life.forEach((l, i) => { s += `<text class="ln-life" x="14" y="${62 + i * 15}">${esc(l.text)}</text>`; });
   return s;
 }
 const lanePart = (ctx: RenderCtx, n: RNode): string => {
   const g = ctx.geom.get(n.id)!;
-  return `<g class="lane lc-${safeColor(n.color)}" data-lanebody="${esc(n.id)}" transform="translate(${nm(n.x)},${nm(n.y)})"><rect class="ln-body" width="${g.w}" height="${g.h}" rx="6"/></g>`;
+  return `<g class="lane lc-${safeColor(n.color)}${fx(ctx, n.id)}" data-lanebody="${esc(n.id)}" transform="translate(${nm(n.x)},${nm(n.y)})"><rect class="ln-body" width="${g.w}" height="${g.h}" rx="6"/></g>`;
 };
 
 export const BADGE_TEXT: Record<string, string> = { immutable: 'immutable', volatile: 'volatile', concurrent: 'concurrent collection', locked: 'synchronized / locked', confined: 'confined' };
@@ -320,7 +343,7 @@ function sharedBox(ctx: RenderCtx, n: RNode, g: Geom): string {
   if (S2.owner) { y += 15; s += `<text class="sh-owner" x="${w / 2}" y="${y}" text-anchor="middle">${esc(S2.owner)}</text>`; }
   if (S2.usedBy.length) { y += 4; S2.usedBy.forEach(l => { y += 14; s += `<text class="sh-used" x="${w / 2}" y="${y}" text-anchor="middle">${esc(l.text)}</text>`; }); }
   const warn = st.cls === 'bd-warn', cw = Math.ceil(tw(st.text, F_BADGE)) + (warn ? 30 : 16), cx = (w - cw) / 2, cy = h - 25;
-  s += `<g class="${st.cls}"><title>${esc(st.tip)}</title><rect class="bd-chip" x="${cx}" y="${cy}" width="${cw}" height="17" rx="8.5"/>`;
+  s += `<g class="${st.cls}" data-help="${esc(st.tip + (n.badge ? '. ' + BADGE_HELP_TEXT[n.badge] : ''))}"><rect class="bd-chip" x="${cx}" y="${cy}" width="${cw}" height="17" rx="8.5"/>`;
   if (warn) s += `<path class="bd-icon" d="M${cx + 13},${cy + 3.5} L${cx + 18},${cy + 13} H${cx + 8} Z M${cx + 12.4},${cy + 7} V${cy + 10} H${cx + 13.6} V${cy + 7} Z" fill-rule="evenodd"/>`;
   s += `<text class="bd" x="${cx + (warn ? 22 : 8)}" y="${cy + 12.3}">${esc(st.text)}</text></g>`;
   return s;
@@ -379,7 +402,8 @@ function renderEdge(ctx: RenderCtx, e: REdge): string {
   const sel = ctx.interactive && !!ctx.selE?.has(e.id);
   const egc = e.type === 'note' ? (groupColorOf(ctx.doc, e.to) || groupColorOf(ctx.doc, e.from)) : null;
   const extra = (T.access ? ' acc' : '') + (e.instance ? ' inst' : '') + (e.derived ? ' derived' : '');
-  let s = `<g class="ed${egc ? ' eg-' + egc : ''}${extra}${sel ? ' sel' : ''}" data-edge="${esc(e.id)}">`;
+  const help = EDGE_HELP[e.type] && ctx.interactive ? ` data-help="${esc(EDGE_HELP[e.type])}"` : '';
+  let s = `<g class="ed${egc ? ' eg-' + egc : ''}${extra}${sel ? ' sel' : ''}${fx(ctx, e.id)}" data-edge="${esc(e.id)}"${help}>`;
   if (ctx.interactive) s += `<path class="ed-hit" d="${d}"/>`;
   s += T.pattern ? `<path class="ed-line" stroke-dasharray="${T.pattern}" d="${d}"/>` : `<path class="ed-line${T.dash ? ' dash' : ''}" d="${d}"/>`;
   if (T.end) s += markerShape(T.end, P1, uEnd);
@@ -396,13 +420,13 @@ function renderEdge(ctx: RenderCtx, e: REdge): string {
   if (R) {
     // thread diagrams: the router already found a free place for the icon and the label
     if (R.icon && T.icon) s += `<g class="ed-icon" transform="translate(${R.icon[0].toFixed(1)},${R.icon[1].toFixed(1)})"><circle r="8.5"/><path${e.type === 'signal' ? ' class="f"' : ''} d="${T.icon}"/></g>`;
-    const rt = e.protocol || e.port ? arrowText(e) : e.label;
+    const rt = edgeText(e);
     if (rt && R.label) s += `<text class="ed-label" x="${R.label.x.toFixed(1)}" y="${R.label.y.toFixed(1)}" text-anchor="${R.label.anchor}">${esc(rt)}</text>`;
     return s + '</g>';
   }
   const mid = T.icon ? midOf(raw) : null;
   if (mid && T.icon) s += `<g class="ed-icon" transform="translate(${mid.p[0].toFixed(1)},${mid.p[1].toFixed(1)})"><circle r="8.5"/><path${e.type === 'signal' ? ' class="f"' : ''} d="${T.icon}"/></g>`;
-  const text = e.protocol || e.port ? arrowText(e) : e.label;
+  const text = edgeText(e);
   if (text) {
     const m = mid || midOf(raw);
     const horiz = Math.abs(m.u[0]) > Math.abs(m.u[1]);
@@ -441,7 +465,7 @@ export const seqLayout = (): SeqLayout | null => lastSeq;
 function renderSequence(ctx: RenderCtx): string {
   const L = layoutSeq(ctx.doc), sel = ctx.selSeq || new Set<string>(), rows = ctx.doc.seq?.rows || [];
   lastSeq = L;
-  const cls = (id: string) => (ctx.interactive && sel.has(id) ? ' sel' : '');
+  const cls = (id: string) => (ctx.interactive && sel.has(id) ? ' sel' : '') + fx(ctx, id);
   let s = '<g class="sq">';
   // frames behind everything: a box, a tab with the kind, the guard, dashed lines between alternatives
   for (const f of L.frames) {
@@ -461,18 +485,19 @@ function renderSequence(ctx: RenderCtx): string {
   // lifelines (wide invisible strips to start a message from), headers, activation bars
   for (const c of L.cols) {
     const lc = c.color ? ` lc-${safeColor(c.color)}` : '';
-    s += `<line class="sq-life" x1="${c.x}" y1="${SEQ.headH}" x2="${c.x}" y2="${L.height}"/>`;
+    s += `<line class="sq-life${fx(ctx, c.id).replace(' hl', '')}" x1="${c.x}" y1="${SEQ.headH}" x2="${c.x}" y2="${L.height}"/>`;
     if (ctx.interactive) s += `<rect class="sq-lhit" data-sl="${esc(c.id)}" x="${c.x - 12}" y="${SEQ.headH}" width="24" height="${L.height - SEQ.headH}"/>`;
     s += `<g class="sq-p${c.kind === 'external' ? ' sq-ext' : ''}${lc}${cls(c.id)}" data-sp="${esc(c.id)}" transform="translate(${c.x - c.w / 2},0)">`;
     s += c.color ? `<rect class="ln-head sq-head" width="${c.w}" height="${SEQ.headH}" rx="6"/><rect class="ln-stripe" width="${c.w}" height="5" rx="2.5"/>` : `<rect class="sq-head" width="${c.w}" height="${SEQ.headH}" rx="6"/>`;
     s += `<text class="sq-name" x="${c.w / 2}" y="24" text-anchor="middle">${esc(c.name || ' ')}</text><text class="sq-sub" x="${c.w / 2}" y="41" text-anchor="middle">${esc(c.sub)}</text>`;
+    if (ctx.doc.startHere === c.id) s += START_PILL(c.w);
     const lk = ctx.doc.seq?.participants.find(x => x.id === c.id)?.linkTo;
     if (ctx.interactive && lk) s += `<g class="nd-link" data-link="${esc(lk)}" transform="translate(${c.w - 2},${SEQ.headH - 2})"><title>Opens a linked diagram</title><circle r="9"/><path d="M-3.2,1.6 l-1,1 a2.2,2.2 0 0 1 -3.1,-3.1 l2,-2 a2.2,2.2 0 0 1 3.1,0 M3.2,-1.6 l1,-1 a2.2,2.2 0 0 1 3.1,3.1 l-2,2 a2.2,2.2 0 0 1 -3.1,0 M-2,2 L2,-2" transform="scale(.82)"/></g>`;
     s += '</g>';
   }
   for (const a of L.acts) {
     const col = L.cols.find(c => c.id === a.pid), lc = col?.color ? ` lc-${safeColor(col.color)}` : '';
-    s += `<g class="sq-a${lc}"><rect class="sq-act${col?.color ? ' ln-body' : ''}" x="${a.x - SEQ.act / 2 + a.depth * 5}" y="${a.y1}" width="${SEQ.act}" height="${Math.max(6, a.y2 - a.y1)}" style="fill-opacity:1"/></g>`;
+    s += `<g class="sq-a${lc}${ctx.focus && !ctx.focus.has(a.pid) ? ' dim' : ''}"><rect class="sq-act${col?.color ? ' ln-body' : ''}" x="${a.x - SEQ.act / 2 + a.depth * 5}" y="${a.y1}" width="${SEQ.act}" height="${Math.max(6, a.y2 - a.y1)}" style="fill-opacity:1"/></g>`;
   }
   s += frameText;
   // messages and notes
@@ -520,12 +545,12 @@ export function renderWorld(ctx: RenderCtx): string {
   // thread diagrams: group frames, lane bodies and the shared zone lie behind everything
   for (const n of doc.nodes) if (n.kind === 'tgroup') {
     const g = ctx.geom.get(n.id)!;
-    s += `<g class="tgrp lc-${safeColor(n.color)}" data-tgbody="${esc(n.id)}" transform="translate(${nm(n.x)},${nm(n.y)})"><rect class="tg-body" width="${g.w}" height="${g.h}" rx="10"/></g>`;
+    s += `<g class="tgrp lc-${safeColor(n.color)}${fx(ctx, n.id)}" data-tgbody="${esc(n.id)}" transform="translate(${nm(n.x)},${nm(n.y)})"><rect class="tg-body" width="${g.w}" height="${g.h}" rx="10"/></g>`;
   }
   for (const n of doc.nodes) if (n.kind === 'lane') s += lanePart(ctx, n);
   const zone = sharedZone(doc, ctx.geom);
-  if (zone) s += `<g class="szone" pointer-events="none"><rect class="sz-box" x="${zone.x1}" y="${zone.y1}" width="${zone.x2 - zone.x1}" height="${zone.y2 - zone.y1}" rx="12"/><text class="sz-label" x="${zone.x1 + 14}" y="${zone.y1 + 20}">SHARED OBJECTS</text></g>`;
-  for (const gp of [...visibleGroups(doc)].sort((a, b) => b.w * b.h - a.w * a.h)) s += renderGroup(ctx, gp);
+  if (zone) s += `<g class="szone${ctx.focus ? ' dim' : ''}" pointer-events="none"><rect class="sz-box" x="${zone.x1}" y="${zone.y1}" width="${zone.x2 - zone.x1}" height="${zone.y2 - zone.y1}" rx="12"/><text class="sz-label" x="${zone.x1 + 14}" y="${zone.y1 + 20}">SHARED OBJECTS</text></g>`;
+  for (const gp of [...visibleGroups(doc)].sort((a, b) => b.w * b.h - a.w * a.h)) s += renderGroup(ctx, gp).replace('<g class="grp ', `<g class="grp${ctx.focus && !ctx.focus.has(gp.id) ? ' dim' : ''} `);
   if (doc.type === 'threads' || doc.type === 'state' || doc.type === 'architecture') {
     // folded access arrows stay hidden unless their shared object is hovered or selected (or the arrow itself is selected)
     const folded = (id: string) => { const n = doc.nodes.find(x => x.id === id); return n?.kind === 'shared' && !!n.collapsed && !ctx.peek?.has(id); };

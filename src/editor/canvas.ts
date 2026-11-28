@@ -1,3 +1,4 @@
+import { prefs } from '../store/kv';
 import type { RNode } from '../core/doc';
 import { TG_HEAD as GROUP_HEAD, bbox, computeGeom, contents, sharedZone, GTAB, nodeGeom, visibleGroups } from '../core/geometry';
 import { diagramBox, renderWorld, type RenderCtx } from '../core/render';
@@ -8,6 +9,8 @@ import { relationsWith } from '../model/usage';
 import { $, S, doc, refs, nodeById, edgeById, groupById, clearSel, toast } from './state';
 import type { EdgeType } from '../core/doc';
 import type { RGroup, REdge } from '../core/doc';
+import { collapsedView, focusSet, orderLanes, treeKey } from '../core/threadView';
+import { stepFocus } from '../core/scenario';
 
 /* Drawing, view, history and the basic editing operations, ported from the single-file version. */
 
@@ -28,7 +31,26 @@ export const hooks = {
   /** Phase 5: the project's model, for placing existing elements, "appears on" lists and links */
   project: (): import('../model/types').Project | null => null,
   openLink: (_diagramId: string, _elementId?: string): void => {},
+  /** after every redraw: the start-tree panel, the player and the legend follow the diagram */
+  afterRender: (): void => {},
 };
+
+/**
+ * What is drawn at full strength: the scenario player's current step, or else, in a thread diagram,
+ * the one selected lane and everything connected to it (focus mode).
+ */
+export function currentFocus(): { focus: Set<string> | null; hl: Set<string> | null } {
+  const d = doc();
+  if (S.play) {
+    const st = d.scenarios?.find(s => s.id === S.play!.id)?.steps[S.play.step];
+    if (st) return stepFocus(d, st.ref);
+  }
+  if (d.type === 'threads' && S.focusOn && S.selN.size === 1 && !S.selE.size) {
+    const id = [...S.selN][0];
+    if (nodeById(id)?.kind === 'lane') return { focus: focusSet(d, id), hl: null };
+  }
+  return { focus: null, hl: null };
+}
 
 /* ---------- render ---------- */
 let rafId = 0;
@@ -40,10 +62,14 @@ export function renderNow(): void {
   d.edges.forEach(e => { if (isNoteEdge(e)) { if (e.type !== 'note') e.type = 'note'; } else if (e.type === 'note') e.type = plainLine(); });
   S.geom = computeGeom(d);
   const peek = new Set([...S.selN, ...(S.hover ? [S.hover] : [])]);
-  const ctx: RenderCtx = { doc: d, geom: S.geom, interactive: true, selN: S.selN, selE: S.selE, selG: S.selG, k: S.view.k, edgeRaw: S.edgeRaw, peek, selSeq: S.seqSel };
+  // folded thread groups are drawn as one box; S.geom keeps the full layout for editing
+  const shown = d.type === 'threads' ? collapsedView(d, S.geom) : { doc: d, geom: S.geom };
+  const { focus, hl } = currentFocus();
+  const ctx: RenderCtx = { doc: shown.doc, geom: shown.geom, interactive: true, selN: S.selN, selE: S.selE, selG: S.selG, k: S.view.k, edgeRaw: S.edgeRaw, peek, selSeq: S.seqSel, focus, hl };
   refs.world.innerHTML = renderWorld(ctx);
   S.ends = ctx.ends!;
   applyView();
+  hooks.afterRender();
   $('#empty').hidden = d.nodes.length > 0 || visibleGroups(d).length > 0 || !!d.seq?.participants.length;
   hooks.updateGroupToggle();
   ($('#undoBtn') as HTMLButtonElement).disabled = !S.undo.length;
@@ -58,9 +84,11 @@ export function applyView(): void {
 }
 
 /* ---------- history ---------- */
-export const snap = (): string => { const d = doc(); return JSON.stringify({ nodes: d.nodes, edges: d.edges, groups: d.groups || [], routing: d.routing, seq: d.seq }); };
+export const snap = (): string => { const d = doc(); return JSON.stringify({ nodes: d.nodes, edges: d.edges, groups: d.groups || [], routing: d.routing, seq: d.seq, summary: d.summary ?? null, startHere: d.startHere ?? null, scenarios: d.scenarios ?? null, laneOrder: d.laneOrder ?? null }); };
 export function pushUndo(s?: string): void { S.undo.push(s || snap()); if (S.undo.length > 150) S.undo.shift(); S.redo = []; }
-function restore(s: string): void { const o = JSON.parse(s), d = doc(); d.nodes = o.nodes; d.edges = o.edges; d.groups = o.groups || []; d.routing = o.routing || d.routing; if (o.seq) d.seq = o.seq; }
+function restore(s: string): void { const o = JSON.parse(s), d = doc(); d.nodes = o.nodes; d.edges = o.edges; d.groups = o.groups || []; d.routing = o.routing || d.routing; if (o.seq) d.seq = o.seq;
+  for (const k of ['summary', 'startHere', 'scenarios', 'laneOrder'] as const) { if (o[k] == null) delete d[k]; else (d as unknown as Record<string, unknown>)[k] = o[k]; }
+}
 export function undo(): void { if (!S.undo.length) return; S.redo.push(snap()); restore(S.undo.pop()!); pruneSel(); changed(); hooks.buildInspector(); }
 export function redo(): void { if (!S.redo.length) return; S.undo.push(snap()); restore(S.redo.pop()!); pruneSel(); changed(); hooks.buildInspector(); }
 function pruneSel(): void {
@@ -72,6 +100,11 @@ export function changed(): void {
   const d = doc();
   delete d.sample;
   d.updated = Date.now();
+  // thread diagrams follow the start tree until the user orders the lanes by hand
+  if (d.type === 'threads' && d.laneOrder !== 'manual' && !S.inst) {
+    const key = treeKey(d);
+    if (key !== S.treeKey) { if (S.treeKey !== null) orderLanes(d, computeGeom(d)); S.treeKey = key; }
+  }
   render();
   hooks.scheduleSave();
   hooks.updateRouteBtn();
@@ -97,10 +130,12 @@ export function fitView(): void {
   const r = refs.svg.getBoundingClientRect(), b = diagramBox(d, S.geom), v = S.view;
   if (!b) { v.x = r.width / 2; v.y = r.height / 2; v.k = 1; applyView(); return; }
   const inspW = !refs.insp.hidden && r.width > 640 ? 320 : 0;
-  const pad = 56, W = r.width - inspW - pad * 2, H = r.height - pad * 2;
+  // the start tree panel sits on the left of a thread diagram: the diagram starts to its right
+  const treeW = d.type === 'threads' && !S.inst && r.width > 640 && prefs.get('stree') !== '0' && d.nodes.some(n => n.kind === 'lane') ? 250 : 0;
+  const pad = 56, W = r.width - inspW - treeW - pad * 2, H = r.height - pad * 2;
   const k = clamp(Math.min(W / (b.x2 - b.x1 + 40), H / (b.y2 - b.y1 + 60)), 0.2, 1);
   v.k = k;
-  v.x = pad + (W - (b.x2 - b.x1) * k) / 2 - b.x1 * k;
+  v.x = treeW + pad + (W - (b.x2 - b.x1) * k) / 2 - b.x1 * k;
   v.y = pad + (H - (b.y2 - b.y1) * k) / 2 - b.y1 * k;
   applyView(); hooks.persistView();
 }
@@ -402,4 +437,15 @@ export function fitGroup(gp: RGroup): boolean {
   Object.assign(gp, { w: Math.ceil((x2 + 30 - gp.x) / 10) * 10, h: Math.ceil((y2 + 30 - gp.y) / 10) * 10 });
   changed();
   return true;
+}
+
+/** folds a thread group into one box, or unfolds it */
+export function toggleFold(id: string): void {
+  const g = nodeById(id);
+  if (!g || g.kind !== 'tgroup') return;
+  pushUndo();
+  if (g.collapsed) delete g.collapsed; else g.collapsed = true;
+  // what is inside a folded group cannot stay selected
+  if (g.collapsed) for (const n of doc().nodes) if (n.tgroup === id && n.id !== id) S.selN.delete(n.id);
+  changed(); hooks.buildInspector();
 }

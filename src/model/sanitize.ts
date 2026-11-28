@@ -105,6 +105,7 @@ export function sanitizeProject(p: Project): Project {
       id: ids.define(t.id), name: str(t.name), multiplicity: oneOf(t.multiplicity, MULTIPLICITIES, 'per'), of: str(t.of), color: safeGroupColor(t.color),
       instances: [str(Array.isArray(t.instances) ? t.instances[0] : '') || 'A', str(Array.isArray(t.instances) ? t.instances[1] : '') || 'B'] as [string, string],
       x: num(t.x), y: num(t.y), w: Math.max(160, num(t.w, 600)), h: Math.max(120, num(t.h, 600)), ...(t.z != null ? { z: num(t.z) } : {}), ...(t.linkTo != null ? { linkTo: str(t.linkTo) } : {}),
+      ...(t.collapsed === true ? { collapsed: true } : {}),
     }));
     const nodes = (d.nodes as any[]).filter(n => n && typeof n === 'object' && els.ref(n.elementId)).map(n => ({
       id: ids.define(n.id), elementId: els.ref(n.elementId)!, x: num(n.x), y: num(n.y), ...(n.z != null ? { z: num(n.z) } : {}), ...(n.linkTo != null ? { linkTo: str(n.linkTo) } : {}),
@@ -153,6 +154,8 @@ export function sanitizeProject(p: Project): Project {
       if (!from || !to) return [];
       const out: any = { id: edgeIds.define(l.id), type: l.type, from, to, label: str(l.label) };
       if (inst) out.instance = true;
+      if (l.type === 'spawn' && l.how != null && str(l.how).trim()) out.how = str(l.how).trim().slice(0, 200);
+      if (out.how && l.executor != null && str(l.executor).trim()) out.executor = str(l.executor).trim().slice(0, 120);
       if (l.z != null) out.z = num(l.z);
       const fa = anchor(l.fromAnchor), ta = anchor(l.toAnchor);
       if (fa) out.fromAnchor = fa; if (ta) out.toAnchor = ta;
@@ -176,6 +179,15 @@ export function sanitizeProject(p: Project): Project {
       return [];
     });
     const v = d.view;
+    // scenarios point at boxes, arrows, participants or rows of this diagram (their ids may have been renewed above)
+    const anyRef = (r: unknown): string | null => ids.ref(r) || edgeIds.ref(r) || pids.ref(r) || rowIds.ref(r);
+    const scenarios = (Array.isArray(d.scenarios) ? d.scenarios : []).filter((s: any) => s && typeof s === 'object').slice(0, 200).map((s: any) => ({
+      id: SAFE_ID.test(str(s.id)) ? str(s.id) : uid(), name: str(s.name).slice(0, 200) || 'Scenario',
+      steps: (Array.isArray(s.steps) ? s.steps : []).filter((x: any) => x && typeof x === 'object').slice(0, 500).flatMap((x: any) => {
+        const ref = anyRef(x.ref); return ref ? [{ ref, text: str(x.text).slice(0, 1000) }] : [];
+      }),
+    }));
+    const startHere = d.startHere != null ? ids.ref(d.startHere) || pids.ref(d.startHere) : null;
     project.diagrams.push({
       id: diagIds.define(d.id), name: str(d.name, 'Untitled diagram') || 'Untitled diagram', type: oneOf(d.type, DIAGRAM_TYPES, 'class'),
       folderId: d.folderId == null ? null : folders.ref(d.folderId), updated: num(d.updated, Date.now()),
@@ -185,6 +197,10 @@ export function sanitizeProject(p: Project): Project {
       messages,
       frames: Array.isArray(d.frames) ? d.frames : [],
       ...(d.sample ? { sample: true } : {}),
+      ...(d.summary != null && str(d.summary).trim() ? { summary: str(d.summary).trim().slice(0, 500) } : {}),
+      ...(startHere ? { startHere } : {}),
+      ...(scenarios.length ? { scenarios } : {}),
+      ...(d.laneOrder === 'manual' ? { laneOrder: 'manual' as const } : {}),
     });
   }
   // links to other diagrams: only to diagrams of this project (their ids may have been renewed above)

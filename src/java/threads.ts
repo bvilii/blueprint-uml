@@ -14,7 +14,9 @@ export interface JMethod { cls: string; name: string; params: { type: string; na
 export interface JClass { name: string; fields: JField[]; methods: JMethod[]; main: boolean }
 
 export type HintKind = 'platform' | 'virtual' | 'edt' | 'pool';
-export interface HintLane { id: string; name: string; kind: HintKind; per: boolean; evidence: string; step: { cls: string; method: string } | null; startedIn: string }
+export interface HintLane { id: string; name: string; kind: HintKind; per: boolean; evidence: string; step: { cls: string; method: string } | null; startedIn: string;
+  /** format 9: how the thread is started (a SPAWN_HOWS key) and, for submit / execute, the executor */
+  how?: string; executor?: string }
 export interface HintStep { lane: string; cls: string; method: string; via?: 'callback' }
 export interface HintShared { cls: string; field: string; type: string; badge: 'volatile' | 'concurrent' | 'locked'; inGroup: boolean }
 export interface HintLink { type: 'spawn' | 'queue' | 'reads' | 'invokeLater' | 'callback'; from: { lane: string; cls: string; method: string }; to: { lane?: string; shared?: string; cls?: string; method?: string }; label: string }
@@ -135,24 +137,24 @@ export function analyzeThreads(sources: string[]): ThreadHints {
 
   // ---- lanes: one per thread start in the code ----
   let n = 0;
-  const addLane = (m: JMethod, at: number, kind: HintKind, how: string, expr: string | undefined, name: string | null): void => {
+  const addLane = (m: JMethod, at: number, kind: HintKind, how: string, expr: string | undefined, name: string | null, start?: { how: string; executor?: string }): void => {
     const t = expr ? target(m, expr) : null;
     const lname = name ? pretty(name) : t ? `${t.cls}${t.method !== 'run' && t.method !== 'call' ? '.' + t.method : ''} thread` : `thread ${n + 1}`;
     if (hints.lanes.some(l => l.name === lname && l.startedIn === `${m.cls}.${m.name}`)) return;
-    hints.lanes.push({ id: 'h' + ++n, name: lname, kind, per: inLoop(m.body, at), evidence: `${how} in ${m.cls}.${m.name}()`, step: t, startedIn: `${m.cls}.${m.name}` });
+    hints.lanes.push({ id: 'h' + ++n, name: lname, kind, per: inLoop(m.body, at), evidence: `${how} in ${m.cls}.${m.name}()`, step: t, startedIn: `${m.cls}.${m.name}`, ...start });
     if (!t) hints.toCheck.push(`${lname}: what this thread runs is not clear from ${m.cls}.${m.name}().`);
   };
   for (const c of classes) for (const m of c.methods) {
     const b = m.body; let x: RegExpExecArray | null;
     const nt = /\bnew\s+Thread\s*\(/g;
-    while ((x = nt.exec(b))) { const a = args(b, b.indexOf('(', x.index)); addLane(m, x.index, 'platform', 'new Thread', a[0], a[1] ? str(a[1]) : null); }
+    while ((x = nt.exec(b))) { const a = args(b, b.indexOf('(', x.index)); addLane(m, x.index, 'platform', 'new Thread', a[0], a[1] ? str(a[1]) : null, { how: 'thread' }); }
     const of = /\bThread\.of(Virtual|Platform)\(\)([^;]*?)\.(start|unstarted)\s*\(/g;
     while ((x = of.exec(b))) {
       const a = args(b, x.index + x[0].length - 1), nm = /\.name\(\s*("S\d+")/.exec(x[2]);
-      addLane(m, x.index, x[1] === 'Virtual' ? 'virtual' : 'platform', `Thread.of${x[1]}()`, a[0], nm ? str(nm[1]) : null);
+      addLane(m, x.index, x[1] === 'Virtual' ? 'virtual' : 'platform', `Thread.of${x[1]}()`, a[0], nm ? str(nm[1]) : null, { how: x[1] === 'Virtual' ? 'virtual' : 'thread' });
     }
     const sv = /\bThread\.startVirtualThread\s*\(/g;
-    while ((x = sv.exec(b))) { const a = args(b, b.indexOf('(', x.index)); addLane(m, x.index, 'virtual', 'Thread.startVirtualThread', a[0], null); }
+    while ((x = sv.exec(b))) { const a = args(b, b.indexOf('(', x.index)); addLane(m, x.index, 'virtual', 'Thread.startVirtualThread', a[0], null, { how: 'startVirtual' }); }
     const ex = /\b(\w+)\.(submit|execute)\s*\(/g;
     while ((x = ex.exec(b))) {
       const t = typeOf(m, x[1]); if (!t || !/Executor/.test(t)) continue;
@@ -162,7 +164,7 @@ export function analyzeThreads(sources: string[]): ThreadHints {
       else if (!own && executorKinds.length === 1) { kind = executorKinds[0].kind!; hints.toCheck.push(`${m.cls}.${m.name}(): the executor comes from outside; assumed to be ${executorKinds[0].where} (${kind === 'virtual' ? 'virtual threads' : 'a pool'}).`); }
       else if (!own) hints.toCheck.push(`${m.cls}.${m.name}(): which executor runs this (pool size, virtual or not) is not visible here.`);
       const a = args(b, b.indexOf('(', x.index));
-      addLane(m, x.index, kind, `${x[1]}.${x[2]}()`, a[0], null);
+      addLane(m, x.index, kind, `${x[1]}.${x[2]}()`, a[0], null, { how: x[2], executor: x[1] });
     }
   }
 

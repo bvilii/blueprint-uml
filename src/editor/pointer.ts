@@ -1,13 +1,14 @@
 import { isArchKind } from '../model/types';
-import { contents, LANE_MIN_W, NOTE_MIN_W } from '../core/geometry';
+import { computeGeom, contents, LANE_MIN_W, NOTE_MIN_W } from '../core/geometry';
 import { clipRect, perimeterAnchor, sidePoint, type Pt } from '../core/routing';
 import { KINDS, clamp } from '../core/vocab';
 import {
   addEdge, addGroup, addNode, applyView, changed, copySel, deleteSelection, duplicate, fitView, hooks, paste,
-  pushUndo, redo, render, snap, toWorld, undo, zoomAt, zoomCenter,
+  pushUndo, redo, render, snap, toWorld, toggleFold, undo, zoomAt, zoomCenter,
 } from './canvas';
 import { $, S, doc, refs, nodeById, edgeById, groupById, clearSel, toast } from './state';
 import type { RNode } from '../core/doc';
+import { unitOrder } from '../core/threadView';
 
 /* Mouse, touch and keyboard on the canvas, ported from the single-file version. */
 
@@ -42,6 +43,9 @@ export function initPointer(): void {
     // a link badge opens the diagram the box points to
     const lk = t.closest<HTMLElement>('[data-link]');
     if (lk && ev.button === 0) { const nid = lk.closest<HTMLElement>('[data-node]')?.dataset.node; hooks.openLink(lk.dataset.link!, nid ? nodeById(nid)?.elementId : undefined); ev.preventDefault(); return; }
+    // the fold button of a thread group: collapse it into one box, or open it again
+    const fold = t.closest<HTMLElement>('[data-tgfold]');
+    if (fold && ev.button === 0 && !S.inst) { toggleFold(fold.dataset.tgfold!); ev.preventDefault(); return; }
     const port = t.closest<HTMLElement>('[data-port]'), nodeEl = t.closest<HTMLElement>('[data-node]'), edgeEl = t.closest<HTMLElement>('[data-edge]'), eh = t.closest<HTMLElement>('[data-ehandle]');
     const rh = t.closest<HTMLElement>('[data-rhandle]'), gh = t.closest<HTMLElement>('[data-ghandle]'), grEl = t.closest<HTMLElement>('[data-group]');
     if (gh && ev.button === 0 && !spaceDown && !S.inst) {
@@ -79,7 +83,7 @@ export function initPointer(): void {
         });
       });
       // instance view shows example copies: they cannot be moved (switch to the type view for that)
-      drag = S.inst ? null : { type: 'move', start: p, orig, moved: false, snap: snap() };
+      drag = S.inst ? null : { type: 'move', start: p, orig, moved: false, snap: snap(), order: doc().type === 'threads' ? unitOrder(doc(), S.geom) : null };
       render(); buildInspector(); return;
     }
     if (edgeEl) {
@@ -172,7 +176,15 @@ export function initPointer(): void {
     if (d.type === 'pan' && d.clickGroup && Math.hypot(ev.clientX - d.sx, ev.clientY - d.sy) < 4 && groupById(d.clickGroup)) {
       S.selG = new Set([d.clickGroup]); render(); buildInspector();
     }
-    if (d.type === 'move' && d.moved) changed();
+    if (d.type === 'move' && d.moved) {
+      // lanes put in another order by hand: from now on the start tree no longer reorders them
+      const dd = doc();
+      if (d.order && dd.laneOrder !== 'manual' && unitOrder(dd, computeGeom(dd)) !== d.order) {
+        dd.laneOrder = 'manual';
+        toast('Lane order is now yours. "Order lanes by start tree" puts it back.');
+      }
+      changed();
+    }
     if (d.type === 'marquee') buildInspector();
     if (['anchor', 'edgeShift', 'resize', 'gmove', 'gresize'].includes(d.type) && d.moved) { changed(); buildInspector(); }
     if (d.type === 'link') {
@@ -454,3 +466,4 @@ function initPalette(): void {
   $('#groupBtn').onclick = () => { if (performance.now() > paletteQuietUntil) addGroup(); };
   document.querySelectorAll<HTMLElement>('[data-add]').forEach(b => b.addEventListener('click', () => { if (performance.now() > paletteQuietUntil) addNode(b.dataset.add as RNode['kind']); }));
 }
+

@@ -20,7 +20,7 @@ export interface Geom {
   step?: { cls: string; method: string };
   shared?: { name: string; member: string; owner: string; usedBy: NoteLine[] };
   /** thread groups: the header line */
-  tg?: { headH: number; info: string };
+  tg?: { headH: number; info: string; summary?: string };
 }
 
 export const LANE_MIN_W = 160;

@@ -1,4 +1,5 @@
 import type { Doc } from '../core/doc';
+import { treeKey } from '../core/threadView';
 import { addDocAsNewDiagram, blankDiagram, blankProject, fromDoc, toDoc } from '../model/convert';
 import { uid } from '../model/ids';
 import { scanLegacyStorage, type LegacyStored } from '../model/legacy';
@@ -43,7 +44,7 @@ export const workspace = (): Workspace => ws;
 export const storageKind = (): KV['kind'] => kv.kind;
 
 /** the sidebar plugs in here: redraw the tree, and adapt the tools to the open diagram's type */
-export const treeHooks = { changed: (): void => {}, applyType: (_t: DiagramType): void => {} };
+export const treeHooks = { changed: (): void => {}, applyType: (_t: DiagramType): void => {}, projectOpened: (): void => {} };
 const fileMeta = (id = project.id): FileMeta => (ws.files[id] ||= { name: null, savedAt: null, dirtySince: null });
 
 /* ---------- start-up ---------- */
@@ -119,6 +120,7 @@ function setProject(p: Project, diagramId?: string): void {
   writeWorkspace();
   checkReminder();
   treeHooks.changed();
+  treeHooks.projectOpened();
 }
 
 /** shows a diagram of the current project in the editor */
@@ -173,6 +175,7 @@ export function openDiagram(id: string): void {
   const d = project.diagrams.find(x => x.id === id);
   if (!d) return;
   S.doc = toDoc(project, d);
+  S.treeKey = treeKey(S.doc); S.play = null;
   S.undo = []; S.redo = []; clearSel();
   ws.lastDiagram[project.id] = id;
   $<HTMLInputElement>('#docName').value = S.doc.name;

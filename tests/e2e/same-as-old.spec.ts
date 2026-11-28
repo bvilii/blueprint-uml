@@ -22,7 +22,8 @@ async function exportTexts(page: Page): Promise<string[]> {
   await expect.poll(() => page.evaluate(() => (window as any).__clip.length)).toBe(2);
   return page.evaluate(() => (window as any).__clip);
 }
-const world = (page: Page) => page.evaluate(() => document.querySelector('#world')!.innerHTML);
+// hover help (data-help) is not drawn, so it is left out of the comparison
+const world = (page: Page) => page.evaluate(() => document.querySelector("#world")!.innerHTML.replace(/ data-help="[^"]*"/g, ""));
 
 for (const name of ['Client.json', 'server.json']) {
   test(`${name} renders the same as in the old app`, async ({ browser }) => {

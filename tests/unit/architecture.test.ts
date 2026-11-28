@@ -62,7 +62,7 @@ describe('architecture model', () => {
     const raw = JSON.parse(serializeProject(p));
     expect(raw.schemaVersion).toBe(1);
     expect(readProjectFile(raw).elements[0].name).toBe('A');
-    expect(() => readProjectFile({ ...raw, schemaVersion: 9 })).toThrow(FileFormatError);
+    expect(() => readProjectFile({ ...raw, schemaVersion: 10 })).toThrow(FileFormatError);
   });
 
   it('unknown kinds and arrow types from a file fall back to safe ones; text stays text', () => {
@@ -160,7 +160,7 @@ describe('the chat app deployment (generic kinds, icons, protocol and port)', ()
     const { threadExamplesProject, deploymentDoc } = await import('./threadExamples');
     const p = threadExamplesProject();
     const raw = JSON.parse(serializeProject(p));
-    expect(raw.schemaVersion).toBe(8);   // the example project also has callbacks (format 8)
+    expect(raw.schemaVersion).toBe(9);   // the example project also has scenarios and summaries (format 9)
     const fw = raw.project.elements.find((e: any) => e.name === 'Oracle Security List');
     expect(fw).toMatchObject({ kind: 'machine', icon: 'firewall', tech: 'firewall · ingress TCP 9099' });
     expect(raw.project.relations.find((r: any) => r.label === 'connects')).toMatchObject({ protocol: 'TLS 1.3', port: 'TCP 9099' });

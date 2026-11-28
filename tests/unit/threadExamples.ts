@@ -42,9 +42,9 @@ export function chatServerDoc(): Doc {
       shared('o-registry', 0, 'ClientRegistry', 'clients : ConcurrentHashMap', 'concurrent', null, 4 * (W + GAP) + 100),
     ],
     edges: [
-      link('h1', 'spawn', 's-start', 'accept', 'new Thread'),
-      link('h2', 'spawn', 's-accept', 'reader', 'per connection'),
-      link('h3', 'spawn', 's-run', 'writer', 'starts its writer'),
+      { ...link('h1', 'spawn', 's-start', 'accept', 'new Thread'), how: 'thread' },
+      { ...link('h2', 'spawn', 's-accept', 'reader', 'per connection'), how: 'startVirtual' },
+      { ...link('h3', 'spawn', 's-run', 'writer', 'starts its writer'), how: 'startVirtual' },
       link('h4', 'signal', 's-rdisc', 's-write', 'interrupt() on disconnect'),
       // the writer gets an IOException and calls the disconnect callback; closing the socket wakes the reader blocked on readLine()
       link('h5', 'callback', 's-run', 's-wdisc', 'this::disconnect'),
@@ -58,13 +58,33 @@ export function chatServerDoc(): Doc {
       link('i1', 'queue', 's-handle~A', 'o-queue~B', 'chat message to Bob', true),
     ],
     groups: [],
+    summary: 'Which threads the chat server runs, who starts them, and what they share',
+    startHere: 's-main',
+    scenarios: [
+      { id: 'sc-send', name: 'Alice sends a message to Bob', steps: [
+        { ref: 's-run', text: "Alice's reader thread reads her message from the socket." },
+        { ref: 's-handle', text: 'MessageController.handleMessage() works out who it is for.' },
+        { ref: 'a1', text: 'It looks Bob up in the client registry, which every connection shares.' },
+        { ref: 'a2', text: "It puts the message into Bob's writer queue." },
+        { ref: 'o-queue', text: 'The queue is a BlockingQueue, so two threads can use it safely.' },
+        { ref: 'a3', text: "Bob's writer thread takes the message from the queue..." },
+        { ref: 's-write', text: '...and writes it to his socket.' },
+      ] },
+      { id: 'sc-disc', name: 'The client disconnects', steps: [
+        { ref: 's-rdisc', text: 'The reader sees the socket close and calls disconnect() in its finally block.' },
+        { ref: 'h4', text: 'disconnect() interrupts the writer, which may be waiting on take().' },
+        { ref: 'h5', text: 'If the writer fails first, it calls the disconnect callback it was given.' },
+        { ref: 's-wdisc', text: 'So disconnect() can run on the writer thread too: it must be safe to call twice.' },
+        { ref: 'h6', text: 'Closing the socket wakes a reader blocked on readLine().' },
+      ] },
+    ],
   };
 }
 
 /** Example 2: the Swing client */
 export function swingClientDoc(): Doc {
   return {
-    id: 'client-threads', name: 'Client threads', type: 'threads', routing: 'ortho', view: null, updated: 1,
+    id: 'client-threads', name: 'Client threads', type: 'threads', routing: 'ortho', view: null, updated: 1, summary: 'The Swing client: the UI thread and the two threads that talk to the server',
     nodes: [
       lane(0, { id: 'cmain', name: 'main', tkind: 'platform', multi: 'app', color: 'gray', startedBy: 'java Main', endsWhen: 'after starting the UI and the connection' }),
       lane(1, { id: 'edt', name: 'Swing EDT', tkind: 'edt', multi: 'app', color: 'amber', startedBy: 'the first invokeLater', endsWhen: 'the window closes' }),
@@ -107,7 +127,7 @@ export function disconnectDoc(): Doc {
     ] : []),
   ];
   return {
-    id: 'disconnect', name: 'Client disconnect', type: 'sequence', routing: 'ortho', view: null, updated: 4, nodes: [], edges: [], groups: [],
+    id: 'disconnect', name: 'Client disconnect', type: 'sequence', routing: 'ortho', view: null, updated: 4, nodes: [], edges: [], groups: [], summary: 'What happens, thread by thread, when a client goes away',
     seq: {
       participants: [
         P('p-reader', 'thread', 't-reader', 'client reader', 'green'), P('p-writer', 'thread', 't-writer', 'client writer', 'violet'),
@@ -140,7 +160,7 @@ export function disconnectDoc(): Doc {
 export function connectionStateDoc(): Doc {
   const st = (id: string, kind: 'state' | 'initial' | 'final', name: string, x: number, y: number): RNode => ({ id, kind, name, x, y });
   return {
-    id: 'lifecycle', name: 'Client connection', type: 'state', routing: 'ortho', view: null, updated: 5, groups: [],
+    id: 'lifecycle', name: 'Client connection', type: 'state', routing: 'ortho', view: null, updated: 5, groups: [], summary: 'The states one client connection goes through',
     nodes: [
       st('s0', 'initial', '', 0, 89), st('s1', 'state', 'Connected', 120, 76), st('s2', 'state', 'Authenticated', 420, 76),
       st('s3', 'state', 'Disconnected', 270, 276), st('s4', 'final', '', 296, 420),
@@ -160,7 +180,7 @@ export function connectionStateDoc(): Doc {
 export function writerLifecycleDoc(): Doc {
   const st = (id: string, kind: 'state' | 'initial' | 'final', name: string, x: number, y: number): RNode => ({ id, kind, name, x, y });
   return {
-    id: 'writer-lifecycle', name: 'Client writer lifecycle', type: 'state', routing: 'ortho', view: null, updated: 8, groups: [],
+    id: 'writer-lifecycle', name: 'Client writer lifecycle', type: 'state', routing: 'ortho', view: null, updated: 8, groups: [], summary: 'How a client writer thread starts, waits and stops',
     nodes: [
       st('w0', 'initial', '', 0, 112), st('w1', 'state', 'created', 100, 100), st('w2', 'state', 'waiting on take()', 360, 100),
       st('w3', 'state', 'sending', 720, 100), st('w4', 'state', 'ended', 540, 330), st('w5', 'final', '', 566, 470),
@@ -184,7 +204,7 @@ export function deploymentDoc(): Doc {
   const arrow = (id: string, from: string, to: string, label: string, protocol = '', port = ''): REdge =>
     ({ id, type: 'flow', from, to, label, fromMult: '', toMult: '', ...(protocol ? { protocol } : {}), ...(port ? { port } : {}) });
   return {
-    id: 'deployment', name: 'Deployment', type: 'architecture', routing: 'ortho', view: null, updated: 6,
+    id: 'deployment', name: 'Deployment', type: 'architecture', routing: 'ortho', view: null, updated: 6, summary: 'Where the server and the clients run, and how they connect',
     nodes: [
       box('d-user', 'person', 'User', 'chat user', 0, 60),
       box('d-client', 'container', 'Swing client', 'desktop app · Java 21 Swing', 240, 60),
@@ -216,13 +236,13 @@ export function threadExamplesProject(): Project {
   // Phase 5: the messages' sealed hierarchy has its own diagram; ClientMessage on the class diagram links to it
   const msg = (id: string, name: string, x: number, attrs: string[]): RNode => ({ id, kind: 'record', name, attrs, methods: [], x, y: 220, elementId: 'e-' + name });
   // a small excerpt of the real protocol
-  fromDoc(p, { id: 'messages', name: 'Messages', type: 'class', routing: 'ortho', view: null, updated: 7, groups: [],
+  fromDoc(p, { id: 'messages', name: 'Messages', type: 'class', routing: 'ortho', view: null, updated: 7, groups: [], summary: 'The messages a client can send',
     nodes: [
       { id: 'm0', kind: 'interface', name: 'ClientMessage', attrs: [], methods: [], x: 260, y: 0, elementId: 'e-ClientMessage' },
       msg('m1', 'LoginRequest', 0, ['- username: String', '- password: String']), msg('m2', 'SendChat', 260, ['- roomId: long', '- text: String']), msg('m3', 'Logout', 520, []),
     ],
     edges: ['m1', 'm2', 'm3'].map((m, i) => ({ id: 'mr' + i, type: 'realize' as const, from: m, to: 'm0', label: '', fromMult: '', toMult: '', relationId: 'r-sealed-' + i })) });
-  fromDoc(p, { id: 'classes', name: 'Server classes', type: 'class', routing: 'ortho', view: null, updated: 3, groups: [],
+  fromDoc(p, { id: 'classes', name: 'Server classes', type: 'class', routing: 'ortho', view: null, updated: 3, groups: [], summary: 'The server classes behind the threads',
     nodes: [
       // the same ClientHandler the thread diagrams use
       { id: 'k1', kind: 'class', name: 'ClientHandler', attrs: ['- user: User'], methods: ['+ run()'], x: 0, y: 0, elementId: 'e-ClientHandler' },
@@ -239,5 +259,46 @@ export function threadExamplesProject(): Project {
   for (const de of dep.edges) { const r = p.relations.find(x => x.id === de.relationId)!; r.id = 'r-' + de.id; de.relationId = r.id; }
   collectGarbage(p);
   p.created = p.updated = 1;   // fixed times, so the saved example file stays the same
+  return p;
+}
+
+/**
+ * A readability fixture: twelve lanes in three thread groups. main starts three services; inside each
+ * service a lane starts the next one, and each service has one object its first and last lane share.
+ */
+export function twelveLanesDoc(): Doc {
+  const T = 60, LH = 430, LW = 300, STEP = 330, GW = 4 * STEP - 30 + 40;
+  const hows: Partial<REdge>[] = [{ how: 'thread' }, { how: 'virtual' }, { how: 'submit', executor: 'workerPool' }];
+  const nodes: RNode[] = [
+    { id: 'main', kind: 'lane', threadId: 't-main', name: 'main', tkind: 'platform', multi: 'app', of: '', color: 'gray', startedBy: 'java App', endsWhen: 'shutdown', x: 0, y: T, w: LW, h: LH },
+    ...['orders', 'billing', 'mail'].map((svc, k): RNode => ({ id: 's-main-' + svc, kind: 'step', elementId: 'e-App', name: 'App', member: `start${svc[0].toUpperCase() + svc.slice(1)}()`, x: 20, y: T + 110 + k * 80 })),
+  ];
+  const edges: REdge[] = [];
+  const colors: RNode['color'][] = ['blue', 'green', 'violet'];
+  ['orders', 'billing', 'mail'].forEach((svc, k) => {
+    const gx = 400 + k * (GW + 100), g = 'g-' + svc;
+    nodes.push({ id: g, kind: 'tgroup', name: svc + ' service', multi: 'per', of: 'request', color: 'gray', instances: ['A', 'B'], x: gx, y: 0, w: GW, h: 720 });
+    for (let i = 0; i < 4; i++) {
+      const id = `${svc}${i}`, x = gx + 20 + i * STEP, pool = k === 2 && i === 3;
+      nodes.push({ id, kind: 'lane', threadId: 't-' + id, name: pool ? 'worker pool' : `${svc} ${['receiver', 'parser', 'handler', 'sender'][i]}`, tkind: pool ? 'pool' : i ? 'virtual' : 'platform',
+        multi: 'app', of: '', color: colors[k], startedBy: i ? '' : 'main', endsWhen: '', x, y: T, w: LW, h: LH });
+      const cls = svc[0].toUpperCase() + svc.slice(1) + ['Receiver', 'Parser', 'Handler', 'Sender'][i];
+      nodes.push({ id: 's-' + id, kind: 'step', elementId: 'e-' + cls, name: cls, member: 'run()', x: x + 20, y: T + 110 });
+      edges.push(i === 0
+        ? { id: 'sp-' + id, type: 'spawn', from: 's-main-' + svc, to: id, label: '', fromMult: '', toMult: '', how: 'thread' }
+        : { id: 'sp-' + id, type: 'spawn', from: `s-${svc}${i - 1}`, to: id, label: '', fromMult: '', toMult: '', ...hows[k === 2 && i === 3 ? 2 : 1] });
+    }
+    nodes.push({ id: 'o-' + svc, kind: 'shared', elementId: `e-${svc}-state`, name: svc[0].toUpperCase() + svc.slice(1) + 'State', member: 'pending : ConcurrentHashMap', badge: 'concurrent', owner: null, x: gx + 30, y: 530 });
+    edges.push({ id: 'w-' + svc, type: 'writes', from: `s-${svc}0`, to: 'o-' + svc, label: '', fromMult: '', toMult: '' });
+    edges.push({ id: 'r-' + svc, type: 'reads', from: `s-${svc}3`, to: 'o-' + svc, label: '', fromMult: '', toMult: '' });
+  });
+  return { id: 'twelve', name: 'Twelve lanes', type: 'threads', routing: 'ortho', view: null, updated: 1, nodes, edges, groups: [],
+    summary: 'Three services, four threads each, started from main' };
+}
+export function twelveLanesProject(): Project {
+  const p = blankProject('Twelve lanes');
+  p.id = 'twelve-lanes';
+  const d = twelveLanesDoc(); computeGeom(d); fromDoc(p, d); p.diagrams.find(x => x.id === d.id)!.type = 'threads';
+  p.created = p.updated = 1;
   return p;
 }

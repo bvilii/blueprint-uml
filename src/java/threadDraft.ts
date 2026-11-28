@@ -64,7 +64,12 @@ export function threadDraftDoc(h: ThreadHints, name: string, elementOf: (cls: st
     let to: string | undefined;
     if (k.to.shared) to = sharedId.get(k.to.shared);
     else if (k.to.lane && laneId.has(k.to.lane)) to = k.to.cls && k.to.method ? stepAt(k.to.lane, k.to.cls, k.to.method, k.type === 'callback' ? 'callback' : undefined) : laneId.get(k.to.lane);
-    if (from && to) edges.push({ id: uid(), type: k.type, from, to, label: k.label, fromMult: '', toMult: '' });
+    if (!from || !to) continue;
+    const e: REdge = { id: uid(), type: k.type, from, to, label: k.label, fromMult: '', toMult: '' };
+    // how the target thread is started goes onto its spawn arrow
+    const target = k.type === 'spawn' && k.to.lane ? h.lanes.find(l => l.id === k.to.lane) : undefined;
+    if (target?.how) { e.how = target.how as REdge['how']; if (target.executor) e.executor = target.executor; }
+    edges.push(e);
   }
   // what is uncertain, below everything
   const bottom = Math.max(0, ...nodes.map(n => n.y + (n.h || 120)));

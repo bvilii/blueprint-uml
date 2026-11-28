@@ -27,7 +27,7 @@ describe('thread diagram model', () => {
   it('stores thread types once per project and lanes, steps, shared objects and arrows per diagram (format 3)', () => {
     expect(p.threads.map(t => t.name).sort()).toEqual(['Swing EDT', 'accept loop', 'client reader', 'client writer', 'main', 'main', 'reader', 'writer']);
     const raw = JSON.parse(serializeProject(p));
-    expect(raw.schemaVersion).toBe(8);   // the example project also holds callbacks
+    expect(raw.schemaVersion).toBe(9);   // the example project also holds scenarios (format 9)
     const q = reopen(p);
     const d = q.diagrams.find(x => x.id === 'chat-threads')!;
     expect(d.lanes).toHaveLength(4);

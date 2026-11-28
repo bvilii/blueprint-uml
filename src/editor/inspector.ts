@@ -8,7 +8,9 @@ import { uid } from '../model/ids';
 import { ARCH_ICONS, ELEMENT_ICONS } from './icons';
 import { normalizeLine } from '../java/parser';
 import { prefs } from '../store/kv';
-import { beginEdit, changed, deleteSelection, duplicate, fitGroup, hooks, pushUndo, render, touchEdit } from './canvas';
+import { beginEdit, changed, deleteSelection, duplicate, fitGroup, hooks, pushUndo, render, toggleFold, touchEdit } from './canvas';
+import { SPAWN_HOWS } from '../model/types';
+import { SPAWN_LABEL, poolLaneFor, laneOfNode } from '../core/threadView';
 import { $, S, doc, refs, nodeById, groupById, clearSel, toast } from './state';
 import type { EdgeType } from '../core/doc';
 
@@ -46,7 +48,7 @@ export function buildInspector(focusName?: boolean): void {
   const nodes = [...S.selN].map(nodeById).filter((x): x is RNode => !!x), edges = [...S.selE].map(id => doc().edges.find(e => e.id === id)).filter((x): x is REdge => !!x), groups = [...S.selG].map(groupById).filter((x): x is RGroup => !!x);
   if (!nodes.length && !edges.length && !groups.length) { el.hidden = true; el.innerHTML = ''; return; }
   el.hidden = false; el.style.width = ''; placeInsp();
-  if (nodes.length === 1 && !edges.length && !groups.length) { nodeInspector(nodes[0], focusName); modelSection(nodes[0]); return; }
+  if (nodes.length === 1 && !edges.length && !groups.length) { nodeInspector(nodes[0], focusName); modelSection(nodes[0]); if (!S.inst) startHereField(nodes[0].id); return; }
   if (groups.length === 1 && !nodes.length && !edges.length) return groupInspector(groups[0], focusName);
   if (edges.length === 1 && !nodes.length && !groups.length) return edgeInspector(edges[0]);
   el.innerHTML = `<div class="ih"><h3>${nodes.length ? nodes.length + (nodes.length === 1 ? ' item' : ' items') : ''}${nodes.length && edges.length ? ', ' : ''}${edges.length ? edges.length + (edges.length === 1 ? ' relationship' : ' relationships') : ''}${groups.length ? ((nodes.length || edges.length) ? ', ' : '') + groups.length + (groups.length === 1 ? ' group' : ' groups') : ''}</h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
@@ -250,7 +252,9 @@ function threadInspector(n: RNode, focusName?: boolean): void {
       ${n.multi === 'per' || n.multi === 'pool' ? `<label class="fld"><span>${n.multi === 'per' ? '1 per what' : 'Pool size'}</span><input class="in" id="iOf" spellcheck="false" placeholder="client, connection…" value="${esc(n.of || '')}"></label>` : ''}
       <div class="two"><label class="fld"><span>Instance names</span><input class="in" id="iIns1" spellcheck="false" placeholder="A" value="${esc(ins[0])}"></label><label class="fld"><span>&nbsp;</span><input class="in" id="iIns2" spellcheck="false" placeholder="B" value="${esc(ins[1])}"></label></div>
       <p class="muted" style="margin:0;font-size:12.5px">Lanes and shared objects inside the group belong to one instance of it. Instance view shows two, named here.</p>
+      <label class="chk"><input type="checkbox" id="iFold"${n.collapsed ? ' checked' : ''}>Collapse into one box<small>the arrows to its lanes attach to the box</small></label>
       ${actions}`;
+    $<HTMLInputElement>('#iFold').onchange = () => toggleFold(n.id);
     const nm = $<HTMLInputElement>('#iName'); bindText(nm, v => { n.name = v; });
     const of = $<HTMLInputElement>('#iOf'); if (of) bindText(of, v => { n.of = v; });
     bindText($<HTMLInputElement>('#iIns1'), v => { n.instances = [v || 'A', n.instances?.[1] || 'B']; });
@@ -345,6 +349,7 @@ function edgeInspector(e: REdge): void {
     <div class="ends"><b>${nm(a)}</b><span class="muted">→</span><b>${nm(b)}</b><button class="btn ib" id="iRev" title="Reverse direction" aria-label="Reverse direction"><svg viewBox="0 0 16 16"><path d="M3 5.5h9.5L10 3M13 10.5H3.5L6 13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
     <div class="elist" id="iType">${(types.length ? types : (Object.keys(ETYPES) as EdgeType[]).filter(k => k !== 'note')).map(k => `<button class="eopt${k === e.type ? ' on' : ''}" data-t="${k}">${edgeIcon(k)}${ETYPES[k].label}<small>${esc(ETYPES[k].hint)}</small></button>`).join('')}</div>
     <label class="fld"><span>Label</span><input class="in" id="iLabel" spellcheck="false" placeholder="${doc().type === 'state' ? 'login ok, logout…' : threads ? 'put(message), interrupt()…' : arch ? 'HTTPS, JDBC, publishes…' : ''}" value="${esc(e.label || '')}"></label>
+    ${e.type === 'spawn' ? `<div class="two"><label class="fld"><span>How it starts</span><select class="in" id="iHow"><option value="">not said</option>${SPAWN_HOWS.map(h => `<option value="${h}"${e.how === h ? ' selected' : ''}>${esc(SPAWN_LABEL[h])}</option>`).join('')}${e.how && !(SPAWN_HOWS as readonly string[]).includes(e.how) ? `<option value="${esc(e.how)}" selected>${esc(e.how)}</option>` : ''}</select></label><label class="fld"${e.how === 'submit' || e.how === 'execute' ? '' : ' hidden'}><span>Executor</span><input class="in" id="iExec" spellcheck="false" placeholder="clientPool" value="${esc(e.executor || '')}"></label></div>` : ''}
     ${doc().type === 'architecture' ? `<div class="two"><label class="fld"><span>Protocol</span><input class="in" id="iProto" spellcheck="false" placeholder="TLS 1.3, HTTPS, JDBC…" value="${esc(e.protocol || '')}"></label><label class="fld"><span>Port</span><input class="in" id="iPort" spellcheck="false" placeholder="TCP 9099" value="${esc(e.port || '')}"></label></div>` : ''}
     <div class="two"${arch ? ' hidden' : ''}><label class="fld"><span>Source end</span><input class="in" id="iFM" list="multList" spellcheck="false" placeholder="1" value="${esc(e.fromMult || '')}"></label>
     <label class="fld"><span>Target end</span><input class="in" id="iTM" list="multList" spellcheck="false" placeholder="0..*" value="${esc(e.toMult || '')}"></label></div>
@@ -363,6 +368,7 @@ function edgeInspector(e: REdge): void {
   // a callback's label names the method ("this::disconnect"): once it is in, the offer to add the step can appear
   bindText($<HTMLInputElement>('#iLabel'), v => { e.label = v; }, () => { if (e.type === 'callback') buildInspector(); });
   if (e.type === 'callback' && !e.derived) callbackOffer(e);
+  if (e.type === 'spawn') spawnFields(e);
   const pr = $<HTMLInputElement>('#iProto'), po = $<HTMLInputElement>('#iPort');
   if (pr) bindText(pr, v => { e.protocol = v; if (!v) delete e.protocol; });
   if (po) bindText(po, v => { e.port = v; if (!v) delete e.port; });
@@ -415,4 +421,35 @@ export function initInspector(): void {
     if (inspPos?.x != null && !el.classList.contains('dragging')) placeInsp();
   }).observe(el);
   window.addEventListener('resize', () => { if (!el.hidden) placeInsp(); });
+}
+
+/* ---------- spawn arrows: how the thread is started, and on which executor ---------- */
+function spawnFields(e: REdge): void {
+  const how = $<HTMLSelectElement>('#iHow'), ex = $<HTMLInputElement>('#iExec');
+  how.onchange = () => { pushUndo(); if (how.value) e.how = how.value; else { delete e.how; delete e.executor; } changed(); buildInspector(); };
+  bindText(ex, v => { e.executor = v; if (!v) delete e.executor; }, () => retargetToPool(e));
+}
+/** an executor that names a pool lane of this diagram: the task runs there, so the arrow goes into that lane */
+export function retargetToPool(e: REdge): boolean {
+  const pool = poolLaneFor(doc(), e.executor || '');
+  if (!pool || laneOfNode(doc(), e.to)?.id === pool.id || e.from === pool.id) return false;
+  pushUndo();
+  e.to = pool.id; delete e.toAnchor;
+  changed(); buildInspector();
+  toast(`The arrow now goes into the ${pool.name || 'pool'} lane: its tasks run there`);
+  return true;
+}
+
+/* ---------- where a reader should start ---------- */
+export function startHereField(id: string): void {
+  const rows = insp().querySelectorAll('.row'), last = rows[rows.length - 1];
+  const lab = document.createElement('label');
+  lab.className = 'chk'; lab.title = 'Marks this box with a "Start here" pill, so a reader knows where to begin';
+  lab.innerHTML = `<input type="checkbox" id="iStartHere"${doc().startHere === id ? ' checked' : ''}>Start here<small>where a reader should begin</small>`;
+  if (last) last.before(lab); else insp().append(lab);
+  (lab.firstChild as HTMLInputElement).onchange = ev => {
+    pushUndo();
+    if ((ev.target as HTMLInputElement).checked) doc().startHere = id; else delete doc().startHere;
+    changed();
+  };
 }

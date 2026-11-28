@@ -1,6 +1,7 @@
 import './styles/app.css';
 import './styles/additions.css';
 import './styles/sidebar.css';
+import './styles/guide.css';
 import fontCss from './styles/fonts.css?inline';
 import { clearMeasureCache } from './core/measure';
 import { ETYPES } from './core/vocab';
@@ -14,6 +15,7 @@ import { initSidebar } from './editor/sidebar';
 import { addFrame, addNote, addParticipant, deleteSeq, initSeq } from './editor/seq';
 import { seqHooks } from './editor/canvas';
 import { applyType, initLegend } from './editor/legend';
+import { afterRender, guideHooks, initGuide, projectOpened } from './editor/guide';
 import { S, initRefs } from './editor/state';
 import { SVG_CSS } from './core/render';
 import { prefs } from './store/kv';
@@ -47,6 +49,10 @@ initSeq();
 Object.assign(seqHooks, { add: (k: string) => (k === 'participant' ? addParticipant() : k === 'note' ? addNote() : addFrame(k as 'alt')), del: deleteSeq });
 initLegend();
 session.treeHooks.applyType = applyType;
+session.treeHooks.projectOpened = projectOpened;
+Object.assign(guideHooks, { project: () => session.currentProject(), openDiagram: (id: string) => void session.openDiagram(id) });
+hooks.afterRender = afterRender;
+initGuide();
 document.getElementById('instBtn')!.addEventListener('click', () => session.setInstanceView(!S.inst));
 // Phase 5: links between diagrams, back and forward
 Object.assign(hooks, { project: () => session.currentProject(), openLink: (did: string, el?: string) => void session.followLink(did, el) });

@@ -16,7 +16,7 @@ export function toDoc(project: Project, diagram: Diagram): Doc {
   // thread groups, then lanes, come first, so they lie behind everything else
   diagram.tgroups.forEach((t, i) => placed.push([(t.z ?? i) - 2e6, {
     id: t.id, kind: 'tgroup', name: t.name, multi: t.multiplicity, of: t.of, color: t.color, instances: [...t.instances] as [string, string], x: t.x, y: t.y, w: t.w, h: t.h,
-    ...(t.linkTo ? { linkTo: t.linkTo } : {}),
+    ...(t.linkTo ? { linkTo: t.linkTo } : {}), ...(t.collapsed ? { collapsed: true } : {}),
   }]));
   diagram.lanes.forEach((l, i) => {
     const t = threads.get(l.threadId);
@@ -77,6 +77,8 @@ export function toDoc(project: Project, diagram: Diagram): Doc {
   for (const l of diagram.links) {
     const e: REdge = { id: l.id, type: l.type, from: l.from, to: l.to, label: l.label, fromMult: '', toMult: '' };
     if (l.instance) e.instance = true;
+    if (l.how) e.how = l.how;
+    if (l.executor) e.executor = l.executor;
     if (l.fromAnchor) e.fromAnchor = { ...l.fromAnchor };
     if (l.toAnchor) e.toAnchor = { ...l.toAnchor };
     drawn.push([l.z ?? drawn.length, e]);
@@ -89,6 +91,10 @@ export function toDoc(project: Project, diagram: Diagram): Doc {
     view: diagram.view ? { ...diagram.view } : null, updated: diagram.updated, type: diagram.type,
   };
   if (diagram.sample) doc.sample = true;
+  if (diagram.summary) doc.summary = diagram.summary;
+  if (diagram.startHere) doc.startHere = diagram.startHere;
+  if (diagram.scenarios?.length) doc.scenarios = JSON.parse(JSON.stringify(diagram.scenarios));
+  if (diagram.laneOrder) doc.laneOrder = diagram.laneOrder;
   if (diagram.type === 'sequence' || diagram.participants.length || diagram.messages.length) {
     // participants show their element's or thread's current name, so renames elsewhere show here
     const KIND_WORD: Record<string, string> = { platform: 'platform thread', virtual: 'virtual thread', edt: 'Swing EDT', pool: 'thread pool' };
@@ -122,6 +128,10 @@ export function fromDoc(project: Project, doc: Doc): void {
   diagram.settings = { routing: doc.routing === 'straight' ? 'straight' : 'ortho', showGroups: !doc.hideGroups };
   diagram.groups = (doc.groups || []).map(g => ({ ...g }));
   if (doc.sample) diagram.sample = true; else delete diagram.sample;
+  if (doc.summary?.trim()) diagram.summary = doc.summary.trim(); else delete diagram.summary;
+  if (doc.startHere) diagram.startHere = doc.startHere; else delete diagram.startHere;
+  if (doc.scenarios?.length) diagram.scenarios = JSON.parse(JSON.stringify(doc.scenarios)); else delete diagram.scenarios;
+  if (doc.laneOrder === 'manual') diagram.laneOrder = 'manual'; else delete diagram.laneOrder;
 
   diagram.nodes = []; diagram.notes = []; diagram.edges = []; diagram.noteLinks = []; diagram.lanes = []; diagram.links = []; diagram.states = []; diagram.tgroups = [];
   const elementOfNode = new Map<string, string>();
@@ -129,7 +139,7 @@ export function fromDoc(project: Project, doc: Doc): void {
   doc.nodes.forEach((n, z) => {
     if (n.kind === 'tgroup') {
       diagram.tgroups.push({ id: n.id, name: n.name || '', multiplicity: n.multi || 'per', of: n.of || '', color: n.color || 'gray',
-        instances: [n.instances?.[0] || 'A', n.instances?.[1] || 'B'], x: n.x, y: n.y, w: n.w || 600, h: n.h || 600, z, ...(n.linkTo ? { linkTo: n.linkTo } : {}) });
+        instances: [n.instances?.[0] || 'A', n.instances?.[1] || 'B'], x: n.x, y: n.y, w: n.w || 600, h: n.h || 600, z, ...(n.linkTo ? { linkTo: n.linkTo } : {}), ...(n.collapsed ? { collapsed: true } : {}) });
       return;
     }
     if (n.kind === 'state' || n.kind === 'initial' || n.kind === 'final') {
@@ -194,6 +204,7 @@ export function fromDoc(project: Project, doc: Doc): void {
       if (e.derived) return;
       const l: Diagram['links'][number] = { id: e.id, type: e.type as ThreadLinkType, from: e.from, to: e.to, label: e.label || '', z };
       if (e.instance) l.instance = true;
+      if (e.type === 'spawn' && e.how) { l.how = e.how; if (e.executor && (e.how === 'submit' || e.how === 'execute')) l.executor = e.executor; }
       if (e.fromAnchor) l.fromAnchor = { ...e.fromAnchor };
       if (e.toAnchor) l.toAnchor = { ...e.toAnchor };
       diagram.links.push(l);

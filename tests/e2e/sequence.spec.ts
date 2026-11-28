@@ -26,7 +26,10 @@ test('your client disconnect: participants, frames, activations, Mermaid, and re
   await expect(page.locator('#world')).toContainText('[the writer gets an IOException]');
   await expect(page.locator('#world [data-sp].lc-green')).toHaveCount(1);   // a thread in its lane colour
   const m = await clip(page);
-  expect(m.startsWith('sequenceDiagram')).toBe(true);
+  // the diagram's "What this shows" line comes first, as a Mermaid comment
+  const lines = m.split(/\r?\n/);
+  expect(lines[0]).toBe('%% What this shows: What happens, thread by thread, when a client goes away');
+  expect(lines[1]).toBe('sequenceDiagram');
   expect(m).toContain('P1->>+P3: finally → disconnect()');
 
   // rename the class in the class diagram and the thread in the thread diagram: the sequence follows

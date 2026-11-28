@@ -16,7 +16,7 @@ describe('sequence diagrams', () => {
 
   it('are stored as participants and rows (format 4), and participants follow renames of their element or thread', () => {
     const raw = JSON.parse(serializeProject(p));
-    expect(raw.schemaVersion).toBe(8);   // the example project also has callbacks
+    expect(raw.schemaVersion).toBe(9);   // the example project also has scenarios (format 9)
     const o = parseOpenedFile(JSON.stringify(raw)); if (o.kind !== 'project') throw new Error();
     const q = o.project, d = q.diagrams.find(x => x.id === 'disconnect')!;
     expect(d.participants.map(x => x.kind)).toEqual(['thread', 'thread', 'element', 'element', 'external']);

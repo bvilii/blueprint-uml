@@ -134,6 +134,8 @@ export interface DiagramNode {
 export interface DiagramThreadGroup {
   id: string; name: string; multiplicity: Multiplicity; of: string; color: GroupColor;
   instances: [string, string]; x: number; y: number; w: number; h: number; z?: number; linkTo?: string | null;
+  /** format 9: drawn as one box; arrows to what is inside attach to it */
+  collapsed?: boolean;
 }
 /** A lane: one thread type placed on a thread diagram. */
 export interface DiagramLane { id: string; threadId: string; x: number; y: number; w: number; h: number; z?: number; linkTo?: string | null }
@@ -141,7 +143,18 @@ export interface DiagramLane { id: string; threadId: string; x: number; y: numbe
 export interface DiagramLink {
   id: string; type: ThreadLinkType; from: string; to: string; label: string; z?: number;
   instance?: boolean; fromAnchor?: Anchor | null; toAnchor?: Anchor | null;
+  /** format 9, spawn arrows: how the thread is started (a SPAWN_HOWS key or free text), and which executor */
+  how?: string; executor?: string;
 }
+/** how a spawn arrow starts its thread; anything else is free text */
+export const SPAWN_HOWS = ['thread', 'virtual', 'startVirtual', 'submit', 'execute'] as const;
+export type SpawnHow = (typeof SPAWN_HOWS)[number];
+/**
+ * Format 9: a scenario walks through a diagram one step at a time. Each step points at something
+ * already drawn (a box, an arrow, a sequence message or participant) and says in plain words what happens.
+ */
+export interface ScenarioStep { ref: string; text: string }
+export interface Scenario { id: string; name: string; steps: ScenarioStep[] }
 /** Notes belong to one diagram only. */
 export interface DiagramNote { id: string; text: string; x: number; y: number; z?: number; w?: number; h?: number; align?: Align; linkTo?: string | null }
 /** A drawn relation: the relation itself lives in the project, the edge only stores routing. */
@@ -174,6 +187,14 @@ export interface Diagram {
   states: DiagramState[];
   /** reserved */
   frames: unknown[];
+  /** format 9: one sentence at the top: what this diagram shows */
+  summary?: string;
+  /** format 9: the box (or participant) a first-time reader should look at first */
+  startHere?: string | null;
+  /** format 9: walk-throughs, played one step at a time */
+  scenarios?: Scenario[];
+  /** format 9, thread diagrams: lanes stay in the order the user dragged them to, instead of following who starts whom */
+  laneOrder?: 'manual';
   /** true while it is the untouched example diagram. */
   sample?: boolean;
 }
@@ -198,8 +219,10 @@ export const FILE_FORMAT = 'blueprint-project';
  *  5: thread groups.
  *  6: architecture: software system and queue kinds, element icons, protocol and port on arrows.
  *  7: links from notes, lanes, states, thread groups and participants to other diagrams.
- *  8: callback hand-offs and steps reached through a callback. */
-export const SCHEMA_VERSION = 8;
+ *  8: callback hand-offs and steps reached through a callback.
+ *  9: how a spawn starts its thread, collapsed thread groups, a diagram's "what this shows" line,
+ *     its "start here" box, scenarios, and a manual lane order. */
+export const SCHEMA_VERSION = 9;
 
 export const CLASS_KINDS: ClassKind[] = ['class', 'interface', 'abstract', 'enum', 'record'];
 export const ARCH_KINDS: ArchKind[] = ['person', 'system', 'external', 'container', 'component', 'database', 'queue', 'machine'];

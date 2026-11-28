@@ -1,4 +1,4 @@
-import type { SeqParticipant, SeqRow } from '../model/types';
+import type { Scenario, SeqParticipant, SeqRow } from '../model/types';
 import type { ArchIcon } from '../model/types';
 import type { Align, Anchor, Badge, DiagramGroup, DiagramType, ElementKind, GroupColor, Multiplicity, RelationType, Routing, ThreadKind, ThreadLinkType, View } from '../model/types';
 
@@ -44,7 +44,7 @@ export interface RNode {
   /** shared objects: thread-safety, and the lane each of whose instances has its own copy */
   badge?: Badge | null;
   owner?: string | null;
-  /** shared objects: access arrows folded into a "used by" list (shown on hover or selection) */
+  /** shared objects: access arrows folded into a "used by" list (shown on hover or selection); thread groups: drawn as one box */
   collapsed?: boolean;
   /** thread groups: the names of the two example instances (instance view) */
   instances?: [string, string];
@@ -83,6 +83,11 @@ export interface REdge {
   instance?: boolean;
   /** instance view only: a copy of a type-view arrow, not stored */
   derived?: boolean;
+  /** spawn arrows: how the thread is started (see SPAWN_HOWS, or free text) and which executor */
+  how?: string;
+  executor?: string;
+  /** a collapsed group's view only: how many arrows this one stands for (not stored) */
+  count?: number;
 }
 
 export type RGroup = DiagramGroup;
@@ -102,6 +107,13 @@ export interface Doc {
   view?: View | null;
   sample?: boolean;
   updated?: number;
+  /** what this diagram shows, in one sentence */
+  summary?: string;
+  /** the box or participant to look at first */
+  startHere?: string | null;
+  scenarios?: Scenario[];
+  /** thread diagrams: the lanes keep the user's order */
+  laneOrder?: 'manual';
 }
 
 export const isNoteEdgeIn = (doc: Doc, e: REdge): boolean =>

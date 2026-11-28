@@ -6,7 +6,8 @@ import { dropFiles, openApp } from './util';
 
 /* Readability of thread diagrams: no arrow through a box, no label on top of another label or a box. */
 
-const EXAMPLES = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'threads', 'chat-app.blueprint.json'), 'utf8');
+const fixture = (f: string) => readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'threads', f), 'utf8');
+const EXAMPLES = fixture('chat-app.blueprint.json'), TWELVE = fixture('twelve-lanes.blueprint.json');
 
 /** measures the drawn diagram in world coordinates and lists every problem found */
 const problems = (page: Page) => page.evaluate(() => {
@@ -113,5 +114,31 @@ test('folded access arrows: a "used by" list, arrows shown on hover', async ({ p
   await expect(page.locator('#world g.ed')).toHaveCount(all - 1);
   await page.locator('#world [data-node="o-registry"] .sh-name').hover();
   await expect(page.locator('#world g.ed')).toHaveCount(all);
+  expect(await problems(page)).toEqual([]);
+});
+
+test('twelve lanes in three groups: readable, in start-tree order, each group folds', async ({ page }) => {
+  await dropFiles(page, [{ name: 'twelve-lanes.blueprint.json', text: TWELVE }]);
+  await expect(page.locator('#projName')).toHaveValue('Twelve lanes');
+  await page.locator('#tree .row.diagram').filter({ hasText: 'Twelve lanes' }).click();
+  await expect(page.locator('#world .k-lane')).toHaveCount(13);
+  expect(await problems(page)).toEqual([]);
+  // the start tree: main, then each service's four lanes one level deeper each time
+  const tree = page.locator('#startTree');
+  await expect(tree.locator('.st-node')).toHaveCount(13);
+  const depth = await tree.locator('.st-node').evaluateAll(bs => bs.map(b => getComputedStyle(b).getPropertyValue('--d').trim()));
+  expect(depth).toEqual(['0', '1', '2', '3', '4', '1', '2', '3', '4', '1', '2', '3', '4']);
+  // lanes left to right in that same order
+  const order = await page.evaluate(() => [...document.querySelectorAll<SVGGElement>('#world [data-lanebody]')]
+    .map(g => [g.dataset.lanebody!, g.transform.baseVal.consolidate()!.matrix.e] as const).sort((a, b) => a[1] - b[1]).map(a => a[0]));
+  expect(order).toEqual(['main', ...['orders', 'billing', 'mail'].flatMap(s => [0, 1, 2, 3].map(i => s + i))]);
+  // the executor arrow goes into the worker pool lane
+  await expect(tree).toContainText('workerPool.submit()');
+  // fold all three: three small boxes, no lane of theirs left, still nothing overlapping
+  for (const g of ['g-orders', 'g-billing', 'g-mail']) // the diagram is wider than the window, so the button may be off screen: press it where it is
+    await page.locator(`#world [data-tgfold="${g}"]`).dispatchEvent('pointerdown', { button: 0, pointerId: 1, isPrimary: true });
+  await expect(page.locator('#world .k-lane')).toHaveCount(1);
+  await expect(page.locator('#world .tg-sum')).toHaveCount(3);
+  await expect(page.locator('#world .tg-sum').first()).toContainText('4 lanes');
   expect(await problems(page)).toEqual([]);
 });
