@@ -2,7 +2,7 @@ import type { Doc, REdge } from './doc';
 import type { Geom } from './geometry';
 import { F_ELABEL, tw } from './measure';
 import type { Pt } from './routing';
-import { ETYPES } from './vocab';
+import { ETYPES, arrowText } from './vocab';
 import type { Side } from '../model/types';
 
 /* ------------------------------------------------------------------------------------------------
@@ -223,7 +223,7 @@ function placeLabels(doc: Doc, edges: REdge[], routes: Map<string, Route>, boxes
   // longer labels first: they have the fewest places to go
   const list = edges.filter(e => routes.has(e.id)).sort((a, b) => (b.label || '').length - (a.label || '').length);
   for (const e of list) {
-    const r = routes.get(e.id)!, T = ETYPES[e.type] || {}, text = e.label || '';
+    const r = routes.get(e.id)!, T = ETYPES[e.type] || {}, text = e.protocol || e.port ? arrowText(e) : e.label || '';
     const hasIcon = !!T.icon, textW = text ? Math.ceil(tw(text, F_ELABEL)) + 2 : 0;
     if (!hasIcon && !textW) continue;
     let best: { score: number; c: ReturnType<typeof candidate> } | null = null;

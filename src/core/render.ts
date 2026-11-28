@@ -5,7 +5,8 @@ import { ARCH_KINDS, isArchKind } from '../model/types';
 import { F_BADGE, F_GLABEL, F_NOTE, tw } from './measure';
 import { routeThreads, type Route } from './threadRoute';
 import { computeEnds, edgePoints, MARK_LEN, unit, type EndRec, type Pt } from './routing';
-import { ARCH, ETYPES, GCOLORS, esc, safeColor } from './vocab';
+import { ARCH, ETYPES, GCOLORS, arrowText, esc, safeColor } from './vocab';
+import { ELEMENT_ICONS } from './elementIcons';
 
 /** numbers going into attributes: a real number, printed exactly as before */
 const nm = (v: unknown): number => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
@@ -45,6 +46,8 @@ ${archCss}
 .ak-face{fill:var(--k-abstract);fill-opacity:.22;stroke:var(--k-abstract);stroke-width:1.4;stroke-linejoin:round}
 .ak-glyph{fill:var(--node);stroke:var(--k-class);stroke-width:1.1}
 .ak-kind{font:400 11px var(--f-mono);fill:var(--muted)}
+.ak-icon path,.ak-icon rect,.ak-icon circle{stroke:currentColor}
+${ARCH_KINDS.map(k => `.k-${k} .ak-icon{color:var(--${ARCH[k].color})}`).join('')}
 .ak-desc{font:400 12.5px var(--f-ui);fill:var(--ink);fill-opacity:.82}
 ${laneCss}
 .ln-body{stroke-width:1.2;fill-opacity:.55}
@@ -233,11 +236,20 @@ function archShape(n: RNode, g: Geom): string {
   } else if (kind === 'machine') {
     s += `<path class="ak-face" d="M0,${d} L${d},0 H${w} L${w - d},${d} Z"/><path class="ak-face" d="M${w - d},${d} L${w},0 V${h - d} L${w - d},${h} Z"/>`;
     s += `<rect class="ak-shape" y="${d}" width="${w - d}" height="${h - d}" rx="2"/>`;
+  } else if (kind === 'system') {
+    // a whole system: a box with a second outline inside
+    s += `<rect class="ak-shape" width="${w}" height="${h}" rx="10"/><rect class="ak-shape" x="4" y="4" width="${w - 8}" height="${h - 8}" rx="7" style="fill:none"/>`;
+  } else if (kind === 'queue') {
+    // a queue: a pipe lying on its side
+    const r = Math.min(14, h / 4);
+    s += `<path class="ak-shape" d="M${r},0 H${w - r} A${r},${h / 2} 0 0 1 ${w - r},${h} H${r} A${r},${h / 2} 0 0 1 ${r},0 Z"/><path class="ak-shape" d="M${w - r},0 A${r},${h / 2} 0 0 0 ${w - r},${h}" style="fill:none"/>`;
   } else {
     s += `<rect class="ak-shape" width="${w}" height="${h}" rx="${kind === 'container' ? 3 : 8}"/>`;
     // the UML component symbol in the corner
     if (kind === 'component') s += `<g class="ak-glyph" transform="translate(${w - 25},9)"><rect x="4" width="14" height="11" rx="1.5"/><rect x="1" y="2" width="6" height="2.6" rx=".6"/><rect x="1" y="6.4" width="6" height="2.6" rx=".6"/></g>`;
   }
+  // the element's own icon, top left, in its kind's colour
+  if (n.icon && Object.hasOwn(ELEMENT_ICONS, n.icon)) s += `<g class="ak-icon" transform="translate(${kind === 'queue' ? 18 : 10},${kind === 'person' ? 26 : kind === 'database' ? 22 : kind === 'machine' ? 14 : 9})"><svg width="16" height="16" viewBox="0 0 16 16" overflow="visible">${ELEMENT_ICONS[n.icon].body}</svg></g>`;
   const [k, ...rest] = a.kindLine.split(' · ');
   s += `<text class="nd-name" x="${cx}" y="${a.nameY}" text-anchor="middle">${esc(n.name || ' ')}</text>`;
   s += `<text class="ak-kind" x="${cx}" y="${a.kindY}" text-anchor="middle"><tspan class="ak-k">${esc(k)}</tspan>${rest.length ? esc(' · ' + rest.join(' · ')) : ''}</text>`;
@@ -377,16 +389,18 @@ function renderEdge(ctx: RenderCtx, e: REdge): string {
   if (R) {
     // thread diagrams: the router already found a free place for the icon and the label
     if (R.icon && T.icon) s += `<g class="ed-icon" transform="translate(${R.icon[0].toFixed(1)},${R.icon[1].toFixed(1)})"><circle r="8.5"/><path${e.type === 'signal' ? ' class="f"' : ''} d="${T.icon}"/></g>`;
-    if (e.label && R.label) s += `<text class="ed-label" x="${R.label.x.toFixed(1)}" y="${R.label.y.toFixed(1)}" text-anchor="${R.label.anchor}">${esc(e.label)}</text>`;
+    const rt = e.protocol || e.port ? arrowText(e) : e.label;
+    if (rt && R.label) s += `<text class="ed-label" x="${R.label.x.toFixed(1)}" y="${R.label.y.toFixed(1)}" text-anchor="${R.label.anchor}">${esc(rt)}</text>`;
     return s + '</g>';
   }
   const mid = T.icon ? midOf(raw) : null;
   if (mid && T.icon) s += `<g class="ed-icon" transform="translate(${mid.p[0].toFixed(1)},${mid.p[1].toFixed(1)})"><circle r="8.5"/><path${e.type === 'signal' ? ' class="f"' : ''} d="${T.icon}"/></g>`;
-  if (e.label) {
+  const text = e.protocol || e.port ? arrowText(e) : e.label;
+  if (text) {
     const m = mid || midOf(raw);
     const horiz = Math.abs(m.u[0]) > Math.abs(m.u[1]);
     const x = m.p[0] + (horiz ? 0 : 8 + (mid ? 6 : 0)), y = m.p[1] + (horiz ? -7 - (mid ? 6 : 0) : 4);
-    s += `<text class="ed-label" x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${horiz ? 'middle' : 'start'}">${esc(e.label)}</text>`;
+    s += `<text class="ed-label" x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${horiz ? 'middle' : 'start'}">${esc(text)}</text>`;
   }
   return s + '</g>';
 }
@@ -502,7 +516,7 @@ export function renderWorld(ctx: RenderCtx): string {
   const zone = sharedZone(doc, ctx.geom);
   if (zone) s += `<g class="szone" pointer-events="none"><rect class="sz-box" x="${zone.x1}" y="${zone.y1}" width="${zone.x2 - zone.x1}" height="${zone.y2 - zone.y1}" rx="12"/><text class="sz-label" x="${zone.x1 + 14}" y="${zone.y1 + 20}">SHARED OBJECTS</text></g>`;
   for (const gp of [...visibleGroups(doc)].sort((a, b) => b.w * b.h - a.w * a.h)) s += renderGroup(ctx, gp);
-  if (doc.type === 'threads' || doc.type === 'state') {
+  if (doc.type === 'threads' || doc.type === 'state' || doc.type === 'architecture') {
     // folded access arrows stay hidden unless their shared object is hovered or selected (or the arrow itself is selected)
     const folded = (id: string) => { const n = doc.nodes.find(x => x.id === id); return n?.kind === 'shared' && !!n.collapsed && !ctx.peek?.has(id); };
     const shown = doc.edges.filter(e => !(ETYPES[e.type]?.access && (folded(e.from) || folded(e.to)) && !ctx.selE?.has(e.id)));

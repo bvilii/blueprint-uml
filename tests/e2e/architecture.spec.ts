@@ -146,3 +146,39 @@ test('boxes stay with their own diagram type when pasted', async ({ page }) => {
   await expect(page.locator('.toast')).toHaveText('Only classes and notes can be pasted here');
   await expect(page.locator('#world [data-node]')).toHaveCount(before);
 });
+
+test('your deployment: generic kinds, icons, technology, protocol and port, boundaries', async ({ page }) => {
+  const { readFileSync } = await import('node:fs');
+  const { dirname, resolve } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const text = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'threads', 'chat-app.blueprint.json'), 'utf8');
+  const { dropFiles } = await import('./util');
+  await dropFiles(page, [{ name: 'chat-app.blueprint.json', text }]);
+  await page.locator('#tree .row.diagram', { hasText: 'Deployment' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-dtype', 'architecture');
+  await expect(page.locator('#groupBtn .lbl')).toHaveText('Boundary');
+  for (const k of ['system', 'queue']) await expect(page.locator(`#tools [data-add="${k}"]`)).toBeVisible();
+  await expect(page.locator('#world .ak-icon')).toHaveCount(3);
+  await expect(page.locator('#world')).toContainText('connects (TLS 1.3 · TCP 9099)');
+  await expect(page.locator('#world')).toContainText('node · firewall · ingress TCP 9099');
+  await expect(page.locator('#world .grp')).toHaveCount(2);
+
+  // give the client an icon, and the DNS lookup a port
+  await page.locator('#world [data-node="d-client"] .nd-name').click();
+  await page.click('#iIcon [data-i="phone"]');
+  await expect(page.locator('#world [data-node="d-client"] .ak-icon')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await page.locator('#world g.ed', { hasText: 'connects' }).locator('.ed-hit').click({ force: true });
+  await page.fill('#iPort', 'TCP 443');
+  await expect(page.locator('#world')).toContainText('connects (TLS 1.3 · TCP 443)');
+  await page.keyboard.press('Escape');
+
+  await expectSaved(page);
+  await page.reload(); await waitReady(page);
+  await expect(page.locator('#world [data-node="d-client"] .ak-icon')).toHaveCount(1);
+  await expect(page.locator('#world')).toContainText('connects (TLS 1.3 · TCP 443)');
+  await stubClipboard(page);
+  await page.click('#exportBtn'); await page.click('.menu [data-a="mermaid"]');
+  const m = await page.evaluate(() => (window as any).__clip[0] as string);
+  expect(m).toContain('|"connects (TLS 1.3 · TCP 443)"|');
+});

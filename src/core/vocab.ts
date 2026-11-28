@@ -11,11 +11,13 @@ export const KINDS: Record<NodeKind, { label: string; stereo?: string }> = {
   record: { label: 'Record', stereo: 'record' },
   note: { label: 'Note' },
   component: { label: 'Component' },
-  container: { label: 'Container' },
-  database: { label: 'Database' },
+  container: { label: 'Container / service' },
+  database: { label: 'Database / storage' },
   external: { label: 'External system' },
   person: { label: 'Person' },
-  machine: { label: 'Machine' },
+  machine: { label: 'Network node' },
+  system: { label: 'Software system' },
+  queue: { label: 'Queue / broker' },
   lane: { label: 'Lane' },
   step: { label: 'Step' },
   shared: { label: 'Shared object' },
@@ -35,7 +37,9 @@ export const ARCH: Record<ArchKind, { meaning: string; color: string; fill: stri
   database: { meaning: 'stored data: a database, a schema, a file store', color: 'k-interface', fill: 'kb-interface', short: 'database' },
   external: { meaning: 'a system you do not build or run yourself', color: 'gt-gray', fill: 'gb-gray', short: 'external' },
   person: { meaning: 'a user or role that uses the system', color: 'k-enum', fill: 'kb-enum', short: 'person' },
-  machine: { meaning: 'where things run: a server, a VM, a device', color: 'k-abstract', fill: 'kb-abstract', short: 'machine' },
+  machine: { meaning: 'a node on the network: a server, a VM, a router, a firewall, a device', color: 'k-abstract', fill: 'kb-abstract', short: 'node' },
+  system: { meaning: 'a whole system of yours, seen from outside (zoomed out)', color: 'gt-blue', fill: 'gb-blue', short: 'system' },
+  queue: { meaning: 'messages waiting to be handled: a queue, a broker, a topic', color: 'gt-rose', fill: 'gb-rose', short: 'queue' },
 };
 
 export type Marker = 'tri' | 'triF' | 'arrow' | 'diamond' | 'diamondF';
@@ -84,7 +88,7 @@ export const EDGE_TYPES_FOR: Record<DiagramType, Exclude<EdgeType, 'note'>[]> = 
 /** the boxes each diagram type offers (notes fit every type) */
 export const NODE_KINDS_FOR: Record<DiagramType, NodeKind[]> = {
   class: ['class', 'interface', 'abstract', 'enum', 'record', 'note'],
-  architecture: ['component', 'container', 'database', 'external', 'person', 'machine', 'note'],
+  architecture: ['component', 'container', 'database', 'external', 'person', 'machine', 'system', 'queue', 'note'],
   threads: ['tgroup', 'lane', 'step', 'shared', 'note'], sequence: ['note'], state: ['state', 'initial', 'final', 'note'],
 };
 
@@ -96,6 +100,13 @@ export const ALIGN_ICONS = {
   center: 'M2 3.5h12M4 6.5h8M2 9.5h12M4 12.5h8',
   right: 'M2 3.5h12M6 6.5h8M2 9.5h12M6 12.5h8',
   justify: 'M2 3.5h12M2 6.5h12M2 9.5h12M2 12.5h12',
+};
+
+/** an architecture arrow's text: its label, then protocol and port ("connects (TLS 1.3 · TCP 9099)") */
+export const arrowText = (e: { label?: string; protocol?: string; port?: string }): string => {
+  const tech = [e.protocol, e.port].map(x => (x || '').trim()).filter(Boolean).join(' · ');
+  const label = (e.label || '').trim();
+  return label && tech ? `${label} (${tech})` : label || tech;
 };
 
 export const esc = (s: unknown): string => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));

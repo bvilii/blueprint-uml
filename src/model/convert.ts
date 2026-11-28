@@ -37,7 +37,7 @@ export function toDoc(project: Project, diagram: Diagram): Doc {
       continue;
     }
     const rn: RNode = isArchKind(e.kind)
-      ? { id: n.id, kind: e.kind, name: e.name, tech: e.tech || '', description: e.description || '', x: n.x, y: n.y }
+      ? { id: n.id, kind: e.kind, name: e.name, tech: e.tech || '', description: e.description || '', ...(e.icon ? { icon: e.icon } : {}), x: n.x, y: n.y }
       : { id: n.id, kind: e.kind, name: e.name, attrs: [...e.attrs], methods: [...e.methods], x: n.x, y: n.y };
     const tg = tags?.get(e.id);
     if (tg?.length) rn.tags = tg.map(t => ({ name: t.name, color: t.color }));
@@ -57,6 +57,8 @@ export function toDoc(project: Project, diagram: Diagram): Doc {
     const from = r && nodeOfElement.get(r.from), to = r && nodeOfElement.get(r.to);
     if (!r || !from || !to) continue;
     const e: REdge = { id: d.id, type: r.type, from, to, label: r.label, fromMult: r.fromMult, toMult: r.toMult };
+    if (r.protocol) e.protocol = r.protocol;
+    if (r.port) e.port = r.port;
     if (d.fromAnchor) e.fromAnchor = { ...d.fromAnchor };
     if (d.toAnchor) e.toAnchor = { ...d.toAnchor };
     drawn.push([d.z ?? drawn.length, e]);
@@ -165,10 +167,11 @@ export function fromDoc(project: Project, doc: Doc): void {
     if (isArchKind(e.kind)) {
       e.attrs = []; e.methods = [];
       e.tech = n.tech || ''; e.description = n.description || '';
+      if (n.icon) e.icon = n.icon; else delete e.icon;
     } else {
       e.attrs = [...(n.attrs || [])];
       e.methods = [...(n.methods || [])];
-      delete e.tech; delete e.description;
+      delete e.tech; delete e.description; delete e.icon;
     }
     elements.set(elementId, e);
     elementOfNode.set(n.id, elementId);
@@ -199,6 +202,8 @@ export function fromDoc(project: Project, doc: Doc): void {
     const relationId = oldEdges.get(e.id)?.relationId || uid();
     const r: Relation = relations.get(relationId) || { id: relationId, type: 'assoc', from, to, label: '', fromMult: '', toMult: '' };
     Object.assign(r, { type: e.type as RelationType, from, to, label: e.label || '', fromMult: e.fromMult || '', toMult: e.toMult || '' });
+    if (e.protocol) r.protocol = e.protocol; else delete r.protocol;
+    if (e.port) r.port = e.port; else delete r.port;
     relations.set(relationId, r);
     const de: Diagram['edges'][number] = { id: e.id, relationId, z };
     if (e.fromAnchor) de.fromAnchor = { ...e.fromAnchor };

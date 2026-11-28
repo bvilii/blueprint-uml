@@ -151,12 +151,42 @@ export function connectionStateDoc(): Doc {
   };
 }
 
+/** the chat app's deployment: an architecture diagram with icons, technologies, protocols and ports */
+export function deploymentDoc(): Doc {
+  const box = (id: string, kind: RNode['kind'], name: string, tech: string, x: number, y: number, icon?: RNode['icon']): RNode =>
+    ({ id, kind, name, tech, description: '', x, y, ...(icon ? { icon } : {}) });
+  const arrow = (id: string, from: string, to: string, label: string, protocol = '', port = ''): REdge =>
+    ({ id, type: 'flow', from, to, label, fromMult: '', toMult: '', ...(protocol ? { protocol } : {}), ...(port ? { port } : {}) });
+  return {
+    id: 'deployment', name: 'Deployment', type: 'architecture', routing: 'ortho', view: null, updated: 6,
+    nodes: [
+      box('d-user', 'person', 'User', 'chat user', 0, 60),
+      box('d-client', 'container', 'Swing client', 'desktop app · Java 21 Swing', 240, 60),
+      box('d-dns', 'external', 'DuckDNS', 'DNS · DuckDNS', 280, -200, 'dns'),
+      box('d-fw', 'machine', 'Oracle Security List', 'firewall · ingress TCP 9099', 760, 50, 'firewall'),
+      box('d-server', 'container', 'yapper-server', 'Java 21 · Docker container', 1260, 100, 'server'),
+      box('d-db', 'database', 'MySQL', 'MySQL 8 · Docker container', 1760, 100),
+    ],
+    edges: [
+      arrow('f1', 'd-user', 'd-client', 'uses'),
+      arrow('f2', 'd-client', 'd-dns', 'looks up the host', 'DNS', 'UDP 53'),
+      arrow('f3', 'd-client', 'd-fw', 'connects', 'TLS 1.3', 'TCP 9099'),
+      arrow('f4', 'd-fw', 'd-server', 'forwards', '', 'TCP 9099'),
+      arrow('f5', 'd-server', 'd-db', 'reads and writes', 'JDBC', 'TCP 3306'),
+    ],
+    groups: [
+      { id: 'b-vm', label: 'Oracle VM · Ubuntu 24.04', color: 'amber', x: 1130, y: -20, w: 960, h: 330 },
+      { id: 'b-net', label: 'Docker network · yapper-net', color: 'teal', x: 1200, y: 40, w: 860, h: 240 },
+    ],
+  };
+}
+
 /** both diagrams in one project, as saved to a file, plus a class diagram that shows ClientHandler (it gets thread tags) */
 export function threadExamplesProject(): Project {
   const p = blankProject('Chat app threads');
   p.id = 'chat-app';
   for (const d of [chatServerDoc(), swingClientDoc()]) { computeGeom(d); fromDoc(p, d); p.diagrams.find(x => x.id === d.id)!.type = 'threads'; }
-  for (const d of [disconnectDoc(), connectionStateDoc()]) { fromDoc(p, d); p.diagrams.find(x => x.id === d.id)!.type = d.type!; }
+  for (const d of [disconnectDoc(), connectionStateDoc(), deploymentDoc()]) { fromDoc(p, d); p.diagrams.find(x => x.id === d.id)!.type = d.type!; }
   fromDoc(p, { id: 'classes', name: 'Server classes', type: 'class', routing: 'ortho', view: null, updated: 3, groups: [], edges: [],
     nodes: [{ id: 'k1', kind: 'class', name: 'ClientHandler', attrs: ['- user: User'], methods: ['+ run()'], x: 0, y: 0 }] });
   // the class diagram shows the same ClientHandler the thread diagram uses
@@ -164,6 +194,14 @@ export function threadExamplesProject(): Project {
   const own = p.elements.find(e => e.id === k.nodes[0].elementId)!, shared = p.elements.find(e => e.id === 'e-ClientHandler')!;
   shared.attrs = own.attrs; shared.methods = own.methods;
   k.nodes[0].elementId = 'e-ClientHandler';
+  // fixed ids for the deployment's elements and relations, so the saved example file stays the same
+  const dep = p.diagrams.find(d => d.id === 'deployment')!;
+  for (const n of dep.nodes) {
+    const e = p.elements.find(x => x.id === n.elementId)!, id = 'e-' + n.id;
+    for (const r of p.relations) { if (r.from === e.id) r.from = id; if (r.to === e.id) r.to = id; }
+    e.id = id; n.elementId = id;
+  }
+  for (const de of dep.edges) { const r = p.relations.find(x => x.id === de.relationId)!; r.id = 'r-' + de.id; de.relationId = r.id; }
   collectGarbage(p);
   p.created = p.updated = 1;   // fixed times, so the saved example file stays the same
   return p;

@@ -95,7 +95,7 @@ function archGeom(n: RNode & { kind: ArchKind }): Geom {
   const depth = n.kind === 'machine' ? MACHINE_DEPTH : 0;
   const tech = (n.tech || '').trim(), text = (n.description || '').trim();
   const kindLine = ARCH[n.kind].short + (tech ? ' · ' + tech : '');
-  const need = Math.max(170, tw(n.name || ' ', F_NAME) + 40, tw(kindLine, F_AKIND) + 40, text ? 220 : 0);
+  const need = Math.max(170, tw(n.name || ' ', F_NAME) + (n.icon ? 80 : 40), tw(kindLine, F_AKIND) + 40, text ? 220 : 0);
   const w = Math.ceil((need + depth) / 10) * 10;
   const desc = text ? wrapText(text, w - depth - 28, F_ADESC) : [];
   const nameY = (ARCH_TOP[n.kind] ?? 14) + 14, kindY = nameY + 17, descY = kindY + 22;

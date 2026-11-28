@@ -1,6 +1,6 @@
 {
   "format": "blueprint-project",
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "savedAt": "2026-01-01T00:00:00.000Z",
   "app": "0.2.0",
   "project": {
@@ -83,9 +83,119 @@
         "name": "SocketReader",
         "attrs": [],
         "methods": []
+      },
+      {
+        "id": "e-d-user",
+        "kind": "person",
+        "name": "User",
+        "attrs": [],
+        "methods": [],
+        "tech": "chat user",
+        "description": ""
+      },
+      {
+        "id": "e-d-client",
+        "kind": "container",
+        "name": "Swing client",
+        "attrs": [],
+        "methods": [],
+        "tech": "desktop app · Java 21 Swing",
+        "description": ""
+      },
+      {
+        "id": "e-d-dns",
+        "kind": "external",
+        "name": "DuckDNS",
+        "attrs": [],
+        "methods": [],
+        "tech": "DNS · DuckDNS",
+        "description": "",
+        "icon": "dns"
+      },
+      {
+        "id": "e-d-fw",
+        "kind": "machine",
+        "name": "Oracle Security List",
+        "attrs": [],
+        "methods": [],
+        "tech": "firewall · ingress TCP 9099",
+        "description": "",
+        "icon": "firewall"
+      },
+      {
+        "id": "e-d-server",
+        "kind": "container",
+        "name": "yapper-server",
+        "attrs": [],
+        "methods": [],
+        "tech": "Java 21 · Docker container",
+        "description": "",
+        "icon": "server"
+      },
+      {
+        "id": "e-d-db",
+        "kind": "database",
+        "name": "MySQL",
+        "attrs": [],
+        "methods": [],
+        "tech": "MySQL 8 · Docker container",
+        "description": ""
       }
     ],
-    "relations": [],
+    "relations": [
+      {
+        "id": "r-f1",
+        "type": "flow",
+        "from": "e-d-user",
+        "to": "e-d-client",
+        "label": "uses",
+        "fromMult": "",
+        "toMult": ""
+      },
+      {
+        "id": "r-f2",
+        "type": "flow",
+        "from": "e-d-client",
+        "to": "e-d-dns",
+        "label": "looks up the host",
+        "fromMult": "",
+        "toMult": "",
+        "protocol": "DNS",
+        "port": "UDP 53"
+      },
+      {
+        "id": "r-f3",
+        "type": "flow",
+        "from": "e-d-client",
+        "to": "e-d-fw",
+        "label": "connects",
+        "fromMult": "",
+        "toMult": "",
+        "protocol": "TLS 1.3",
+        "port": "TCP 9099"
+      },
+      {
+        "id": "r-f4",
+        "type": "flow",
+        "from": "e-d-fw",
+        "to": "e-d-server",
+        "label": "forwards",
+        "fromMult": "",
+        "toMult": "",
+        "port": "TCP 9099"
+      },
+      {
+        "id": "r-f5",
+        "type": "flow",
+        "from": "e-d-server",
+        "to": "e-d-db",
+        "label": "reads and writes",
+        "fromMult": "",
+        "toMult": "",
+        "protocol": "JDBC",
+        "port": "TCP 3306"
+      }
+    ],
     "threads": [
       {
         "id": "t-main",
@@ -994,6 +1104,118 @@
             "z": 4
           }
         ],
+        "frames": []
+      },
+      {
+        "id": "deployment",
+        "name": "Deployment",
+        "type": "architecture",
+        "folderId": null,
+        "updated": 6,
+        "view": null,
+        "settings": {
+          "routing": "ortho",
+          "showGroups": true
+        },
+        "nodes": [
+          {
+            "id": "d-user",
+            "elementId": "e-d-user",
+            "x": 0,
+            "y": 60,
+            "z": 0
+          },
+          {
+            "id": "d-client",
+            "elementId": "e-d-client",
+            "x": 240,
+            "y": 60,
+            "z": 1
+          },
+          {
+            "id": "d-dns",
+            "elementId": "e-d-dns",
+            "x": 280,
+            "y": -200,
+            "z": 2
+          },
+          {
+            "id": "d-fw",
+            "elementId": "e-d-fw",
+            "x": 760,
+            "y": 50,
+            "z": 3
+          },
+          {
+            "id": "d-server",
+            "elementId": "e-d-server",
+            "x": 1260,
+            "y": 100,
+            "z": 4
+          },
+          {
+            "id": "d-db",
+            "elementId": "e-d-db",
+            "x": 1760,
+            "y": 100,
+            "z": 5
+          }
+        ],
+        "notes": [],
+        "edges": [
+          {
+            "id": "f1",
+            "relationId": "r-f1",
+            "z": 0
+          },
+          {
+            "id": "f2",
+            "relationId": "r-f2",
+            "z": 1
+          },
+          {
+            "id": "f3",
+            "relationId": "r-f3",
+            "z": 2
+          },
+          {
+            "id": "f4",
+            "relationId": "r-f4",
+            "z": 3
+          },
+          {
+            "id": "f5",
+            "relationId": "r-f5",
+            "z": 4
+          }
+        ],
+        "noteLinks": [],
+        "groups": [
+          {
+            "id": "b-vm",
+            "label": "Oracle VM · Ubuntu 24.04",
+            "color": "amber",
+            "x": 1130,
+            "y": -20,
+            "w": 960,
+            "h": 330
+          },
+          {
+            "id": "b-net",
+            "label": "Docker network · yapper-net",
+            "color": "teal",
+            "x": 1200,
+            "y": 40,
+            "w": 860,
+            "h": 240
+          }
+        ],
+        "lanes": [],
+        "tgroups": [],
+        "links": [],
+        "participants": [],
+        "messages": [],
+        "states": [],
         "frames": []
       },
       {

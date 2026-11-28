@@ -1,4 +1,5 @@
 import type { SeqParticipant, SeqRow } from '../model/types';
+import type { ArchIcon } from '../model/types';
 import type { Align, Anchor, Badge, DiagramGroup, DiagramType, ElementKind, GroupColor, Multiplicity, RelationType, Routing, ThreadKind, ThreadLinkType, View } from '../model/types';
 
 /* ------------------------------------------------------------------------------------------------
@@ -24,6 +25,7 @@ export interface RNode {
   /** architecture boxes: technology label (e.g. "Java 21", "PostgreSQL 16") and an optional description */
   tech?: string;
   description?: string;
+  icon?: ArchIcon | null;
   /** lanes: the thread type they show (its fields are edited here and stored once per project) */
   threadId?: string;
   tkind?: ThreadKind;
@@ -66,6 +68,9 @@ export interface REdge {
   label?: string;
   fromMult?: string;
   toMult?: string;
+  /** architecture arrows: protocol and port */
+  protocol?: string;
+  port?: string;
   fromAnchor?: Anchor | null;
   toAnchor?: Anchor | null;
   /** thread diagrams: an arrow between example instances (drawn in instance view) */

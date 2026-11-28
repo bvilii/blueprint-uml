@@ -1,7 +1,7 @@
 import type { EdgeType } from '../core/doc';
 import { ARCH, EDGE_TYPES_FOR, ETYPES, KINDS } from '../core/vocab';
 import { ARCH_KINDS, type ArchKind } from '../model/types';
-import { ARCH_ICONS, THREAD_ICONS } from './icons';
+import { ARCH_ICONS, ELEMENT_ICONS, THREAD_ICONS } from './icons';
 import { edgePref } from './menus';
 import { hooks } from './canvas';
 import { TYPE_INFO } from '../model/tree';
@@ -82,11 +82,12 @@ function legendHtml(type: DiagramType): string {
   if (type === 'architecture') {
     return `${title}<h3>Boxes</h3>
       ${ARCH_KINDS.map(k => `<div class="li arch"><span class="aic aic-${k}">${ARCH_ICONS[k]}</span><span>${KINDS[k].label}<span class="meaning">${ARCH[k].meaning}</span></span></div>`).join('')}
-      <div class="li arch"><i class="kdot grp"></i><span>Group<span class="meaning">a boundary: a VM, a network, a cluster</span></span></div>
+      <div class="li arch"><i class="kdot grp"></i><span>Boundary<span class="meaning">a zone things run in: a VM, a Docker network, a cloud account</span></span></div>
+      <h3>Icons</h3><div class="li vis lg-icons">${Object.values(ELEMENT_ICONS).map(i => `<span class="vi"><svg viewBox="0 0 16 16" width="15" height="15">${i.body}</svg>${i.label}</span>`).join('')}</div>
       <div class="li arch"><i class="kdot note"></i><span>Note<span class="meaning">a comment</span></span></div>
       <h3>Lines</h3>
       ${lineItem('flow')}${lineItem('async')}${lineItem('note', 'to a note')}
-      <p>Each box shows its name, then its kind and technology, then an optional description. Arrow labels say what flows (HTTPS, JDBC, events…).</p>`;
+      <p>Each box shows its name, then its kind and technology (“reverse proxy · nginx”), then an optional description. Arrows say what flows, with protocol and port: “connects (TLS 1.3 · TCP 9099)”.</p>`;
   }
   return `${title}<h3>Boxes</h3>${COMMON}<h3>Lines</h3>${lineItem('note', 'to a note')}
     <p>Coming in a later version: ${COMING[type] || ''}.</p>`;
@@ -106,6 +107,9 @@ export function setLegend(on: boolean): void {
 export function applyType(type: DiagramType): void {
   current = type;
   document.body.dataset.dtype = type;
+  // in architecture diagrams a group is a boundary (a VM, a network, a zone)
+  const gl = document.querySelector('#groupBtn .lbl'); if (gl) gl.textContent = type === 'architecture' ? 'Boundary' : 'Group';
+  $('#groupBtn').title = type === 'architecture' ? 'New boundary (wraps the selected boxes): a VM, a network, a zone' : 'New group (wraps the selected classes)';
   // new lines use the last line type chosen for this kind of diagram
   const lines = EDGE_TYPES_FOR[type];
   if (lines.length && !lines.includes(S.edgeMode)) {

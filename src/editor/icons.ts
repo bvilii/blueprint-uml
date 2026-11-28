@@ -37,7 +37,11 @@ export const ARCH_ICONS: Record<import('../model/types').ArchKind, string> = {
   external: svg(`<rect x="1.5" y="4.5" width="10" height="9" rx="1.5" ${S}/><path d="M9 2h5v5M14 2L8 8" ${S}/>`),
   person: svg(`<circle cx="8" cy="4.5" r="2.6" ${S}/><path d="M2.5 14c0-3.2 2.5-5.3 5.5-5.3s5.5 2.1 5.5 5.3z" ${S}/>`),
   machine: svg(`<path d="M2 5.5h9.5v8.5H2z M2 5.5L4.5 3h9.5l-2.5 2.5 M14 3v8.5l-2.5 2.5" ${S}/>`),
+  system: svg(`<rect x="1.5" y="2.5" width="13" height="11" rx="2" ${S}/><rect x="3.5" y="4.5" width="9" height="7" rx="1" ${S}/>`),
+  queue: svg(`<path d="M3 4.5h9.5a2 3.5 0 010 7H3a2 3.5 0 010-7z" ${S}/><path d="M5.5 6.5v3M8 6.5v3M10.5 6.5v3" ${S}/>`),
 };
+
+export { ELEMENT_ICONS } from '../core/elementIcons';
 
 /** thread diagram tools */
 export const THREAD_ICONS: Record<'lane' | 'step' | 'shared' | 'inst' | 'participant' | 'state' | 'initial' | 'final' | 'tgroup', string> = {

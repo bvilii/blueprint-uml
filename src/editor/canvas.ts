@@ -110,7 +110,7 @@ export function addNode(kind: RNode['kind'], at?: [number, number]): RNode | nul
   if (kind === 'lane' || kind === 'step' || kind === 'shared' || kind === 'tgroup') return addThreadPart(kind, at);
   const names: Record<string, string> = {
     class: 'NewClass', interface: 'NewInterface', abstract: 'AbstractClass', enum: 'NewEnum', record: 'NewRecord',
-    component: 'Component', container: 'Container', database: 'Database', external: 'External system', person: 'User', machine: 'Server',
+    component: 'Component', container: 'Service', database: 'Database', external: 'External system', person: 'User', machine: 'Server', system: 'My system', queue: 'Queue',
   };
   const n: RNode = kind === 'note' ? { id: uid(), kind, text: 'Note', w: 180, x: 0, y: 0 } :
     kind === 'state' || kind === 'initial' || kind === 'final' ? { id: uid(), kind, name: kind === 'state' ? 'State' : '', x: 0, y: 0 } :

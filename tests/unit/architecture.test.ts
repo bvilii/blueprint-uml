@@ -62,7 +62,7 @@ describe('architecture model', () => {
     const raw = JSON.parse(serializeProject(p));
     expect(raw.schemaVersion).toBe(1);
     expect(readProjectFile(raw).elements[0].name).toBe('A');
-    expect(() => readProjectFile({ ...raw, schemaVersion: 6 })).toThrow(FileFormatError);
+    expect(() => readProjectFile({ ...raw, schemaVersion: 7 })).toThrow(FileFormatError);
   });
 
   it('unknown kinds and arrow types from a file fall back to safe ones; text stays text', () => {
@@ -128,7 +128,7 @@ describe('Mermaid flowchart export', () => {
     expect(m).toContain('Users_DB[("Users DB<br/>[database: PostgreSQL 16]")]');
     expect(m).toContain('AuthService["AuthService<br/>[component: Java]"]');
     expect(m).toContain('Mail_provider[["Mail provider<br/>[external: SMTP]"]]');
-    expect(m).toContain('Oracle_VM{{"Oracle VM<br/>[machine: Ubuntu 24.04]"}}');
+    expect(m).toContain('Oracle_VM{{"Oracle VM<br/>[node: Ubuntu 24.04]"}}');
   });
 
   it('nests groups as subgraphs and keeps arrows, labels and dashes', () => {
@@ -152,5 +152,41 @@ describe('Mermaid flowchart export', () => {
     expect(out).toContain('n_end_2["end<br/>');
     expect(out).toContain('n_3rd_party[(');
     expect(out).not.toMatch(/^\s*end\(/m);
+  });
+});
+
+describe('the chat app deployment (generic kinds, icons, protocol and port)', () => {
+  it('keeps icons, technologies, protocols and ports through a file (format 6), and shows them', async () => {
+    const { threadExamplesProject, deploymentDoc } = await import('./threadExamples');
+    const p = threadExamplesProject();
+    const raw = JSON.parse(serializeProject(p));
+    expect(raw.schemaVersion).toBe(6);
+    const fw = raw.project.elements.find((e: any) => e.name === 'Oracle Security List');
+    expect(fw).toMatchObject({ kind: 'machine', icon: 'firewall', tech: 'firewall · ingress TCP 9099' });
+    expect(raw.project.relations.find((r: any) => r.label === 'connects')).toMatchObject({ protocol: 'TLS 1.3', port: 'TCP 9099' });
+    const o = parseOpenedFile(JSON.stringify(raw)); if (o.kind !== 'project') throw new Error();
+    const d = toDoc(o.project, o.project.diagrams.find(x => x.id === 'deployment')!);
+    const svg = renderWorld({ doc: d, geom: computeGeom(d), interactive: false });
+    expect((svg.match(/class="ak-icon"/g) || []).length).toBe(3);
+    expect(svg).toContain('connects (TLS 1.3 · TCP 9099)');
+    expect(svg).toContain('forwards (TCP 9099)');
+    const m = toMermaidFlow(deploymentDoc(), computeGeom(deploymentDoc()));
+    expect(m).toContain('Oracle_Security_List{{"Oracle Security List<br/>[node: firewall · ingress TCP 9099]"}}');
+    expect(m).toContain('Swing_client -->|"connects (TLS 1.3 · TCP 9099)"| Oracle_Security_List');
+    expect(m).toContain('subgraph G1["Oracle VM · Ubuntu 24.04"]');
+    expect(m).toMatch(/subgraph G2\["Docker network · yapper-net"\]\n\s+yapper_server/);
+  });
+
+  it('a software system and a queue have their own shapes; unknown icons from a file are dropped', () => {
+    const d: Doc = { id: 'x', name: 'x', type: 'architecture', routing: 'ortho', groups: [], edges: [], nodes: [
+      { id: 'a', kind: 'system', name: 'Yapper', tech: '', description: '', x: 0, y: 0 },
+      { id: 'b', kind: 'queue', name: 'events', tech: 'Kafka', description: '', x: 400, y: 0 },
+    ] };
+    const svg = renderWorld({ doc: d, geom: computeGeom(d), interactive: false });
+    expect(svg).toContain('class="nd k-system"');
+    expect(svg).toMatch(/k-queue[\s\S]*A14,/);
+    const p = blankProject('x'); fromDoc(p, d);
+    const raw = JSON.parse(serializeProject(p)); raw.project.elements[0].icon = '<script>';
+    expect(readProjectFile(raw).elements[0].icon).toBeNull();
   });
 });

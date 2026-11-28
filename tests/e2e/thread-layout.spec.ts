@@ -14,10 +14,10 @@ const problems = (page: Page) => page.evaluate(() => {
   const out: string[] = [];
   // boxes: steps, shared objects and lane headers
   const boxes: R[] = [...document.querySelectorAll<SVGGElement>('#world [data-node]')].flatMap(g => {
-    const shape = g.querySelector('.st-box, .sh-box, .ln-head'); if (!shape) return [];
-    const m = g.transform.baseVal.consolidate()!.matrix, w = +shape.getAttribute('width')!, h = +shape.getAttribute('height')!;
-    const label = g.querySelector('.st-m, .sh-name, .ln-name')?.textContent || g.dataset.node!;
-    return [{ name: label, x1: m.e, y1: m.f, x2: m.e + w, y2: m.f + h }];
+    const shape = g.querySelector<SVGGraphicsElement>('.st-box, .sh-box, .ln-head, .ak-shape'); if (!shape) return [];
+    const m = g.transform.baseVal.consolidate()!.matrix, b = shape.getBBox();
+    const label = g.querySelector('.st-m, .sh-name, .ln-name, .nd-name')?.textContent || g.dataset.node!;
+    return [{ name: label, x1: m.e + b.x, y1: m.f + b.y, x2: m.e + b.x + b.width, y2: m.f + b.y + b.height }];
   });
   // arrows: their path as a polyline
   for (const g of document.querySelectorAll<SVGGElement>('#world g.ed')) {
@@ -63,6 +63,12 @@ for (const diagram of ['Server threads', 'Client threads']) {
     expect(await problems(page)).toEqual([]);
   });
 }
+
+test('Deployment (architecture): no arrow through a box, no overlapping labels', async ({ page }) => {
+  await page.locator('#tree .row.diagram').filter({ hasText: 'Deployment' }).click();
+  await expect(page.locator('#world .ak-icon')).toHaveCount(3);
+  expect(await problems(page)).toEqual([]);
+});
 
 test('arrows that start at a lane start at its header', async ({ page }) => {
   await page.locator('#tree .row.diagram').filter({ hasText: 'Server threads' }).click();

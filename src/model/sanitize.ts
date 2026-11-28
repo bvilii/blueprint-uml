@@ -1,5 +1,5 @@
 import { uid } from './ids';
-import { FRAME_KINDS, SEQ_MSG_TYPES, BADGES, MULTIPLICITIES, THREAD_KINDS, THREAD_LINKS, type Anchor, type Project } from './types';
+import { ARCH_ICON_NAMES, FRAME_KINDS, SEQ_MSG_TYPES, BADGES, MULTIPLICITIES, THREAD_KINDS, THREAD_LINKS, type Anchor, type Project } from './types';
 
 /* ------------------------------------------------------------------------------------------------
    Files come from other people. Before anything is drawn, every value is checked: ids may only use
@@ -10,7 +10,7 @@ import { FRAME_KINDS, SEQ_MSG_TYPES, BADGES, MULTIPLICITIES, THREAD_KINDS, THREA
 
 export const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const CLASS_KINDS = ['class', 'interface', 'abstract', 'enum', 'record'];
-const ELEMENT_KINDS = [...CLASS_KINDS, 'component', 'container', 'database', 'external', 'person', 'machine'];
+const ELEMENT_KINDS = [...CLASS_KINDS, 'component', 'container', 'database', 'external', 'person', 'machine', 'system', 'queue'];
 const NODE_KINDS = [...CLASS_KINDS, 'note'];
 const RELATION_TYPES = ['inherit', 'realize', 'assoc', 'directed', 'aggr', 'comp', 'dep', 'flow', 'async'];
 const EDGE_TYPES = [...RELATION_TYPES, 'note'];
@@ -83,7 +83,7 @@ export function sanitizeProject(p: Project): Project {
     if (!e || typeof e !== 'object') continue;
     project.elements.push({
       id: els.define(e.id), kind: safeElementKind(e.kind), name: str(e.name), attrs: strList(e.attrs), methods: strList(e.methods),
-      ...(e.tech != null ? { tech: str(e.tech) } : {}), ...(e.description != null ? { description: str(e.description) } : {}),
+      ...(e.tech != null ? { tech: str(e.tech) } : {}), ...(e.icon != null ? { icon: (ARCH_ICON_NAMES as string[]).includes(e.icon) ? e.icon : null } : {}), ...(e.description != null ? { description: str(e.description) } : {}),
       ...(Array.isArray(e.threadIds) ? { threadIds: strList(e.threadIds) } : {}),
     });
   }
@@ -91,7 +91,8 @@ export function sanitizeProject(p: Project): Project {
     if (!r || typeof r !== 'object') continue;
     const from = els.ref(r.from), to = els.ref(r.to);
     if (!from || !to) continue;
-    project.relations.push({ id: rels.define(r.id), type: safeRelationType(r.type), from, to, label: str(r.label), fromMult: str(r.fromMult), toMult: str(r.toMult) });
+    project.relations.push({ id: rels.define(r.id), type: safeRelationType(r.type), from, to, label: str(r.label), fromMult: str(r.fromMult), toMult: str(r.toMult),
+      ...(r.protocol ? { protocol: str(r.protocol) } : {}), ...(r.port ? { port: str(r.port) } : {}) });
   }
   const diagIds = new IdMap();
   for (const d of p.diagrams as any[]) {

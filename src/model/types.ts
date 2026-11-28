@@ -8,7 +8,10 @@
 
 export type ClassKind = 'class' | 'interface' | 'abstract' | 'enum' | 'record';
 /** Phase 2: the boxes of architecture diagrams. */
-export type ArchKind = 'component' | 'container' | 'database' | 'external' | 'person' | 'machine';
+export type ArchKind = 'component' | 'container' | 'database' | 'external' | 'person' | 'machine' | 'system' | 'queue';
+/** small built-in icons an architecture element can show (inline SVG, no network) */
+export type ArchIcon = 'proxy' | 'balancer' | 'firewall' | 'dns' | 'cdn' | 'cache' | 'cloud' | 'server' | 'phone' | 'browser';
+export const ARCH_ICON_NAMES: ArchIcon[] = ['proxy', 'balancer', 'firewall', 'dns', 'cdn', 'cache', 'cloud', 'server', 'phone', 'browser'];
 /** Element kinds; the thread and state kinds arrive in later phases. */
 export type ElementKind = ClassKind | ArchKind;
 export type ClassRelationType = 'inherit' | 'realize' | 'assoc' | 'directed' | 'aggr' | 'comp' | 'dep';
@@ -82,6 +85,8 @@ export interface Element {
   /** Phase 2: technology label (e.g. "Java 21", "PostgreSQL"). */
   tech?: string | null;
   description?: string | null;
+  /** architecture elements: an optional built-in icon */
+  icon?: ArchIcon | null;
   /** Phase 3: thread lanes this class runs in. */
   threadIds?: string[];
 }
@@ -94,6 +99,9 @@ export interface Relation {
   label: string;
   fromMult: string;
   toMult: string;
+  /** architecture arrows: protocol and port, e.g. "TLS 1.3" and "TCP 9099" */
+  protocol?: string;
+  port?: string;
 }
 
 export interface Folder { id: string; name: string; parentId: string | null }
@@ -185,11 +193,12 @@ export const FILE_FORMAT = 'blueprint-project';
 /** 2: architecture elements (component, container, …) and arrows (flow, async).
  *  3: thread types, lanes, steps, shared objects and thread arrows.
  *  4: sequence diagrams (participants, messages, frames) and state diagrams.
- *  5: thread groups. */
-export const SCHEMA_VERSION = 5;
+ *  5: thread groups.
+ *  6: architecture: software system and queue kinds, element icons, protocol and port on arrows. */
+export const SCHEMA_VERSION = 6;
 
 export const CLASS_KINDS: ClassKind[] = ['class', 'interface', 'abstract', 'enum', 'record'];
-export const ARCH_KINDS: ArchKind[] = ['component', 'container', 'database', 'external', 'person', 'machine'];
+export const ARCH_KINDS: ArchKind[] = ['person', 'system', 'external', 'container', 'component', 'database', 'queue', 'machine'];
 export const CLASS_RELATIONS: ClassRelationType[] = ['inherit', 'realize', 'assoc', 'directed', 'aggr', 'comp', 'dep'];
 export const ARCH_RELATIONS: ArchRelationType[] = ['flow', 'async'];
 export const isArchKind = (k: string): k is ArchKind => (ARCH_KINDS as string[]).includes(k);

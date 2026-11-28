@@ -2,7 +2,8 @@ import type { Doc } from '../core/doc';
 import { contents, groupedNodes, laneInfo, parseLine, visibleGroups, type Geom } from '../core/geometry';
 import { sharedStatus } from '../core/render';
 import type { RNode } from '../core/doc';
-import { ARCH, KINDS, baseName } from '../core/vocab';
+import { ARCH, KINDS, arrowText, baseName } from '../core/vocab';
+export { arrowText };
 import { ARCH_KINDS, isArchKind, type ArchKind } from '../model/types';
 
 /* Mermaid and PlantUML text: class diagrams (ported unchanged) and architecture flowcharts. */
@@ -99,11 +100,13 @@ export function toPlantUml(doc: Doc, geom: Map<string, Geom>): string {
 const FLOW_SHAPE: Record<ArchKind, [string, string]> = {
   component: ['[', ']'], container: ['(', ')'], database: ['[(', ')]'],
   external: ['[[', ']]'], person: ['([', '])'], machine: ['{{', '}}'],
+  system: ['[', ']'], queue: ['[/', '/]'],
 };
 /** the light theme's colours for each kind */
 const FLOW_STYLE: Record<ArchKind, string> = {
   component: 'fill:#EDF1FC,stroke:#2F55D4', container: 'fill:#E1F2F4,stroke:#0A7584', database: 'fill:#E4F3EB,stroke:#12805A',
   external: 'fill:#EEF0F3,stroke:#4C5566', person: 'fill:#F1E9FA,stroke:#7C44BD', machine: 'fill:#FAF1E1,stroke:#9C620A',
+  system: 'fill:#E9EEFC,stroke:#2F55D4,stroke-width:2px', queue: 'fill:#FCEBEE,stroke:#B4304A',
 };
 const RESERVED = /^(end|graph|subgraph|flowchart|class|classdef|style|linkstyle|click|direction|default)$/i;
 
@@ -149,8 +152,8 @@ export function toMermaidFlow(doc: Doc, geom: Map<string, Geom>): string {
   for (const e of doc.edges) {
     const a = ids[e.from], b = ids[e.to];
     if (!a || !b) continue;
-    const arrow = e.type === 'async' ? '-.->' : '-->';
-    L.push(`  ${a} ${arrow}${e.label ? `|"${mq(e.label)}"|` : ''} ${b}`);
+    const arrow = e.type === 'async' ? '-.->' : '-->', text = arrowText(e);
+    L.push(`  ${a} ${arrow}${text ? `|"${mq(text)}"|` : ''} ${b}`);
   }
   for (const k of ARCH_KINDS) {
     const of = boxes.filter(n => n.kind === k).map(n => ids[n.id]);

@@ -4,7 +4,7 @@ import { ALIGN_ICONS, ARCH, EDGE_TYPES_FOR, ETYPES, GCOLORS, KINDS, clamp, esc, 
 import { ARCH_KINDS, isArchKind } from '../model/types';
 import { BADGE_TEXT, sharedStatus } from '../core/render';
 import { uid } from '../model/ids';
-import { ARCH_ICONS } from './icons';
+import { ARCH_ICONS, ELEMENT_ICONS } from './icons';
 import { normalizeLine } from '../java/parser';
 import { prefs } from '../store/kv';
 import { beginEdit, changed, deleteSelection, duplicate, fitGroup, hooks, pushUndo, render, touchEdit } from './canvas';
@@ -95,13 +95,18 @@ function nodeInspector(n: RNode, focusName?: boolean): void {
     const k = n.kind;
     insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--${ARCH[k].color})">${KINDS[k].label.toLowerCase()}</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
       <label class="fld"><span>Name</span><input class="in" id="iName" spellcheck="false" value="${esc(n.name || '')}"></label>
-      <div class="seg seg-arch" id="iKind">${ARCH_KINDS.map(a => `<button data-k="${a}" class="${a === k ? 'on' : ''}" style="--c:var(--${ARCH[a].color})" title="${KINDS[a].label}: ${esc(ARCH[a].meaning)}">${ARCH_ICONS[a]}<span>${a === 'external' ? 'External' : KINDS[a].label}</span></button>`).join('')}</div>
-      <label class="fld"><span>Technology</span><input class="in" id="iTech" spellcheck="false" placeholder="Java 21, PostgreSQL 16, Docker…" value="${esc(n.tech || '')}"></label>
+      <div class="seg seg-arch" id="iKind">${ARCH_KINDS.map(a => `<button data-k="${a}" class="${a === k ? 'on' : ''}" style="--c:var(--${ARCH[a].color})" title="${KINDS[a].label}: ${esc(ARCH[a].meaning)}">${ARCH_ICONS[a]}<span>${({ external: 'External', container: 'Container', database: 'Database', machine: 'Node', system: 'System', queue: 'Queue' } as Record<string, string>)[a] || KINDS[a].label}</span></button>`).join('')}</div>
+      <label class="fld"><span>Technology</span><input class="in" id="iTech" spellcheck="false" placeholder="reverse proxy · nginx, MySQL 8, DNS · DuckDNS…" value="${esc(n.tech || '')}"></label>
+      <div class="fld"><span>Icon</span><div class="icons" id="iIcon"><button data-i="" class="${n.icon ? '' : 'on'}" title="No icon">none</button>${(Object.keys(ELEMENT_ICONS) as (keyof typeof ELEMENT_ICONS)[]).map(i => `<button data-i="${i}" class="${n.icon === i ? 'on' : ''}" title="${ELEMENT_ICONS[i].label}" aria-label="${ELEMENT_ICONS[i].label}"><svg viewBox="0 0 16 16" width="16" height="16">${ELEMENT_ICONS[i].body}</svg></button>`).join('')}</div></div>
       <label class="fld"><span>Description</span><textarea class="ta" id="iDesc" style="font-family:var(--f-ui);white-space:pre-wrap" placeholder="What it does, in a sentence or two">${esc(n.description || '')}</textarea></label>
       <div class="row"><button class="btn ghost" id="iDup">Duplicate</button><button class="btn ghost danger" id="iDel">Delete</button></div>`;
     const nm = $<HTMLInputElement>('#iName');
     bindText(nm, v => { n.name = v; });
     bindText($<HTMLInputElement>('#iTech'), v => { n.tech = v; });
+    $('#iIcon').onclick = ev => {
+      const b = (ev.target as Element).closest<HTMLElement>('[data-i]'); if (!b || (b.dataset.i || null) === (n.icon || null)) return;
+      pushUndo(); n.icon = (b.dataset.i || null) as RNode['icon']; if (!n.icon) delete n.icon; changed(); buildInspector();
+    };
     const ta = $<HTMLTextAreaElement>('#iDesc'); bindText(ta, v => { n.description = v; }); autoGrow(ta);
     $('#iKind').onclick = ev => {
       const b = (ev.target as Element).closest<HTMLElement>('[data-k]'); if (!b || b.dataset.k === n.kind) return;
@@ -280,6 +285,7 @@ function edgeInspector(e: REdge): void {
     <div class="ends"><b>${nm(a)}</b><span class="muted">→</span><b>${nm(b)}</b><button class="btn ib" id="iRev" title="Reverse direction" aria-label="Reverse direction"><svg viewBox="0 0 16 16"><path d="M3 5.5h9.5L10 3M13 10.5H3.5L6 13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
     <div class="elist" id="iType">${(types.length ? types : (Object.keys(ETYPES) as EdgeType[]).filter(k => k !== 'note')).map(k => `<button class="eopt${k === e.type ? ' on' : ''}" data-t="${k}">${edgeIcon(k)}${ETYPES[k].label}<small>${esc(ETYPES[k].hint)}</small></button>`).join('')}</div>
     <label class="fld"><span>Label</span><input class="in" id="iLabel" spellcheck="false" placeholder="${doc().type === 'state' ? 'login ok, logout…' : threads ? 'put(message), interrupt()…' : arch ? 'HTTPS, JDBC, publishes…' : ''}" value="${esc(e.label || '')}"></label>
+    ${doc().type === 'architecture' ? `<div class="two"><label class="fld"><span>Protocol</span><input class="in" id="iProto" spellcheck="false" placeholder="TLS 1.3, HTTPS, JDBC…" value="${esc(e.protocol || '')}"></label><label class="fld"><span>Port</span><input class="in" id="iPort" spellcheck="false" placeholder="TCP 9099" value="${esc(e.port || '')}"></label></div>` : ''}
     <div class="two"${arch ? ' hidden' : ''}><label class="fld"><span>Source end</span><input class="in" id="iFM" list="multList" spellcheck="false" placeholder="1" value="${esc(e.fromMult || '')}"></label>
     <label class="fld"><span>Target end</span><input class="in" id="iTM" list="multList" spellcheck="false" placeholder="0..*" value="${esc(e.toMult || '')}"></label></div>
     <datalist id="multList"><option value="1"><option value="0..1"><option value="*"><option value="1..*"><option value="0..*"></datalist>
@@ -295,6 +301,9 @@ function edgeInspector(e: REdge): void {
     pushUndo(); e.type = t.dataset.t as EdgeType; S.edgeMode = e.type as typeof S.edgeMode; hooks.updateEdgeBtn(); changed(); buildInspector();
   };
   bindText($<HTMLInputElement>('#iLabel'), v => { e.label = v; });
+  const pr = $<HTMLInputElement>('#iProto'), po = $<HTMLInputElement>('#iPort');
+  if (pr) bindText(pr, v => { e.protocol = v; if (!v) delete e.protocol; });
+  if (po) bindText(po, v => { e.port = v; if (!v) delete e.port; });
   bindText($<HTMLInputElement>('#iFM'), v => { e.fromMult = v; });
   bindText($<HTMLInputElement>('#iTM'), v => { e.toMult = v; });
 }
