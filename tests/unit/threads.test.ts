@@ -27,12 +27,12 @@ describe('thread diagram model', () => {
   it('stores thread types once per project and lanes, steps, shared objects and arrows per diagram (format 3)', () => {
     expect(p.threads.map(t => t.name).sort()).toEqual(['Swing EDT', 'accept loop', 'client reader', 'client writer', 'main', 'main', 'reader', 'writer']);
     const raw = JSON.parse(serializeProject(p));
-    expect(raw.schemaVersion).toBe(4);   // the example project now also holds sequence and state diagrams
+    expect(raw.schemaVersion).toBe(5);   // the example project also holds sequence and state diagrams and a thread group
     const q = reopen(p);
     const d = q.diagrams.find(x => x.id === 'chat-threads')!;
     expect(d.lanes).toHaveLength(4);
     expect(d.nodes.filter(n => n.role === 'step')).toHaveLength(6);
-    expect(d.nodes.find(n => n.id === 'o-queue')).toMatchObject({ role: 'shared', badge: 'concurrent', owner: 'writer', member: 'messageQueue : BlockingQueue' });
+    expect(d.nodes.find(n => n.id === 'o-queue')).toMatchObject({ role: 'shared', badge: 'concurrent', member: 'messageQueue : BlockingQueue' });
     expect(d.nodes.find(n => n.id === 's-run')).toMatchObject({ role: 'step', laneId: 'reader', member: 'run()' });
     expect(d.links.find(l => l.id === 'i1')).toMatchObject({ instance: true, from: 's-handle~A', to: 'o-queue~B', type: 'queue' });
     expect(toDoc(q, d)).toEqual(toDoc(p, p.diagrams.find(x => x.id === 'chat-threads')!));
@@ -75,8 +75,12 @@ describe('thread-safety', () => {
     node(x, 'o-registry').badge = null;
     // one lane, but "1 per client": that is many threads
     expect(sharedStatus(x, node(x, 'o-registry'))).toMatchObject({ cls: 'bd-warn', text: 'no thread-safety' });
+    // the queue is used by the reader and the writer of the same connection: two threads, so not confined
+    node(x, 'o-queue').badge = 'confined';
+    expect(sharedStatus(x, node(x, 'o-queue')).cls).toBe('bd-warn');
+    // ClientHandler.user belongs to one connection and only its reader uses it: confined is right
     node(x, 'o-user').badge = 'confined';
-    expect(sharedStatus(x, node(x, 'o-user')).cls).toBe('bd-warn');
+    expect(sharedStatus(x, node(x, 'o-user')).cls).toBe('bd-confined');
   });
 
   it('an object only one thread uses needs no badge', () => {
@@ -93,9 +97,13 @@ describe('instance view', () => {
   it('shows each "1 per client" lane twice, with its steps and owned objects, and leaves single lanes alone', () => {
     const { v } = view();
     const lanes = v.nodes.filter(n => n.kind === 'lane').sort((a, b) => a.x - b.x).map(n => n.name);
-    expect(lanes).toEqual(['main', 'accept loop', 'client reader A', 'client reader B', 'client writer A', 'client writer B']);
+    expect(lanes).toEqual(['main', 'accept loop', 'client reader', 'client writer', 'client reader', 'client writer']);
+    // the whole group is shown twice, named by its instance names
+    expect(v.nodes.filter(n => n.kind === 'tgroup').map(n => computeGeom(v).get(n.id)!.tg!.info)).toEqual(['client connection · Alice', 'client connection · Bob']);
     expect(v.nodes.filter(n => n.base === 's-handle').map(n => [n.id, n.lane])).toEqual([['s-handle~A', 'reader~A'], ['s-handle~B', 'reader~B']]);
-    expect(v.nodes.filter(n => n.base === 'o-queue').map(n => n.owner)).toEqual(['writer~A', 'writer~B']);
+    expect(v.nodes.filter(n => n.base === 'o-queue').map(n => n.tgroup)).toEqual(['conn~A', 'conn~B']);
+    expect(v.nodes.filter(n => n.base === 'o-user')).toHaveLength(2);
+    expect(v.nodes.filter(n => n.base === 'o-registry')).toHaveLength(0);   // shared across connections: shown once
     expect(v.nodes.find(n => n.id === 'o-registry')).toBeTruthy();
     // lanes do not overlap
     const boxes = v.nodes.filter(n => n.kind === 'lane').map(n => [n.x, n.x + (n.w || 0)]).sort((a, b) => a[0] - b[0]);
@@ -126,32 +134,46 @@ describe('instance view', () => {
 describe('drawing and export', () => {
   it('draws stacked headers for "per X" lanes, steps with their lane colour, badges and hand-off styles', () => {
     const x = chatServerDoc(), geom = computeGeom(x);
-    node(x, 'o-user').badge = null;
+    node(x, 'o-registry').badge = null;   // every connection's reader uses it
     const svg = renderWorld({ doc: x, geom, interactive: false });
-    expect((svg.match(/class="ln-card"/g) || []).length).toBe(4);                       // two per-client lanes, two cards each
+    expect((svg.match(/class="ln-card"/g) || []).length).toBe(2);                       // the per-client group's header; its lanes do not repeat it
+    expect(svg).toContain('>client connection · 1 per client<');
     expect(svg).toContain('class="nd k-step lc-green"');
     expect(svg).toContain('>concurrent collection<');
     expect(svg).toContain('>no thread-safety<');
     expect(svg).toContain('stroke-dasharray="2 3"');                                     // signal
     expect(svg).toContain('class="ed-icon"');
     expect(svg).toContain('SHARED OBJECTS');
-    expect(svg).toContain('>1 per client<'.replace('>1', '>virtual · 1'));
+    expect(svg).toContain('>virtual<');   // a lane in the group shows its kind, not the group's multiplicity
   });
 
   it('exports a Mermaid flowchart: a subgraph per lane, one for shared objects, a style per arrow', () => {
     const x = chatServerDoc(), geom = computeGeom(x);
     const m = toMermaidThreads(x, geom);
     expect(m.startsWith('flowchart LR')).toBe(true);
-    expect(m).toContain('subgraph L3["client reader<br/>virtual · 1 per client"]');
+    expect(m).toContain('subgraph G1["client connection · 1 per client"]');
+    expect(m).toContain('    subgraph L3["client reader<br/>virtual"]');
     expect(m).toContain('subgraph SHARED["Shared objects"]');
     expect(m).toContain('S4["ClientHandler.run()"]');
-    expect(m).toContain('O2(["SocketWriter<br/>messageQueue : BlockingQueue<br/>one per client writer<br/>[concurrent collection]"])');
-    expect(m).toContain('S5 ==>|"queue: put(message)"| O2');
-    expect(m).toContain('O2 -.->|"reads: take()"| S6');                                   // reads point from the object to the thread
-    expect(m).toContain('S5 <-.->|"reads / writes: register, look up"| O1');
+    expect(m).toContain('    O1(["SocketWriter<br/>messageQueue : BlockingQueue<br/>[concurrent collection]"])');
+    expect(m).toContain('S5 ==>|"queue: put(message)"| O1');
+    expect(m).toContain('O1 -.->|"reads: take()"| S6');                                   // reads point from the object to the thread
+    expect(m).toContain('S5 <-.->|"reads / writes: register, look up"| O3');
     expect(m).toContain('S1 -->|"spawn: new Thread"| L2'.replace('S1', 'S2'));
     expect(m).toContain('style L3 fill:#E6F3EC,stroke:#9ACDB4');
     expect(m).not.toContain('~');
+  });
+});
+
+describe('files from before thread groups', () => {
+  it('a format 4 file without groups opens, and its lanes keep their own multiplicity', () => {
+    const raw = JSON.parse(serializeProject(threadExamplesProject()));
+    raw.schemaVersion = 4;
+    for (const d of raw.project.diagrams) delete d.tgroups;
+    const q = readProjectFile(raw);
+    expect(q.diagrams.every(d => Array.isArray(d.tgroups) && d.tgroups.length === 0)).toBe(true);
+    const client = toDoc(q, q.diagrams.find(d => d.id === 'client-threads')!), g = computeGeom(client);
+    expect(g.get('creader')!.lane!.info).toBe('virtual · 1 per app');
   });
 });
 

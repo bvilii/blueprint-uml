@@ -40,7 +40,8 @@ export const ARCH_ICONS: Record<import('../model/types').ArchKind, string> = {
 };
 
 /** thread diagram tools */
-export const THREAD_ICONS: Record<'lane' | 'step' | 'shared' | 'inst' | 'participant' | 'state' | 'initial' | 'final', string> = {
+export const THREAD_ICONS: Record<'lane' | 'step' | 'shared' | 'inst' | 'participant' | 'state' | 'initial' | 'final' | 'tgroup', string> = {
+  tgroup: svg(`<rect x="1.5" y="1.5" width="13" height="13" rx="2" ${S} stroke-dasharray="2.4 1.6"/><rect x="4" y="5" width="3.2" height="7.5" rx=".6" ${S}/><rect x="8.8" y="5" width="3.2" height="7.5" rx=".6" ${S}/>`),
   participant: svg(`<rect x="3" y="1.5" width="10" height="4.5" rx="1" ${S}/><path d="M8 6v8.5" ${S} stroke-dasharray="1.6 1.4"/>`),
   state: svg(`<rect x="1.5" y="4" width="13" height="8" rx="4" ${S}/>`),
   initial: svg(`<circle cx="8" cy="8" r="4.5" fill="currentColor"/>`),

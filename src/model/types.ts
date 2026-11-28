@@ -115,6 +115,16 @@ export interface DiagramNode {
   /** a shared object whose access arrows are folded into a "used by" list */
   collapsed?: boolean;
 }
+/**
+ * Phase 3.1: a thread group on a thread diagram, e.g. "client connection · 1 per client" holding the
+ * reader and writer lanes. What sits inside it (lanes, steps, shared objects) belongs to one instance
+ * of the group; the group's multiplicity replaces the lanes' own. `instances` names the two examples
+ * shown in instance view (stored arrows keep using ~A / ~B).
+ */
+export interface DiagramThreadGroup {
+  id: string; name: string; multiplicity: Multiplicity; of: string; color: GroupColor;
+  instances: [string, string]; x: number; y: number; w: number; h: number; z?: number;
+}
 /** A lane: one thread type placed on a thread diagram. */
 export interface DiagramLane { id: string; threadId: string; x: number; y: number; w: number; h: number; z?: number }
 /** A hand-off or an access arrow on a thread diagram. Instance arrows join example instances ("id~A"). */
@@ -145,6 +155,8 @@ export interface Diagram {
   groups: DiagramGroup[];
   /** Phase 3: thread lanes and the arrows between lanes, steps and shared objects. */
   lanes: DiagramLane[];
+  /** Phase 3.1: thread groups (lanes and objects belong to the group they sit in) */
+  tgroups: DiagramThreadGroup[];
   links: DiagramLink[];
   /** Phase 4: sequence diagrams (participants and rows) and state diagrams (states; transitions are links) */
   participants: SeqParticipant[];
@@ -172,8 +184,9 @@ export interface Project {
 export const FILE_FORMAT = 'blueprint-project';
 /** 2: architecture elements (component, container, …) and arrows (flow, async).
  *  3: thread types, lanes, steps, shared objects and thread arrows.
- *  4: sequence diagrams (participants, messages, frames) and state diagrams. */
-export const SCHEMA_VERSION = 4;
+ *  4: sequence diagrams (participants, messages, frames) and state diagrams.
+ *  5: thread groups. */
+export const SCHEMA_VERSION = 5;
 
 export const CLASS_KINDS: ClassKind[] = ['class', 'interface', 'abstract', 'enum', 'record'];
 export const ARCH_KINDS: ArchKind[] = ['component', 'container', 'database', 'external', 'person', 'machine'];

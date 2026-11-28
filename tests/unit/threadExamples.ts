@@ -7,31 +7,36 @@ import type { Project } from '../../src/model/types';
 
 const W = 250, GAP = 30, H = 560;
 type LaneSpec = { id: string; name: string; tkind: RNode['tkind']; multi: RNode['multi']; of?: string; color: RNode['color']; startedBy: string; endsWhen: string };
-const lane = (i: number, s: LaneSpec): RNode => ({ ...s, kind: 'lane', threadId: 't-' + s.id, of: s.of || '', x: i * (W + GAP), y: 0, w: W, h: H });
-const step = (id: string, laneIx: number, row: number, cls: string, method: string): RNode => ({ id, kind: 'step', elementId: 'e-' + cls, name: cls, member: method, x: laneIx * (W + GAP) + 20, y: 110 + row * 80 });
+const lane = (i: number, s: LaneSpec, y = 0, h = H): RNode => ({ ...s, kind: 'lane', threadId: 't-' + s.id, of: s.of || '', x: i * (W + GAP), y, w: W, h });
+const step = (id: string, laneIx: number, row: number, cls: string, method: string, top = 0): RNode => ({ id, kind: 'step', elementId: 'e-' + cls, name: cls, member: method, x: laneIx * (W + GAP) + 20, y: top + 110 + row * 80 });
 const shared = (id: string, row: number, cls: string, member: string, badge: RNode['badge'], owner: string | null = null, x = 4 * (W + GAP) + 100): RNode =>
   ({ id, kind: 'shared', elementId: 'e-' + cls, name: cls, member, badge, owner, x, y: 80 + row * 150 });
 const link = (id: string, type: REdge['type'], from: string, to: string, label = '', instance = false): REdge =>
   ({ id, type, from, to, label, fromMult: '', toMult: '', ...(instance ? { instance: true } : {}) });
 
-/** Example 1: the chat server */
+/** Example 1: the chat server. A "client connection" group (1 per client) holds the reader and writer
+ *  lanes and the objects each connection has for itself; ClientRegistry is shared by all of them. */
 export function chatServerDoc(): Doc {
+  const T = 60, LH = 430;   // lanes start under the group's header
   return {
     id: 'chat-threads', name: 'Server threads', type: 'threads', routing: 'ortho', view: null, updated: 2,
     nodes: [
-      lane(0, { id: 'main', name: 'main', tkind: 'platform', multi: 'app', color: 'gray', startedBy: 'java Main', endsWhen: 'the server shuts down' }),
-      lane(1, { id: 'accept', name: 'accept loop', tkind: 'platform', multi: 'app', color: 'blue', startedBy: 'ServerController.startServer()', endsWhen: 'the server socket closes' }),
-      lane(2, { id: 'reader', name: 'client reader', tkind: 'virtual', multi: 'per', of: 'client', color: 'green', startedBy: 'the accept loop, per connection', endsWhen: 'the client disconnects' }),
-      lane(3, { id: 'writer', name: 'client writer', tkind: 'virtual', multi: 'per', of: 'client', color: 'violet', startedBy: 'its client reader', endsWhen: 'its reader interrupts it' }),
-      step('s-main', 0, 0, 'Main', 'main()'),
-      step('s-start', 0, 1, 'ServerController', 'startServer()'),
-      step('s-accept', 1, 0, 'ServerController', 'acceptClientLoop()'),
-      step('s-run', 2, 0, 'ClientHandler', 'run()'),
-      step('s-handle', 2, 1, 'MessageController', 'handleMessage()'),
-      step('s-write', 3, 0, 'SocketWriter', 'run()'),
-      shared('o-registry', 0, 'ClientRegistry', 'clients : ConcurrentHashMap', 'concurrent'),
-      shared('o-queue', 1, 'SocketWriter', 'messageQueue : BlockingQueue', 'concurrent', 'writer'),
-      shared('o-user', 2.4, 'ClientHandler', 'user : User', 'volatile'),
+      { id: 'conn', kind: 'tgroup', name: 'client connection', multi: 'per', of: 'client', color: 'gray', instances: ['Alice', 'Bob'], x: 2 * (W + GAP) - 20, y: 0, w: 2 * W + GAP + 40, h: 720 },
+      lane(0, { id: 'main', name: 'main', tkind: 'platform', multi: 'app', color: 'gray', startedBy: 'java Main', endsWhen: 'the server shuts down' }, T, LH),
+      lane(1, { id: 'accept', name: 'accept loop', tkind: 'platform', multi: 'app', color: 'blue', startedBy: 'ServerController.startServer()', endsWhen: 'the server socket closes' }, T, LH),
+      lane(2, { id: 'reader', name: 'client reader', tkind: 'virtual', multi: 'app', color: 'green', startedBy: 'the accept loop, per connection', endsWhen: 'the client disconnects' }, T, LH),
+      lane(3, { id: 'writer', name: 'client writer', tkind: 'virtual', multi: 'app', color: 'violet', startedBy: 'its client reader', endsWhen: 'its reader interrupts it' }, T, LH),
+      step('s-main', 0, 0, 'Main', 'main()', T),
+      step('s-start', 0, 1, 'ServerController', 'startServer()', T),
+      step('s-accept', 1, 0, 'ServerController', 'acceptClientLoop()', T),
+      step('s-run', 2, 0, 'ClientHandler', 'run()', T),
+      step('s-handle', 2, 1, 'MessageController', 'handleMessage()', T),
+      step('s-write', 3, 0, 'SocketWriter', 'run()', T),
+      // each connection's own objects, inside the group
+      { ...shared('o-queue', 0, 'SocketWriter', 'messageQueue : BlockingQueue', 'concurrent', null, 2 * (W + GAP) + 10), y: 530 },
+      { ...shared('o-user', 0, 'ClientHandler', 'user : User', 'volatile', null, 3 * (W + GAP) + 30), y: 530 },
+      // shared by every connection
+      shared('o-registry', 0, 'ClientRegistry', 'clients : ConcurrentHashMap', 'concurrent', null, 4 * (W + GAP) + 100),
     ],
     edges: [
       link('h1', 'spawn', 's-start', 'accept', 'new Thread'),
@@ -44,8 +49,8 @@ export function chatServerDoc(): Doc {
       link('a3', 'reads', 's-write', 'o-queue', 'take()'),
       link('a4', 'writes', 's-run', 'o-user', 'on login'),
       link('a5', 'reads', 's-handle', 'o-user', ''),
-      // instance view: client A's reader puts a chat message into client B's writer queue
-      link('i1', 'queue', 's-handle~A', 'o-queue~B', 'chat message to B', true),
+      // instance view: Alice's reader puts a chat message into Bob's writer queue
+      link('i1', 'queue', 's-handle~A', 'o-queue~B', 'chat message to Bob', true),
     ],
     groups: [],
   };

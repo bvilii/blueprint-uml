@@ -1,5 +1,5 @@
 import type { RNode } from '../core/doc';
-import { bbox, computeGeom, contents, GTAB, nodeGeom, visibleGroups } from '../core/geometry';
+import { TG_HEAD as GROUP_HEAD, bbox, computeGeom, contents, GTAB, nodeGeom, visibleGroups } from '../core/geometry';
 import { diagramBox, renderWorld, type RenderCtx } from '../core/render';
 import { uid } from '../model/ids';
 import { EDGE_TYPES_FOR, GCOLORS, NODE_KINDS_FOR, clamp } from '../core/vocab';
@@ -107,7 +107,7 @@ export function addNode(kind: RNode['kind'], at?: [number, number]): RNode | nul
   if (doc().type === 'sequence') { seqAdd(kind as string); return null; }
   pushUndo();
   const p = at || centerWorld();
-  if (kind === 'lane' || kind === 'step' || kind === 'shared') return addThreadPart(kind, at);
+  if (kind === 'lane' || kind === 'step' || kind === 'shared' || kind === 'tgroup') return addThreadPart(kind, at);
   const names: Record<string, string> = {
     class: 'NewClass', interface: 'NewInterface', abstract: 'AbstractClass', enum: 'NewEnum', record: 'NewRecord',
     component: 'Component', container: 'Container', database: 'Database', external: 'External system', person: 'User', machine: 'Server',
@@ -129,13 +129,26 @@ export function addNode(kind: RNode['kind'], at?: [number, number]): RNode | nul
 const lineTypes = () => EDGE_TYPES_FOR[doc().type || 'class'];
 const plainLine = (): EdgeType => (doc().type === 'architecture' ? 'flow' : 'assoc');
 /** lanes line up to the right of the last lane; a step goes into the selected lane; shared objects sit to the right of the lanes */
-function addThreadPart(kind: 'lane' | 'step' | 'shared', at?: [number, number]): RNode {
+function addThreadPart(kind: 'lane' | 'step' | 'shared' | 'tgroup', at?: [number, number]): RNode {
   const d = doc(), lanes = d.nodes.filter(n => n.kind === 'lane');
   const geo = (n: RNode) => S.geom.get(n.id) || nodeGeom(n, d);
   const right = lanes.length ? Math.max(...lanes.map(l => geo(l).x + geo(l).w)) : null;
   const top = lanes.length ? Math.min(...lanes.map(l => l.y)) : null;
   const c = centerWorld();
   let n: RNode;
+  if (kind === 'tgroup') {
+    // wraps the selected lanes (and what sits in them), or starts empty: drag lanes into it
+    const picked = lanes.filter(l => S.selN.has(l.id));
+    n = { id: uid(), kind, name: 'connection', multi: 'per', of: 'client', color: 'gray', instances: ['A', 'B'], x: 0, y: 0, w: 600, h: 620 };
+    if (picked.length) {
+      const b = bbox(picked, S.geom)!;
+      Object.assign(n, { x: b.x1 - 20, y: b.y1 - GROUP_HEAD - 16, w: b.x2 - b.x1 + 40, h: b.y2 - b.y1 + GROUP_HEAD + 36 });
+    } else { const [x, y] = at || (right != null ? [right + 40, top! - GROUP_HEAD - 16] : [c[0] - 300, c[1] - 310]); n.x = Math.round(x / 10) * 10; n.y = Math.round(y / 10) * 10; }
+    d.nodes.unshift(n);   // behind the lanes
+    S.selN = new Set([n.id]); S.selE.clear(); S.selG.clear();
+    changed(); hooks.buildInspector(true);
+    return n;
+  }
   if (kind === 'lane') {
     const used = new Set(lanes.map(l => l.color));
     n = { id: uid(), kind, threadId: uid(), name: 'New thread', tkind: 'platform', multi: 'app', of: '', color: GCOLORS.find(x => !used.has(x)) || 'blue', startedBy: '', endsWhen: '', w: 240, h: 480, x: 0, y: 0 };

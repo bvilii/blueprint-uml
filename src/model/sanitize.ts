@@ -100,6 +100,11 @@ export function sanitizeProject(p: Project): Project {
     const lanes = (Array.isArray(d.lanes) ? d.lanes : []).filter((l: any) => l && typeof l === 'object' && thr.ref(l.threadId)).map((l: any) => ({
       id: ids.define(l.id), threadId: thr.ref(l.threadId)!, x: num(l.x), y: num(l.y), w: Math.max(120, num(l.w, 240)), h: Math.max(120, num(l.h, 480)), ...(l.z != null ? { z: num(l.z) } : {}),
     }));
+    const tgroups = (Array.isArray(d.tgroups) ? d.tgroups : []).filter((t: any) => t && typeof t === 'object').map((t: any) => ({
+      id: ids.define(t.id), name: str(t.name), multiplicity: oneOf(t.multiplicity, MULTIPLICITIES, 'per'), of: str(t.of), color: safeGroupColor(t.color),
+      instances: [str(Array.isArray(t.instances) ? t.instances[0] : '') || 'A', str(Array.isArray(t.instances) ? t.instances[1] : '') || 'B'] as [string, string],
+      x: num(t.x), y: num(t.y), w: Math.max(160, num(t.w, 600)), h: Math.max(120, num(t.h, 600)), ...(t.z != null ? { z: num(t.z) } : {}),
+    }));
     const nodes = (d.nodes as any[]).filter(n => n && typeof n === 'object' && els.ref(n.elementId)).map(n => ({
       id: ids.define(n.id), elementId: els.ref(n.elementId)!, x: num(n.x), y: num(n.y), ...(n.z != null ? { z: num(n.z) } : {}), ...(n.linkTo != null ? { linkTo: str(n.linkTo) } : {}),
       ...(n.role === 'step' || n.role === 'shared' ? {
@@ -174,7 +179,7 @@ export function sanitizeProject(p: Project): Project {
       folderId: d.folderId == null ? null : folders.ref(d.folderId), updated: num(d.updated, Date.now()),
       view: v && typeof v === 'object' && Number.isFinite(Number(v.k)) && Number(v.k) > 0 ? { x: num(v.x), y: num(v.y), k: num(v.k, 1) } : null,
       settings: { routing: d.settings?.routing === 'straight' ? 'straight' : 'ortho', showGroups: d.settings?.showGroups !== false },
-      nodes, notes, edges, noteLinks, groups, lanes, links, participants, states,
+      nodes, notes, edges, noteLinks, groups, lanes, tgroups, links, participants, states,
       messages,
       frames: Array.isArray(d.frames) ? d.frames : [],
       ...(d.sample ? { sample: true } : {}),

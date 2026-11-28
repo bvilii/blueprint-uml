@@ -64,12 +64,12 @@ export function initPointer(): void {
       if (ev.shiftKey || ev.ctrlKey || ev.metaKey) { S.selN.has(id) ? S.selN.delete(id) : S.selN.add(id); }
       else if (!S.selN.has(id)) { S.selN = new Set([id]); S.selE.clear(); S.selG.clear(); }
       const orig = new Map<string, Pt>(); S.selN.forEach(i => { const n = nodeById(i); if (n) orig.set(i, [n.x, n.y]); });
-      // a lane carries the steps and notes inside it
+      // a lane carries the steps and notes inside it; a thread group carries its lanes and everything in them
       S.selN.forEach(i => {
-        const l = nodeById(i), lg = l?.kind === 'lane' ? S.geom.get(i) : null;
+        const l = nodeById(i), lg = l?.kind === 'lane' || l?.kind === 'tgroup' ? S.geom.get(i) : null;
         if (!lg) return;
         doc().nodes.forEach(o => {
-          if (o.kind !== 'step' && o.kind !== 'note' && o.kind !== 'shared') return;
+          if (o.kind !== 'step' && o.kind !== 'note' && o.kind !== 'shared' && !(l!.kind === 'tgroup' && o.kind === 'lane')) return;
           const g = S.geom.get(o.id); if (!g) return;
           const cx = g.x + g.w / 2, cy = g.y + g.h / 2;
           if (cx > lg.x && cx < lg.x + lg.w && cy > lg.y && cy < lg.y + lg.h) orig.set(o.id, [o.x, o.y]);
@@ -303,9 +303,9 @@ function dragTo(clientX: number, clientY: number, alt: boolean): void {
     const dx = p[0] - drag.start[0], dy = p[1] - drag.start[1];
     if (!drag.moved) { if (Math.hypot(dx, dy) * S.view.k < 2) return; pushUndo(drag.snap); drag.moved = true; }
     const r = (v: number) => alt ? Math.round(v) : Math.round(v / 10) * 10;
-    if (n.kind === 'lane') {
+    if (n.kind === 'lane' || n.kind === 'tgroup') {
       // a lane keeps room for its header and at least one step
-      const head = S.geom.get(n.id)?.lane?.headH || 60;
+      const head = S.geom.get(n.id)?.lane?.headH || S.geom.get(n.id)?.tg?.headH || 60;
       n.w = Math.max(LANE_MIN_W, r(drag.w0 + dx)); n.h = Math.max(head + 60, r(drag.h0 + dy));
       render(); return;
     }

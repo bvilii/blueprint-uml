@@ -19,6 +19,8 @@ export interface Geom {
   /** steps and shared objects: their text lines */
   step?: { cls: string; method: string };
   shared?: { name: string; member: string; owner: string; usedBy: NoteLine[] };
+  /** thread groups: the header line */
+  tg?: { headH: number; info: string };
 }
 
 export const LANE_MIN_W = 160;
@@ -102,7 +104,12 @@ function archGeom(n: RNode & { kind: ArchKind }): Geom {
   return { x: n.x, y: n.y, w, h: Math.ceil(h / 2) * 2, arch: { kindLine, desc, nameY, kindY, descY, depth } };
 }
 
+export const TG_HEAD = 40;
+/** the header of a thread group: its name and how many, or the instance's name in instance view */
+export const tgroupInfo = (n: RNode): string => (n.inst ? `${n.name || 'group'} · ${n.instances?.[n.inst === 'A' ? 0 : 1] || n.inst}` : `${n.name || 'group'} · ${multiplicityText(n)}`);
+
 export function nodeGeom(n: RNode, doc?: Doc): Geom {
+  if (n.kind === 'tgroup') return { x: n.x, y: n.y, w: Math.max(200, n.w || 600), h: Math.max(TG_HEAD + 80, n.h || 600), tg: { headH: TG_HEAD, info: tgroupInfo(n) } };
   if (n.kind === 'state') return { x: n.x, y: n.y, w: Math.ceil(Math.max(120, tw(n.name || 'State', F_SNAME) + 44) / 10) * 10, h: 46 };
   if (n.kind === 'initial') return { x: n.x, y: n.y, w: 22, h: 22 };
   if (n.kind === 'final') return { x: n.x, y: n.y, w: 28, h: 28 };
@@ -170,8 +177,18 @@ export function computeGeom(doc: Doc): Map<string, Geom> {
   return geom;
 }
 
-/** a step belongs to the lane its centre sits in (the frontmost one, if lanes overlap) */
+/** a step belongs to the lane its centre sits in (the frontmost one, if lanes overlap); lanes, steps, shared objects and notes to the thread group they sit in */
 export function assignLanes(doc: Doc, geom: Map<string, Geom>): void {
+  const groups = doc.nodes.filter(n => n.kind === 'tgroup');
+  for (const n of doc.nodes) {
+    if (n.kind === 'tgroup' || !['lane', 'step', 'shared', 'note'].includes(n.kind)) continue;
+    const g = geom.get(n.id)!, cx = g.x + g.w / 2, cy = g.y + g.h / 2;
+    let found: string | null = null, area = Infinity;
+    for (const t of groups) { const tg = geom.get(t.id)!; if (cx > tg.x && cx < tg.x + tg.w && cy > tg.y && cy < tg.y + tg.h && tg.w * tg.h < area) { found = t.id; area = tg.w * tg.h; } }
+    if (found) n.tgroup = found; else delete n.tgroup;
+    // a lane in a group does not repeat the group's multiplicity
+    if (n.kind === 'lane' && found && g.lane) g.lane.info = KIND_WORD[n.tkind || 'platform'];
+  }
   const lanes = doc.nodes.filter(n => n.kind === 'lane');
   if (!lanes.length && !doc.nodes.some(n => n.kind === 'step')) return;
   for (const n of doc.nodes) {
@@ -184,7 +201,8 @@ export function assignLanes(doc: Doc, geom: Map<string, Geom>): void {
 }
 /** the area the shared objects sit in (drawn as a dashed frame behind them) */
 export function sharedZone(doc: Doc, geom: Map<string, Geom>): Box | null {
-  const shared = doc.nodes.filter(n => n.kind === 'shared');
+  // objects inside a thread group belong to one instance of it: only the others are in the shared zone
+  const shared = doc.nodes.filter(n => n.kind === 'shared' && !n.tgroup);
   const b = bbox(shared, geom);
   return b ? { x1: b.x1 - 22, y1: b.y1 - 40, x2: b.x2 + 22, y2: b.y2 + 22 } : null;
 }

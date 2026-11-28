@@ -182,27 +182,39 @@ export function toMermaidThreads(doc: Doc, geom: Map<string, Geom>): string {
   const shared = doc.nodes.filter(n => n.kind === 'shared');
   shared.forEach((n, i) => { ids[n.id] = 'O' + (i + 1); });
   const warn: string[] = [];
-  for (const l of lanes) {
-    L.push(`  subgraph ${ids[l.id]}["${mq(l.name || 'thread')}<br/>${mq(laneInfo(l))}"]`);
-    L.push('    direction TB');
+  const object = (o: RNode, ind: string) => {
+    const st = sharedStatus(doc, o), g = geom.get(o.id)?.shared;
+    const parts = [mq(o.name || 'Object')];
+    if (o.member) parts.push(mq(o.member));
+    if (g?.owner) parts.push(mq(g.owner));
+    parts.push(mq(st.cls === 'bd-warn' ? '⚠ ' + st.text : '[' + st.text + ']'));
+    L.push(`${ind}${ids[o.id]}(["${parts.join('<br/>')}"])`);
+    if (st.cls === 'bd-warn') warn.push(ids[o.id]);
+  };
+  const lane = (l: RNode, ind: string) => {
+    // a lane in a group does not repeat the group's multiplicity
+    L.push(`${ind}subgraph ${ids[l.id]}["${mq(l.name || 'thread')}<br/>${mq(geom.get(l.id)?.lane?.info || laneInfo(l))}"]`);
+    L.push(`${ind}  direction TB`);
     const steps = doc.nodes.filter(n => n.kind === 'step' && n.lane === l.id).sort((a, b) => a.y - b.y);
-    for (const s of steps) L.push(`    ${ids[s.id]}["${mq((s.name || 'Class') + (s.member ? '.' + s.member : ''))}"]`);
+    for (const s of steps) L.push(`${ind}  ${ids[s.id]}["${mq((s.name || 'Class') + (s.member ? '.' + s.member : ''))}"]`);
+    L.push(`${ind}end`);
+    L.push(`${ind}style ${ids[l.id]} ${LANE_STYLE[l.color || 'blue'] || LANE_STYLE.blue}`);
+  };
+  // thread groups: a subgraph holding their lanes and their own objects
+  doc.nodes.filter(n => n.kind === 'tgroup').sort((a, b) => a.x - b.x).forEach((t, i) => {
+    ids[t.id] = 'G' + (i + 1);
+    L.push(`  subgraph ${ids[t.id]}["${mq(geom.get(t.id)?.tg?.info || t.name || 'group')}"]`);
+    for (const l of lanes.filter(x => x.tgroup === t.id)) lane(l, '    ');
+    for (const o of shared.filter(x => x.tgroup === t.id)) object(o, '    ');
     L.push('  end');
-    L.push(`  style ${ids[l.id]} ${LANE_STYLE[l.color || 'blue'] || LANE_STYLE.blue}`);
-  }
+  });
+  for (const l of lanes.filter(x => !x.tgroup)) lane(l, '  ');
   // steps outside every lane still appear
   for (const s of doc.nodes.filter(n => n.kind === 'step' && !n.lane)) L.push(`  ${ids[s.id]}["${mq((s.name || 'Class') + (s.member ? '.' + s.member : ''))}"]`);
-  if (shared.length) {
+  const global = shared.filter(o => !o.tgroup);
+  if (global.length) {
     L.push('  subgraph SHARED["Shared objects"]');
-    for (const o of shared) {
-      const st = sharedStatus(doc, o), g = geom.get(o.id)?.shared;
-      const parts = [mq(o.name || 'Object')];
-      if (o.member) parts.push(mq(o.member));
-      if (g?.owner) parts.push(mq(g.owner));
-      parts.push(mq(st.cls === 'bd-warn' ? '⚠ ' + st.text : '[' + st.text + ']'));
-      L.push(`    ${ids[o.id]}(["${parts.join('<br/>')}"])`);
-      if (st.cls === 'bd-warn') warn.push(ids[o.id]);
-    }
+    for (const o of global) object(o, '    ');
     L.push('  end');
   }
   for (const e of doc.edges) {

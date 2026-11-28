@@ -19,6 +19,7 @@ export const KINDS: Record<NodeKind, { label: string; stereo?: string }> = {
   lane: { label: 'Lane' },
   step: { label: 'Step' },
   shared: { label: 'Shared object' },
+  tgroup: { label: 'Thread group' },
   state: { label: 'State' },
   initial: { label: 'Start' },
   final: { label: 'End' },
@@ -84,7 +85,7 @@ export const EDGE_TYPES_FOR: Record<DiagramType, Exclude<EdgeType, 'note'>[]> = 
 export const NODE_KINDS_FOR: Record<DiagramType, NodeKind[]> = {
   class: ['class', 'interface', 'abstract', 'enum', 'record', 'note'],
   architecture: ['component', 'container', 'database', 'external', 'person', 'machine', 'note'],
-  threads: ['lane', 'step', 'shared', 'note'], sequence: ['note'], state: ['state', 'initial', 'final', 'note'],
+  threads: ['tgroup', 'lane', 'step', 'shared', 'note'], sequence: ['note'], state: ['state', 'initial', 'final', 'note'],
 };
 
 export const GCOLORS: GroupColor[] = ['blue', 'green', 'amber', 'violet', 'gray', 'lemon', 'rose', 'teal'];

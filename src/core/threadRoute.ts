@@ -29,6 +29,7 @@ const DIR: Record<Side, Pt> = { top: [0, -1], bottom: [0, 1], left: [-1, 0], rig
 export function attachBox(doc: Doc, geom: Map<string, Geom>, id: string): Box | null {
   const g = geom.get(id); if (!g) return null;
   const n = doc.nodes.find(x => x.id === id);
+  if (n?.kind === 'tgroup' && g.tg) return { x: g.x, y: g.y, w: g.w, h: g.tg.headH };
   return n?.kind === 'lane' && g.lane ? { x: g.x, y: g.y, w: g.w, h: g.lane.headH } : g;
 }
 const sidePt = (b: Box, s: Side, t: number): Pt =>

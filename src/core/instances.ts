@@ -1,5 +1,5 @@
 import type { Doc, REdge, RNode } from './doc';
-import { nodeGeom } from './geometry';
+import { computeGeom } from './geometry';
 import { INSTANCES } from '../model/types';
 
 /* ------------------------------------------------------------------------------------------------
@@ -13,52 +13,55 @@ import { INSTANCES } from '../model/types';
 const GAP = 30;
 export const instId = (id: string, i: string): string => `${id}~${i}`;
 export const baseId = (id: string): string => id.split('~')[0];
-const isMulti = (n: RNode | undefined): boolean => !!n && n.kind === 'lane' && !!n.multi && n.multi !== 'app';
+const isMulti = (n: RNode | undefined): boolean => !!n && (n.kind === 'lane' || n.kind === 'tgroup') && !!n.multi && n.multi !== 'app';
 
 /** builds the instance view of a diagram (a new Doc; the original is not changed) */
 export function expandInstances(doc: Doc): Doc {
   const d: Doc = JSON.parse(JSON.stringify(doc));
-  const geo = (n: RNode) => nodeGeom(n, d);
-  const lanes = d.nodes.filter(n => n.kind === 'lane').sort((a, b) => a.x - b.x);
-  const multi = new Set(lanes.filter(isMulti).map(l => l.id));
-  // which lane each node belongs to (steps by their lane; owned shared objects by their owner)
-  const laneOf = (n: RNode): string | null => (n.kind === 'step' ? n.lane ?? null : n.kind === 'shared' ? n.owner ?? null : n.kind === 'lane' ? n.id : null);
-
-  // make room: every multi lane gets a B copy right next to it, and everything to its right moves over
-  const shift = new Map<string, number>();
+  const geom = computeGeom(d);   // also works out which group and lane everything sits in
+  const geo = (n: RNode) => geom.get(n.id)!;
+  // the parts shown twice: thread groups that exist several times (with everything in them),
+  // and lanes outside any group that exist several times (with their steps and own objects)
+  const units = d.nodes.filter(n => (n.kind === 'tgroup' && isMulti(n)) || (n.kind === 'lane' && !n.tgroup && isMulti(n))).sort((a, b) => a.x - b.x);
+  const unitIds = new Set(units.map(u => u.id));
+  const unitOf = (n: RNode): string | null => {
+    if (unitIds.has(n.id)) return n.id;
+    if (n.tgroup && unitIds.has(n.tgroup)) return n.tgroup;
+    if (n.kind === 'step' && n.lane && unitIds.has(n.lane)) return n.lane;
+    return null;
+  };
+  // make room: every unit gets a B copy right next to it, and everything to its right moves over
+  const width = (u: RNode) => geo(u).w + GAP, start = new Map<string, number>();
   let acc = 0;
-  for (const l of lanes) {
-    shift.set(l.id, acc);
-    if (multi.has(l.id)) acc += geo(l).w + GAP;
-  }
-  const laneRight = (l: RNode) => l.x + geo(l).w;
-  const shiftAt = (x: number) => { let s = 0; for (const l of lanes) if (multi.has(l.id) && x >= laneRight(l)) s = Math.max(s, (shift.get(l.id) || 0) + geo(l).w + GAP); return s; };
+  for (const u of units) { start.set(u.id, acc); acc += width(u); }
+  const shiftAt = (x: number) => { let s = 0; for (const u of units) if (x >= u.x + geo(u).w) s = Math.max(s, start.get(u.id)! + width(u)); return s; };
+  const lanes = d.nodes.filter(n => n.kind === 'lane');
 
   const out: RNode[] = [], copies = new Map<string, string[]>();
   for (const n of d.nodes) {
-    const ln = laneOf(n);
-    const owned = ln && multi.has(ln) && n.kind !== 'shared' ? ln : null;
-    if (n.kind === 'shared' && ln && multi.has(ln)) {
-      // each thread has its own copy: A and B stacked
+    const u = unitOf(n);
+    // a shared object a lane owns (each thread has its own copy): A and B stacked in the shared zone
+    if (n.kind === 'shared' && !u && n.owner && unitIds.has(n.owner)) {
       const h = geo(n).h;
-      INSTANCES.forEach((i, k) => out.push({ ...n, id: instId(n.id, i), inst: i, base: n.id, owner: instId(ln, i), x: n.x + shiftAt(n.x), y: n.y + k * (h + 24) }));
+      INSTANCES.forEach((i, k) => out.push({ ...n, id: instId(n.id, i), inst: i, base: n.id, owner: instId(n.owner!, i), x: n.x + shiftAt(n.x), y: n.y + k * (h + 24) }));
       copies.set(n.id, INSTANCES.map(i => instId(n.id, i)));
-    } else if (owned) {
-      const l = d.nodes.find(x => x.id === owned)!, dx0 = shift.get(owned) || 0, w = geo(l).w + GAP;
-      INSTANCES.forEach((i, k) => out.push({
-        ...n, id: instId(n.id, i), inst: i, base: n.id, x: n.x + dx0 + k * w,
-        ...(n.kind === 'lane' ? { name: `${n.name || 'thread'} ${i}` } : { lane: instId(owned, i) }),
-      }));
+    } else if (u) {
+      const unit = d.nodes.find(x => x.id === u)!, dx0 = start.get(u) || 0;
+      INSTANCES.forEach((i, k) => {
+        const c: RNode = { ...n, id: instId(n.id, i), inst: i, base: n.id, x: n.x + dx0 + k * width(unit) };
+        if (n.tgroup && unitIds.has(n.tgroup)) c.tgroup = instId(n.tgroup, i);
+        if (n.kind === 'step' && n.lane && unitOf(lanes.find(l => l.id === n.lane) || n) === u) c.lane = instId(n.lane, i);
+        // a lane on its own that is shown twice is told apart by its name; in a group, the group's header names the instance
+        if (n.kind === 'lane' && n.id === u) c.name = `${n.name || 'thread'} ${i}`;
+        out.push(c);
+      });
       copies.set(n.id, INSTANCES.map(i => instId(n.id, i)));
-    } else {
-      const s = n.kind === 'lane' ? shift.get(n.id) || 0 : shiftAt(n.x);
-      out.push({ ...n, x: n.x + s });
-    }
+    } else out.push({ ...n, x: n.x + (n.kind === 'lane' || n.kind === 'tgroup' ? (start.has(n.id) ? start.get(n.id)! : shiftAt(n.x)) : shiftAt(n.x)) });
   }
   d.nodes = out;
   for (const g of d.groups) g.x += shiftAt(g.x);
 
-  // type-view arrows, repeated: between two multi ends instance by instance (A→A, B→B), otherwise fanned out
+  // type-view arrows, repeated: between two copied ends instance by instance (A→A, B→B), otherwise fanned out
   const edges: REdge[] = [];
   const ends = (id: string) => copies.get(id) || [id];
   for (const e of doc.edges) {

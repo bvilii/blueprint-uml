@@ -81,7 +81,7 @@ function nodeInspector(n: RNode, focusName?: boolean): void {
     $('#iClose').onclick = () => { S.selN.clear(); render(); buildInspector(); };
     return;
   }
-  if (n.kind === 'lane' || n.kind === 'step' || n.kind === 'shared') { threadInspector(n, focusName); return; }
+  if (n.kind === 'lane' || n.kind === 'step' || n.kind === 'shared' || n.kind === 'tgroup') { threadInspector(n, focusName); return; }
   if (n.kind === 'state' || n.kind === 'initial' || n.kind === 'final') {
     insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--k-record)">${n.kind === 'state' ? 'state' : n.kind === 'initial' ? 'start' : 'end'}</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
       ${n.kind === 'state' ? `<label class="fld"><span>Name</span><input class="in" id="iName" spellcheck="false" value="${esc(n.name || '')}"></label>` : ''}
@@ -178,13 +178,28 @@ function bindClass(n: RNode): void {
 function threadInspector(n: RNode, focusName?: boolean): void {
   const close = `<button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button>`;
   const actions = `<div class="row"><button class="btn ghost" id="iDup">Duplicate</button><button class="btn ghost danger" id="iDel">Delete</button></div>`;
-  if (n.kind === 'lane') {
-    const cur = safeColor(n.color);
+  if (n.kind === 'tgroup') {
+    const ins = n.instances || ['A', 'B'];
+    insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--muted)">thread group</span><h3></h3>${close}</div>
+      <label class="fld"><span>Name</span><input class="in" id="iName" spellcheck="false" placeholder="client connection" value="${esc(n.name || '')}"></label>
+      <div class="fld"><span>How many</span><div class="seg" id="iMulti" style="grid-template-columns:repeat(3,1fr)">${(['app', 'per', 'pool'] as const).map(k => `<button data-v="${k}" class="${(n.multi || 'per') === k ? 'on' : ''}">${MULTI_LABEL[k]}</button>`).join('')}</div></div>
+      ${n.multi === 'per' || n.multi === 'pool' ? `<label class="fld"><span>${n.multi === 'per' ? '1 per what' : 'Pool size'}</span><input class="in" id="iOf" spellcheck="false" placeholder="client, connection…" value="${esc(n.of || '')}"></label>` : ''}
+      <div class="two"><label class="fld"><span>Instance names</span><input class="in" id="iIns1" spellcheck="false" placeholder="A" value="${esc(ins[0])}"></label><label class="fld"><span>&nbsp;</span><input class="in" id="iIns2" spellcheck="false" placeholder="B" value="${esc(ins[1])}"></label></div>
+      <p class="muted" style="margin:0;font-size:12.5px">Lanes and shared objects inside the group belong to one instance of it. Instance view shows two, named here.</p>
+      ${actions}`;
+    const nm = $<HTMLInputElement>('#iName'); bindText(nm, v => { n.name = v; });
+    const of = $<HTMLInputElement>('#iOf'); if (of) bindText(of, v => { n.of = v; });
+    bindText($<HTMLInputElement>('#iIns1'), v => { n.instances = [v || 'A', n.instances?.[1] || 'B']; });
+    bindText($<HTMLInputElement>('#iIns2'), v => { n.instances = [n.instances?.[0] || 'A', v || 'B']; });
+    $('#iMulti').onclick = ev => { const b = (ev.target as Element).closest<HTMLElement>('[data-v]'); if (!b || b.dataset.v === n.multi) return; pushUndo(); n.multi = b.dataset.v as RNode['multi']; changed(); buildInspector(); };
+    if (focusName) setTimeout(() => { nm.focus(); nm.select(); }, 0);
+  } else if (n.kind === 'lane') {
+    const cur = safeColor(n.color), grp = n.tgroup ? nodeById(n.tgroup) : null;
     insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--gt-${cur})">thread</span><h3></h3>${close}</div>
       <label class="fld"><span>Name</span><input class="in" id="iName" spellcheck="false" value="${esc(n.name || '')}"></label>
       <div class="fld"><span>Kind</span><div class="seg" id="iTKind" style="grid-template-columns:repeat(4,1fr)">${(['platform', 'virtual', 'edt', 'pool'] as const).map(k => `<button data-v="${k}" class="${(n.tkind || 'platform') === k ? 'on' : ''}">${TKIND_LABEL[k]}</button>`).join('')}</div></div>
-      <div class="fld"><span>How many</span><div class="seg" id="iMulti" style="grid-template-columns:repeat(3,1fr)">${(['app', 'per', 'pool'] as const).map(k => `<button data-v="${k}" class="${(n.multi || 'app') === k ? 'on' : ''}">${MULTI_LABEL[k]}</button>`).join('')}</div></div>
-      ${n.multi === 'per' || n.multi === 'pool' ? `<label class="fld"><span>${n.multi === 'per' ? '1 per what' : 'Pool size'}</span><input class="in" id="iOf" spellcheck="false" placeholder="${n.multi === 'per' ? 'client, connection, request…' : '8, N, cores…'}" value="${esc(n.of || '')}"></label>` : ''}
+      ${grp ? `<p class="muted" id="iInGroup" style="margin:0;font-size:12.5px"></p>` : `<div class="fld"><span>How many</span><div class="seg" id="iMulti" style="grid-template-columns:repeat(3,1fr)">${(['app', 'per', 'pool'] as const).map(k => `<button data-v="${k}" class="${(n.multi || 'app') === k ? 'on' : ''}">${MULTI_LABEL[k]}</button>`).join('')}</div></div>`}
+      ${!grp && (n.multi === 'per' || n.multi === 'pool') ? `<label class="fld"><span>${n.multi === 'per' ? '1 per what' : 'Pool size'}</span><input class="in" id="iOf" spellcheck="false" placeholder="${n.multi === 'per' ? 'client, connection, request…' : '8, N, cores…'}" value="${esc(n.of || '')}"></label>` : ''}
       <div class="fld"><span>Color</span><div class="swatches" id="iTColor">${GCOLORS.map(c => `<button class="sw${c === cur ? ' on' : ''}" data-c="${c}" style="--sw:var(--gs-${c});--swb:var(--gb-${c})" title="${c[0].toUpperCase() + c.slice(1)}" aria-label="${c}"></button>`).join('')}</div></div>
       <label class="fld"><span>Started by</span><input class="in" id="iStart" spellcheck="false" placeholder="main(), accept loop, executor.submit…" value="${esc(n.startedBy || '')}"></label>
       <label class="fld"><span>Ends when</span><input class="in" id="iEnd" spellcheck="false" placeholder="the socket closes, on shutdown…" value="${esc(n.endsWhen || '')}"></label>
@@ -198,7 +213,8 @@ function threadInspector(n: RNode, focusName?: boolean): void {
       const b = (ev.target as Element).closest<HTMLElement>('[data-v]'); if (!b || b.dataset.v === n[key]) return;
       pushUndo(); (n as any)[key] = b.dataset.v; changed(); buildInspector();
     }; };
-    seg('#iTKind', 'tkind'); seg('#iMulti', 'multi');
+    seg('#iTKind', 'tkind'); if (!grp) seg('#iMulti', 'multi');
+    if (grp) $('#iInGroup').textContent = `One in each ${grp.name || 'group'} (${grp.multi === 'per' ? '1 per ' + (grp.of || 'X') : grp.multi === 'pool' ? 'pool of ' + (grp.of || 'N') : '1 per app'}): the group sets how many.`;
     $('#iTColor').onclick = ev => {
       const b = (ev.target as Element).closest<HTMLElement>('[data-c]'); if (!b || b.dataset.c === cur) return;
       pushUndo(); n.color = safeColor(b.dataset.c); changed(); buildInspector();

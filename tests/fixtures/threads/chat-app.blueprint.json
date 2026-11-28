@@ -1,6 +1,6 @@
 {
   "format": "blueprint-project",
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "savedAt": "2026-01-01T00:00:00.000Z",
   "app": "0.2.0",
   "project": {
@@ -111,8 +111,8 @@
         "id": "t-reader",
         "name": "client reader",
         "kind": "virtual",
-        "multiplicity": "per",
-        "of": "client",
+        "multiplicity": "app",
+        "of": "",
         "color": "green",
         "startedBy": "the accept loop, per connection",
         "endsWhen": "the client disconnects"
@@ -121,8 +121,8 @@
         "id": "t-writer",
         "name": "client writer",
         "kind": "virtual",
-        "multiplicity": "per",
-        "of": "client",
+        "multiplicity": "app",
+        "of": "",
         "color": "violet",
         "startedBy": "its client reader",
         "endsWhen": "its reader interrupts it"
@@ -185,8 +185,8 @@
             "id": "s-main",
             "elementId": "e-Main",
             "x": 20,
-            "y": 110,
-            "z": 4,
+            "y": 170,
+            "z": 5,
             "role": "step",
             "member": "main()",
             "laneId": "main"
@@ -195,8 +195,8 @@
             "id": "s-start",
             "elementId": "e-ServerController",
             "x": 20,
-            "y": 190,
-            "z": 5,
+            "y": 250,
+            "z": 6,
             "role": "step",
             "member": "startServer()",
             "laneId": "main"
@@ -205,8 +205,8 @@
             "id": "s-accept",
             "elementId": "e-ServerController",
             "x": 300,
-            "y": 110,
-            "z": 6,
+            "y": 170,
+            "z": 7,
             "role": "step",
             "member": "acceptClientLoop()",
             "laneId": "accept"
@@ -215,8 +215,8 @@
             "id": "s-run",
             "elementId": "e-ClientHandler",
             "x": 580,
-            "y": 110,
-            "z": 7,
+            "y": 170,
+            "z": 8,
             "role": "step",
             "member": "run()",
             "laneId": "reader"
@@ -225,8 +225,8 @@
             "id": "s-handle",
             "elementId": "e-MessageController",
             "x": 580,
-            "y": 190,
-            "z": 8,
+            "y": 250,
+            "z": 9,
             "role": "step",
             "member": "handleMessage()",
             "laneId": "reader"
@@ -235,43 +235,43 @@
             "id": "s-write",
             "elementId": "e-SocketWriter",
             "x": 860,
-            "y": 110,
-            "z": 9,
+            "y": 170,
+            "z": 10,
             "role": "step",
             "member": "run()",
             "laneId": "writer"
+          },
+          {
+            "id": "o-queue",
+            "elementId": "e-SocketWriter",
+            "x": 570,
+            "y": 530,
+            "z": 11,
+            "role": "shared",
+            "member": "messageQueue : BlockingQueue",
+            "badge": "concurrent",
+            "owner": null
+          },
+          {
+            "id": "o-user",
+            "elementId": "e-ClientHandler",
+            "x": 870,
+            "y": 530,
+            "z": 12,
+            "role": "shared",
+            "member": "user : User",
+            "badge": "volatile",
+            "owner": null
           },
           {
             "id": "o-registry",
             "elementId": "e-ClientRegistry",
             "x": 1220,
             "y": 80,
-            "z": 10,
+            "z": 13,
             "role": "shared",
             "member": "clients : ConcurrentHashMap",
             "badge": "concurrent",
-            "owner": null
-          },
-          {
-            "id": "o-queue",
-            "elementId": "e-SocketWriter",
-            "x": 1220,
-            "y": 230,
-            "z": 11,
-            "role": "shared",
-            "member": "messageQueue : BlockingQueue",
-            "badge": "concurrent",
-            "owner": "writer"
-          },
-          {
-            "id": "o-user",
-            "elementId": "e-ClientHandler",
-            "x": 1220,
-            "y": 440,
-            "z": 12,
-            "role": "shared",
-            "member": "user : User",
-            "badge": "volatile",
             "owner": null
           }
         ],
@@ -284,37 +284,55 @@
             "id": "main",
             "threadId": "t-main",
             "x": 0,
-            "y": 0,
+            "y": 60,
             "w": 250,
-            "h": 560,
-            "z": 0
+            "h": 430,
+            "z": 1
           },
           {
             "id": "accept",
             "threadId": "t-accept",
             "x": 280,
-            "y": 0,
+            "y": 60,
             "w": 250,
-            "h": 560,
-            "z": 1
+            "h": 430,
+            "z": 2
           },
           {
             "id": "reader",
             "threadId": "t-reader",
             "x": 560,
-            "y": 0,
+            "y": 60,
             "w": 250,
-            "h": 560,
-            "z": 2
+            "h": 430,
+            "z": 3
           },
           {
             "id": "writer",
             "threadId": "t-writer",
             "x": 840,
-            "y": 0,
+            "y": 60,
             "w": 250,
-            "h": 560,
-            "z": 3
+            "h": 430,
+            "z": 4
+          }
+        ],
+        "tgroups": [
+          {
+            "id": "conn",
+            "name": "client connection",
+            "multiplicity": "per",
+            "of": "client",
+            "color": "gray",
+            "instances": [
+              "Alice",
+              "Bob"
+            ],
+            "x": 540,
+            "y": 0,
+            "w": 570,
+            "h": 720,
+            "z": 0
           }
         ],
         "links": [
@@ -403,7 +421,7 @@
             "type": "queue",
             "from": "s-handle~A",
             "to": "o-queue~B",
-            "label": "chat message to B",
+            "label": "chat message to Bob",
             "z": 10,
             "instance": true
           }
@@ -549,6 +567,7 @@
             "z": 3
           }
         ],
+        "tgroups": [],
         "links": [
           {
             "id": "ch1",
@@ -621,6 +640,7 @@
         "noteLinks": [],
         "groups": [],
         "lanes": [],
+        "tgroups": [],
         "links": [],
         "participants": [
           {
@@ -879,6 +899,7 @@
         "noteLinks": [],
         "groups": [],
         "lanes": [],
+        "tgroups": [],
         "links": [
           {
             "id": "t0",
@@ -1000,6 +1021,7 @@
         "noteLinks": [],
         "groups": [],
         "lanes": [],
+        "tgroups": [],
         "links": [],
         "participants": [],
         "messages": [],

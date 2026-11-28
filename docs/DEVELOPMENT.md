@@ -42,7 +42,7 @@ A `.blueprint.json` file:
 ```jsonc
 {
   "format": "blueprint-project",
-  "schemaVersion": 4,                    // 1 = class diagrams only; 2 adds architecture; 3 adds threads; 4 adds sequence and state diagrams
+  "schemaVersion": 5,                    // 1 = class diagrams only; 2 adds architecture; 3 adds threads; 4 adds sequence and state diagrams; 5 adds thread groups
   "savedAt": "2026-11-28T14:00:00.000Z",
   "app": "0.1.0",
   "project": {
@@ -63,7 +63,7 @@ A `.blueprint.json` file:
 }
 ```
 
-Thread diagrams (format 3): `project.threads` holds thread types once per project (`name`, `kind`: platform / virtual / edt / pool, `multiplicity`: app / per / pool with `of`, `color`, `startedBy`, `endsWhen`). A thread diagram has `lanes` (`threadId` and a rectangle), steps and shared objects as `nodes` with `role: "step" | "shared"` pointing at project elements (`member` is the method or field; steps have `laneId`, shared objects have `badge` and `owner`, the lane each of whose threads has its own copy), and `links`: hand-offs (`spawn`, `queue`, `invokeLater`, `signal`, `sharedVar`, `wait`) and access arrows (`reads`, `writes`, `readwrite`). Links with `instance: true` belong to the instance view and end at `"<id>~A"` / `"<id>~B"`; `src/core/instances.ts` builds that view.
+Thread diagrams (format 3): `project.threads` holds thread types once per project (`name`, `kind`: platform / virtual / edt / pool, `multiplicity`: app / per / pool with `of`, `color`, `startedBy`, `endsWhen`). A thread diagram has `lanes` (`threadId` and a rectangle), steps and shared objects as `nodes` with `role: "step" | "shared"` pointing at project elements (`member` is the method or field; steps have `laneId`, shared objects have `badge` and `owner`, the lane each of whose threads has its own copy), and `links`: hand-offs (`spawn`, `queue`, `invokeLater`, `signal`, `sharedVar`, `wait`) and access arrows (`reads`, `writes`, `readwrite`). Thread groups (format 5) are `tgroups` (`name`, `multiplicity`, `of`, `color`, two `instances` names, a rectangle); lanes, steps and shared objects belong to the group they sit in, which then sets how many there are. Links with `instance: true` belong to the instance view and end at `"<id>~A"` / `"<id>~B"`; `src/core/instances.ts` builds that view.
 
 Sequence and state diagrams (format 4): a sequence diagram has `participants` (`kind`: element / thread / external, `ref` to a project element or thread type, so renames show everywhere) and `messages`, its rows from top to bottom: `msg` (`sync` / `async` / `return`, `from`, `to`, `label`), `note` (`over` one or two participants), and frame markers `begin` (`alt` / `loop` / `opt` with a `guard`), `else` and `end`. Activation bars are worked out when drawing (`src/core/sequence.ts`). A state diagram has `states` (`state`, `initial`, `final`) and `transition` links.
 

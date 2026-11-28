@@ -174,7 +174,7 @@ export function setInstanceView(on: boolean): void {
   document.getElementById('instBanner')?.remove();
   if (S.inst) {
     const b = document.createElement('div'); b.id = 'instBanner'; b.className = 'inst-banner'; b.setAttribute('role', 'status');
-    b.textContent = 'Instance view: two example threads per “1 per X” lane. Arrows you draw here join single instances.';
+    b.textContent = 'Instance view: two examples of each “1 per X” group or lane. Arrows you draw here join single instances.';
     $('#stage').append(b);
   }
   $('#instBtn').classList.toggle('on', S.inst);

@@ -48,6 +48,9 @@ ${archCss}
 .ak-desc{font:400 12.5px var(--f-ui);fill:var(--ink);fill-opacity:.82}
 ${laneCss}
 .ln-body{stroke-width:1.2;fill-opacity:.55}
+.tg-body{fill:none;stroke:var(--muted);stroke-width:1.4;stroke-dasharray:8 5}
+.tg-head{fill:var(--panel-2);stroke:var(--muted);stroke-width:1.2}
+.tg-name{font:600 13.5px var(--f-ui);fill:var(--ink)}
 .ln-head{fill:var(--node);stroke-width:1.2}
 .ln-card{stroke-width:1.2}
 .ln-name{font:600 14px var(--f-ui);fill:var(--ink)}
@@ -154,7 +157,7 @@ function noteGroupColor(doc: Doc, noteId: string): string | null {
 function renderNode(ctx: RenderCtx, n: RNode, g: Geom): string {
   const sel = ctx.interactive && !!ctx.selN?.has(n.id);
   const ngc = n.kind === 'note' ? noteGroupColor(ctx.doc, n.id) : null;
-  const lc = n.kind === 'lane' ? safeColor(n.color) : n.kind === 'step' ? laneColor(ctx.doc, n) : null;
+  const lc = n.kind === 'lane' || n.kind === 'tgroup' ? safeColor(n.color) : n.kind === 'step' ? laneColor(ctx.doc, n) : null;
   let s = `<g class="nd k-${esc(n.kind)}${ngc ? ' ng-' + ngc : ''}${lc ? ' lc-' + lc : ''}${sel ? ' sel' : ''}" data-node="${esc(n.id)}" transform="translate(${nm(n.x)},${nm(n.y)})">`, grip = '';
   if (n.kind === 'note') {
     const f = 12;
@@ -178,6 +181,11 @@ function renderNode(ctx: RenderCtx, n: RNode, g: Geom): string {
     s += `<circle class="st-dot" cx="${g.w / 2}" cy="${g.h / 2}" r="${g.w / 2}"/>`;
   } else if (n.kind === 'final') {
     s += `<circle class="st-ring" cx="${g.w / 2}" cy="${g.h / 2}" r="${g.w / 2 - 1}"/><circle class="st-dot" cx="${g.w / 2}" cy="${g.h / 2}" r="${g.w / 2 - 6}"/>`;
+  } else if (n.kind === 'tgroup' && g.tg) {
+    // several at once: a stack of cards behind the group's header
+    if (n.multi && n.multi !== 'app' && !n.inst) s += `<rect class="ln-card" x="8" y="8" width="${g.w}" height="${g.tg.headH}" rx="8"/><rect class="ln-card" x="4" y="4" width="${g.w}" height="${g.tg.headH}" rx="8"/>`;
+    s += `<rect class="tg-head" width="${g.w}" height="${g.tg.headH}" rx="8"/><text class="tg-name" x="14" y="25">${esc(g.tg.info)}</text>`;
+    if (sel && ctx.selN!.size === 1) grip = `<g class="rhandle" data-rhandle="${esc(n.id)}"><rect x="${g.w - 14}" y="${g.h - 14}" width="18" height="18" fill="transparent"/><path d="M${g.w - 9},${g.h + 1} L${g.w + 1},${g.h - 9} M${g.w - 4},${g.h + 1} L${g.w + 1},${g.h - 4}"/></g>`;
   } else if (n.kind === 'lane' && g.lane) {
     s += laneHead(n, g);
     if (sel && ctx.selN!.size === 1) grip = `<g class="rhandle" data-rhandle="${esc(n.id)}"><rect x="${g.w - 14}" y="${g.h - 14}" width="18" height="18" fill="transparent"/><path d="M${g.w - 9},${g.h + 1} L${g.w + 1},${g.h - 9} M${g.w - 4},${g.h + 1} L${g.w + 1},${g.h - 4}"/></g>`;
@@ -245,7 +253,7 @@ function laneHead(n: RNode, g: Geom): string {
   const L = g.lane!, w = g.w, hh = L.headH;
   let s = '';
   // several threads of this type at once: a stack of cards behind the header
-  if (n.multi && n.multi !== 'app') s += `<rect class="ln-card" x="8" y="8" width="${w}" height="${hh}" rx="6"/><rect class="ln-card" x="4" y="4" width="${w}" height="${hh}" rx="6"/>`;
+  if (n.multi && n.multi !== 'app' && !n.tgroup) s += `<rect class="ln-card" x="8" y="8" width="${w}" height="${hh}" rx="6"/><rect class="ln-card" x="4" y="4" width="${w}" height="${hh}" rx="6"/>`;
   s += `<rect class="ln-head" width="${w}" height="${hh}" rx="6"/><rect class="ln-stripe" width="${w}" height="5" rx="2.5"/>`;
   s += `<text class="ln-name" x="14" y="27">${esc(n.name || 'Thread')}</text>`;
   s += `<text class="ln-info" x="14" y="44">${esc(L.info)}</text>`;
@@ -269,7 +277,12 @@ export function sharedUse(doc: Doc, id: string): { threads: number; lanes: strin
     if (lane) lanes.set(lane.id, lane);
   }
   let threads = lanes.size;
-  for (const l of lanes.values()) if (l.multi && l.multi !== 'app' && !l.inst && me?.owner !== l.id) threads++;
+  for (const l of lanes.values()) {
+    // how many threads this lane stands for: its group's multiplicity if it has one, else its own
+    const grp = l.tgroup ? doc.nodes.find(n => n.id === l.tgroup) : null, multi = grp ? grp.multi : l.multi;
+    const sameInstance = (grp && me?.tgroup === grp.id) || me?.owner === l.id;   // the object belongs to this very instance
+    if (multi && multi !== 'app' && !l.inst && !grp?.inst && !sameInstance) threads++;
+  }
   return { threads, lanes: [...lanes.values()].map(l => l.name || 'thread') };
 }
 export function sharedStatus(doc: Doc, n: RNode): { cls: string; text: string; tip: string } {
@@ -480,7 +493,11 @@ export function renderWorld(ctx: RenderCtx): string {
   ctx.edgeRaw?.clear();
   let s = '';
   // larger frames first: a group that sits inside another is always smaller, so it is drawn (and clicked) on top, at any depth
-  // thread diagrams: lane bodies and the shared zone lie behind everything
+  // thread diagrams: group frames, lane bodies and the shared zone lie behind everything
+  for (const n of doc.nodes) if (n.kind === 'tgroup') {
+    const g = ctx.geom.get(n.id)!;
+    s += `<g class="tgrp lc-${safeColor(n.color)}" data-tgbody="${esc(n.id)}" transform="translate(${nm(n.x)},${nm(n.y)})"><rect class="tg-body" width="${g.w}" height="${g.h}" rx="10"/></g>`;
+  }
   for (const n of doc.nodes) if (n.kind === 'lane') s += lanePart(ctx, n);
   const zone = sharedZone(doc, ctx.geom);
   if (zone) s += `<g class="szone" pointer-events="none"><rect class="sz-box" x="${zone.x1}" y="${zone.y1}" width="${zone.x2 - zone.x1}" height="${zone.y2 - zone.y1}" rx="12"/><text class="sz-label" x="${zone.x1 + 14}" y="${zone.y1 + 20}">SHARED OBJECTS</text></g>`;

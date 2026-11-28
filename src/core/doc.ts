@@ -8,7 +8,7 @@ import type { Align, Anchor, Badge, DiagramGroup, DiagramType, ElementKind, Grou
    ------------------------------------------------------------------------------------------------ */
 
 /** lane, step and shared are the parts of thread diagrams (Phase 3) */
-export type NodeKind = ElementKind | 'note' | 'lane' | 'step' | 'shared' | 'state' | 'initial' | 'final';
+export type NodeKind = ElementKind | 'note' | 'lane' | 'step' | 'shared' | 'state' | 'initial' | 'final' | 'tgroup';
 /** sequence messages are drawn by the sequence view; these names exist for the line-type menu */
 export type SeqLineType = 'msgSync' | 'msgAsync' | 'msgReturn';
 export type EdgeType = RelationType | 'note' | ThreadLinkType | SeqLineType;
@@ -42,6 +42,10 @@ export interface RNode {
   owner?: string | null;
   /** shared objects: access arrows folded into a "used by" list (shown on hover or selection) */
   collapsed?: boolean;
+  /** thread groups: the names of the two example instances (instance view) */
+  instances?: [string, string];
+  /** lanes, steps, shared objects and notes: the thread group they sit in (kept up to date while drawing) */
+  tgroup?: string | null;
   /** class diagrams: the threads this class runs in (worked out from thread diagrams; not stored) */
   tags?: { name: string; color: GroupColor }[];
   /** instance view only: which example instance this copy is, and the id it is a copy of */

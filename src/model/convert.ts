@@ -13,7 +13,10 @@ export function toDoc(project: Project, diagram: Diagram): Doc {
   const nodeOfElement = new Map(diagram.nodes.filter(n => !n.role).map(n => [n.elementId, n.id]));
   const placed: [number, RNode][] = [];
   const threads = new Map(project.threads.map(t => [t.id, t]));
-  // lanes come first, so they lie behind everything else
+  // thread groups, then lanes, come first, so they lie behind everything else
+  diagram.tgroups.forEach((t, i) => placed.push([(t.z ?? i) - 2e6, {
+    id: t.id, kind: 'tgroup', name: t.name, multi: t.multiplicity, of: t.of, color: t.color, instances: [...t.instances] as [string, string], x: t.x, y: t.y, w: t.w, h: t.h,
+  }]));
   diagram.lanes.forEach((l, i) => {
     const t = threads.get(l.threadId);
     if (!t) return;
@@ -113,10 +116,15 @@ export function fromDoc(project: Project, doc: Doc): void {
   diagram.groups = (doc.groups || []).map(g => ({ ...g }));
   if (doc.sample) diagram.sample = true; else delete diagram.sample;
 
-  diagram.nodes = []; diagram.notes = []; diagram.edges = []; diagram.noteLinks = []; diagram.lanes = []; diagram.links = []; diagram.states = [];
+  diagram.nodes = []; diagram.notes = []; diagram.edges = []; diagram.noteLinks = []; diagram.lanes = []; diagram.links = []; diagram.states = []; diagram.tgroups = [];
   const elementOfNode = new Map<string, string>();
   const threads = new Map(project.threads.map(t => [t.id, t]));
   doc.nodes.forEach((n, z) => {
+    if (n.kind === 'tgroup') {
+      diagram.tgroups.push({ id: n.id, name: n.name || '', multiplicity: n.multi || 'per', of: n.of || '', color: n.color || 'gray',
+        instances: [n.instances?.[0] || 'A', n.instances?.[1] || 'B'], x: n.x, y: n.y, w: n.w || 600, h: n.h || 600, z });
+      return;
+    }
     if (n.kind === 'state' || n.kind === 'initial' || n.kind === 'final') {
       diagram.states.push({ id: n.id, kind: n.kind, name: n.name || '', x: n.x, y: n.y, z });
       return;
@@ -252,7 +260,7 @@ export function blankDiagram(id: string, name: string): Diagram {
   return {
     id, name, type: 'class', folderId: null, updated: Date.now(), view: null,
     settings: { routing: 'ortho', showGroups: true },
-    nodes: [], notes: [], edges: [], noteLinks: [], groups: [], lanes: [], links: [], participants: [], messages: [], states: [], frames: [],
+    nodes: [], notes: [], edges: [], noteLinks: [], groups: [], lanes: [], tgroups: [], links: [], participants: [], messages: [], states: [], frames: [],
   };
 }
 

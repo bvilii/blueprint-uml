@@ -65,6 +65,7 @@ function legendHtml(type: DiagramType): string {
     const chip = (cls: string, text: string, tip: string) => `<div class="li arch"><span class="lg-chip ${cls}">${text}</span><span class="meaning" style="margin-top:2px">${tip}</span></div>`;
     return `${title}<h3>Lanes</h3>
       <div class="li arch"><span class="aic tic">${THREAD_ICONS.lane}</span><span>Lane<span class="meaning">a thread type: name, kind · how many, and what starts and ends it</span></span></div>
+      <div class="li arch"><span class="aic tic">${THREAD_ICONS.tgroup}</span><span>Thread group<span class="meaning">lanes and objects that come together, e.g. one client connection; the group says how many</span></span></div>
       <div class="li arch"><span class="aic tic">${THREAD_ICONS.inst}</span><span>Stacked header<span class="meaning">several run at once: 1 per client, a pool</span></span></div>
       <div class="li arch"><span class="aic tic">${THREAD_ICONS.step}</span><span>Step<span class="meaning">code that runs on that thread: class and method</span></span></div>
       <h3>Shared objects</h3>
@@ -76,7 +77,7 @@ function legendHtml(type: DiagramType): string {
       ${(['spawn', 'queue', 'invokeLater', 'signal', 'sharedVar', 'wait'] as EdgeType[]).map(t => lineItem(t)).join('')}
       <h3>Access</h3>
       ${lineItem('reads')}${lineItem('writes')}${lineItem('readwrite')}
-      <p>Instances shows each “1 per X” lane as two example threads, A and B. Arrows drawn there (in blue) join single instances and are kept with the diagram.</p>`;
+      <p>Objects inside a group belong to one instance of it; the shared zone holds the rest. Instances shows each “1 per X” group or lane twice, with the names you give it. Arrows drawn there (in blue) join single instances and are kept with the diagram.</p>`;
   }
   if (type === 'architecture') {
     return `${title}<h3>Boxes</h3>

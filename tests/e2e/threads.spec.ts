@@ -92,9 +92,12 @@ test('your chat server: instance view, instance arrows, thread tags, Mermaid', a
   // instance view: two readers and two writers; reader A queues into writer B's queue
   await page.click('#instBtn');
   await expect(page.locator('#instBanner')).toBeVisible();
-  await expect(page.locator('#world .k-lane .ln-name')).toHaveText(['main', 'accept loop', 'client reader A', 'client reader B', 'client writer A', 'client writer B']);
+  // left to right: two copies of the whole connection, each with its reader and writer
+  expect(await page.evaluate(() => [...document.querySelectorAll<SVGGElement>('#world .k-lane')].map(g => [g.transform.baseVal.consolidate()!.matrix.e, g.querySelector('.ln-name')!.textContent] as const).sort((a, b) => a[0] - b[0]).map(x => x[1])))
+    .toEqual(['main', 'accept loop', 'client reader', 'client writer', 'client reader', 'client writer']);
+  await expect(page.locator('#world .k-tgroup .tg-name')).toHaveText(['client connection · Alice', 'client connection · Bob']);
   await expect(page.locator('#world g.ed.inst')).toHaveCount(1);
-  await expect(page.locator('#world')).toContainText('chat message to B');
+  await expect(page.locator('#world')).toContainText('chat message to Bob');
   // boxes cannot move here
   const step = '#world [data-node="s-handle~B"]', b0 = await nodeBox(page, step);
   await page.mouse.move(b0.x + 30, b0.y + 20); await page.mouse.down(); await page.mouse.move(b0.x + 30, b0.y + 120, { steps: 5 }); await page.mouse.up();
@@ -118,8 +121,16 @@ test('your chat server: instance view, instance arrows, thread tags, Mermaid', a
   await page.evaluate(() => { (window as any).__clip = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => { (window as any).__clip.push(t); } } }); });
   await page.click('#exportBtn'); await page.click('.menu [data-a="mermaid"]');
   const m = await page.evaluate(() => (window as any).__clip[0] as string);
-  expect(m).toContain('subgraph L3["client reader<br/>virtual · 1 per client"]');
+  expect(m).toContain('subgraph G1["client connection · 1 per client"]');
+  expect(m).toContain('subgraph L3["client reader<br/>virtual"]');
   expect(m).toContain('subgraph SHARED["Shared objects"]');
+
+  // instance names are edited on the group, and show in instance view
+  await page.locator('#world .k-tgroup .tg-name').click();
+  await page.fill('#iIns1', 'Carol'); await page.keyboard.press('Escape');
+  await page.click('#instBtn');
+  await expect(page.locator('#world .k-tgroup .tg-name').first()).toHaveText('client connection · Carol');
+  await page.click('#instBtn');
 
   // the class diagram shows ClientHandler's thread as a coloured tag; renaming the class shows in the thread diagram
   await row(page, 'Server classes').click();
