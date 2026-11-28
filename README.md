@@ -33,4 +33,6 @@ The build fails if the result is anything but one self-contained file with a str
 
 ## Licences
 
+Blueprint UML: © 2026 Vilmos Babó, [MIT License](LICENSE).
+
 Fonts: IBM Plex Sans and IBM Plex Mono, © IBM Corp., SIL Open Font License 1.1 ([OFL.txt](OFL.txt)), embedded in the file.
