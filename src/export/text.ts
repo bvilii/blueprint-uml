@@ -1,12 +1,11 @@
 import type { Doc } from '../core/doc';
-import { contents, groupedNodes, laneInfo, parseLine, visibleGroups, type Geom } from '../core/geometry';
-import { sharedStatus } from '../core/render';
-import type { RNode } from '../core/doc';
+import { contents, groupedNodes, parseLine, visibleGroups, type Geom } from '../core/geometry';
+import type { DocTree, RNode } from '../core/doc';
 import { ARCH, KINDS, arrowText, baseName } from '../core/vocab';
 export { arrowText };
 import { ARCH_KINDS, isArchKind, type ArchKind } from '../model/types';
 
-/* Mermaid and PlantUML text: class diagrams (ported unchanged) and architecture flowcharts. */
+/* Mermaid and PlantUML text: class diagrams (ported unchanged), architecture flowcharts and thread trees. */
 
 function textIds(doc: Doc): Record<string, string> {
   const used = new Set<string>(), ids: Record<string, string> = {};
@@ -33,8 +32,12 @@ export function withSummary(doc: Doc, code: string, lang: 'mermaid' | 'plantuml'
 export function notExported(doc: Doc): string[] {
   const out: string[] = [];
   if (doc.scenarios?.length) out.push('scenarios');
-  if (doc.type === 'threads' && doc.edges.some(e => e.type === 'spawn')) out.push('the start tree');
-  if (doc.nodes.some(n => n.kind === 'tgroup' && n.collapsed)) out.push('folded groups (exported unfolded)');
+  const t = doc.type === 'threads' ? doc.tree : undefined;
+  if (t?.calls.length) out.push('the time order across threads (each thread keeps its own order)');
+  if (t?.objects.some(o => o.collapsed)) out.push('folded frames (exported unfolded)');
+  if (t?.objects.some(o => o.bornAt)) out.push('where each object is born');
+  if (t?.calls.some(c => c.dx || c.dy)) out.push('boxes moved by hand');
+  if (t?.check?.length) out.push('the To check list');
   if (doc.startHere) out.push('the Start here marker');
   return out;
 }
@@ -183,73 +186,87 @@ export function toMermaidFlow(doc: Doc, geom: Map<string, Geom>): string {
   return L.join('\n');
 }
 
-/* ---------- thread diagrams: a Mermaid flowchart, one subgraph per lane and one for shared objects ---------- */
+/* ---------- thread diagrams: a flowchart, one box per thread inside its object's frame ---------- */
 
 const LANE_STYLE: Record<string, string> = {
   blue: 'fill:#E9EEFC,stroke:#A5B6EC', green: 'fill:#E6F3EC,stroke:#9ACDB4', amber: 'fill:#FAF1E0,stroke:#DDBE85', violet: 'fill:#F1EAFA,stroke:#C5ABE6',
   gray: 'fill:#EEF0F3,stroke:#BCC3CE', lemon: 'fill:#FBF7D2,stroke:#D9CA4E', rose: 'fill:#FCEBEE,stroke:#E6A4B0', teal: 'fill:#E0F2F8,stroke:#7FC2D9',
 };
-/** the Mermaid arrow for each thread arrow: [arrow, word shown before the label, reversed (points from the object to the thread)] */
-const THREAD_ARROW: Record<string, [string, string, boolean]> = {
-  spawn: ['-->', 'spawn', false], queue: ['==>', 'queue', false], invokeLater: ['-.->', 'invokeLater', false], signal: ['-.->', 'signal', false],
-  sharedVar: ['-.->', 'volatile', false], wait: ['-->', 'wait', false], callback: ['-->', 'callback', false],
-  reads: ['-.->', 'reads', true], writes: ['-.->', 'writes', false], readwrite: ['<-.->', 'reads / writes', false],
-};
+const KIND_WORD: Record<string, string> = { platform: 'platform', virtual: 'virtual', edt: 'Swing EDT', pool: 'pool' };
+const LINE_WORD: Record<string, string> = { start: 'start', handoff: 'hand-off', stop: 'stop' };
 
-/** a step's box text; a step run through a callback says so, as on the canvas */
-const stepText = (s: RNode): string => mq((s.name || 'Class') + (s.member ? '.' + s.member : '') + (s.via === 'callback' ? ' · via callback' : ''));
+/** the texts and ids both exporters share: frames, threads with their calls in order, and the lines */
+function treeText(t: DocTree) {
+  const ids = new Map<string, string>();
+  t.objects.forEach((o, i) => ids.set(o.id, 'F' + (i + 1)));
+  t.branches.forEach((b, i) => ids.set(b.id, 'T' + (i + 1)));
+  t.calls.forEach((c, i) => ids.set(c.id, 'C' + (i + 1)));
+  const obj = new Map(t.objects.map(o => [o.id, o]));
+  const objName = (id: string) => { const o = obj.get(id); return o ? o.cls + (o.name ? ' · ' + o.name : '') : '?'; };
+  const frame = (o: DocTree['objects'][number]) => objName(o.id) + (o.count ? ` (${o.count})` : '');
+  const branch = (b: DocTree['branches'][number]) => `${b.name || 'thread'} · ${KIND_WORD[b.kind] || b.kind}`
+    + (b.end === 'exit' ? ' · runs until exit' : b.end === 'end' ? ' · ends' + (b.reason?.trim() ? ': ' + b.reason.trim() : '') : '');
+  const call = (c: DocTree['calls'][number]) => [objName(c.objectId), c.method || '?', c.via === 'callback' ? 'via callback' : '', c.guard?.length ? '[' + c.guard.join(', ') + ']' : ''].filter(Boolean);
+  const line = (l: DocTree['lines'][number]) => LINE_WORD[l.type] + (l.how?.trim() ? ': ' + l.how.trim() : '');
+  const callsOf = (bId: string) => t.calls.filter(c => c.branchId === bId);
+  return { ids, frame, branch, call, line, callsOf };
+}
 
-export function toMermaidThreads(doc: Doc, geom: Map<string, Geom>): string {
-  const L = ['flowchart LR'], ids: Record<string, string> = {};
-  const lanes = doc.nodes.filter(n => n.kind === 'lane').sort((a, b) => a.x - b.x);
-  lanes.forEach((l, i) => { ids[l.id] = 'L' + (i + 1); });
-  doc.nodes.filter(n => n.kind === 'step').forEach((n, i) => { ids[n.id] = 'S' + (i + 1); });
-  const shared = doc.nodes.filter(n => n.kind === 'shared');
-  shared.forEach((n, i) => { ids[n.id] = 'O' + (i + 1); });
-  const warn: string[] = [];
-  const object = (o: RNode, ind: string) => {
-    const st = sharedStatus(doc, o), g = geom.get(o.id)?.shared;
-    const parts = [mq(o.name || 'Object')];
-    if (o.member) parts.push(mq(o.member));
-    if (g?.owner) parts.push(mq(g.owner));
-    parts.push(mq(st.cls === 'bd-warn' ? '⚠ ' + st.text : '[' + st.text + ']'));
-    L.push(`${ind}${ids[o.id]}(["${parts.join('<br/>')}"])`);
-    if (st.cls === 'bd-warn') warn.push(ids[o.id]);
-  };
-  const lane = (l: RNode, ind: string) => {
-    // a lane in a group does not repeat the group's multiplicity
-    L.push(`${ind}subgraph ${ids[l.id]}["${mq(l.name || 'thread')}<br/>${mq(geom.get(l.id)?.lane?.info || laneInfo(l))}"]`);
-    L.push(`${ind}  direction TB`);
-    const steps = doc.nodes.filter(n => n.kind === 'step' && n.lane === l.id).sort((a, b) => a.y - b.y);
-    for (const s of steps) L.push(`${ind}  ${ids[s.id]}["${stepText(s)}"]`);
+export function toMermaidTree(doc: Doc): string {
+  const t = doc.tree, L = ['flowchart LR'];
+  if (!t) return L.join('\n');
+  const X = treeText(t), id = (k: string) => X.ids.get(k) || 'X';
+  const thread = (b: DocTree['branches'][number], ind: string) => {
+    L.push(`${ind}subgraph ${id(b.id)}["${mq(X.branch(b))}"]`);
+    L.push(`${ind}  direction LR`);
+    const cs = X.callsOf(b.id);
+    for (const c of cs) L.push(`${ind}  ${id(c.id)}["${X.call(c).map(mq).join('<br/>')}"]`);
+    // keep the calls of one thread in their order, without drawing a line
+    for (let i = 1; i < cs.length; i++) L.push(`${ind}  ${id(cs[i - 1].id)} ~~~ ${id(cs[i].id)}`);
     L.push(`${ind}end`);
-    L.push(`${ind}style ${ids[l.id]} ${LANE_STYLE[l.color || 'blue'] || LANE_STYLE.blue}`);
+    L.push(`${ind}style ${id(b.id)} ${LANE_STYLE[b.color] || LANE_STYLE.blue}`);
   };
-  // thread groups: a subgraph holding their lanes and their own objects
-  doc.nodes.filter(n => n.kind === 'tgroup').sort((a, b) => a.x - b.x).forEach((t, i) => {
-    ids[t.id] = 'G' + (i + 1);
-    L.push(`  subgraph ${ids[t.id]}["${mq(geom.get(t.id)?.tg?.info || t.name || 'group')}"]`);
-    for (const l of lanes.filter(x => x.tgroup === t.id)) lane(l, '    ');
-    for (const o of shared.filter(x => x.tgroup === t.id)) object(o, '    ');
-    L.push('  end');
-  });
-  for (const l of lanes.filter(x => !x.tgroup)) lane(l, '  ');
-  // steps outside every lane still appear
-  for (const s of doc.nodes.filter(n => n.kind === 'step' && !n.lane)) L.push(`  ${ids[s.id]}["${stepText(s)}"]`);
-  const global = shared.filter(o => !o.tgroup);
-  if (global.length) {
-    L.push('  subgraph SHARED["Shared objects"]');
-    for (const o of global) object(o, '    ');
+  for (const o of t.objects) {
+    const inside = t.branches.filter(b => b.objectId === o.id);
+    if (!inside.length) continue;
+    L.push(`  subgraph ${id(o.id)}["${mq(X.frame(o))}"]`);
+    for (const b of inside) thread(b, '    ');
     L.push('  end');
   }
-  for (const e of doc.edges) {
-    const a = ids[e.from], b = ids[e.to], m = THREAD_ARROW[e.type];
-    if (!a || !b || !m) continue;
-    const text = m[1] + (e.label ? ': ' + e.label : '');
-    const [x, y] = m[2] ? [b, a] : [a, b];
-    L.push(`  ${x} ${m[0]}|"${mq(text)}"| ${y}`);
+  for (const b of t.branches.filter(x => !x.objectId || !t.objects.some(o => o.id === x.objectId))) thread(b, '  ');
+  const arrow: Record<string, string> = { start: '==>', handoff: '-.->', stop: '--x' };
+  for (const l of t.lines) {
+    const a = X.ids.get(l.from), b = X.ids.get(l.to);
+    if (a && b) L.push(`  ${a} ${arrow[l.type]}|"${mq(X.line(l))}"| ${b}`);
   }
-  if (warn.length) { L.push('  classDef warn stroke:#C2371F,stroke-width:2px,color:#171E2C'); L.push(`  class ${warn.join(',')} warn`); }
+  return L.join('\n');
+}
+
+export function toPlantUmlTree(doc: Doc): string {
+  const t = doc.tree, L = ['@startuml', 'left to right direction'];
+  if (!t) { L.push('@enduml'); return L.join('\n'); }
+  const X = treeText(t), id = (k: string) => X.ids.get(k) || 'X', q = (s: string) => s.replace(/"/g, "'").replace(/\r?\n/g, ' ');
+  const thread = (b: DocTree['branches'][number], ind: string) => {
+    L.push(`${ind}rectangle "${q(X.branch(b))}" as ${id(b.id)} {`);
+    const cs = X.callsOf(b.id);
+    for (const c of cs) L.push(`${ind}  rectangle "${X.call(c).map(q).join('\\n')}" as ${id(c.id)}`);
+    for (let i = 1; i < cs.length; i++) L.push(`${ind}  ${id(cs[i - 1].id)} -[hidden]-> ${id(cs[i].id)}`);
+    L.push(`${ind}}`);
+  };
+  for (const o of t.objects) {
+    const inside = t.branches.filter(b => b.objectId === o.id);
+    if (!inside.length) continue;
+    L.push(`rectangle "${q(X.frame(o))}" as ${id(o.id)} {`);
+    for (const b of inside) thread(b, '  ');
+    L.push('}');
+  }
+  for (const b of t.branches.filter(x => !x.objectId || !t.objects.some(o => o.id === x.objectId))) thread(b, '');
+  const arrow: Record<string, string> = { start: '==>', handoff: '..>', stop: '-[#C2371F]->' };
+  for (const l of t.lines) {
+    const a = X.ids.get(l.from), b = X.ids.get(l.to);
+    if (a && b) L.push(`${a} ${arrow[l.type]} ${b} : ${q(X.line(l))}`);
+  }
+  L.push('@enduml');
   return L.join('\n');
 }
 

@@ -159,7 +159,7 @@ export function deleteFolder(p: Project, id: string): boolean {
 
 /** a diagram's type can change while it holds nothing that belongs to its type (notes and groups fit every type) */
 export const canChangeType = (d: Diagram): boolean =>
-  !d.nodes.length && !d.edges.length && !d.lanes.length && !d.messages.length && !d.frames.length;
+  !d.nodes.length && !d.edges.length && !d.tree?.branches.length && !d.tree?.objects.length && !d.messages.length && !d.frames.length;
 
 export function setDiagramType(p: Project, id: string, type: DiagramType): boolean {
   const d = p.diagrams.find(x => x.id === id);

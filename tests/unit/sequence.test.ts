@@ -16,7 +16,7 @@ describe('sequence diagrams', () => {
 
   it('are stored as participants and rows (format 4), and participants follow renames of their element or thread', () => {
     const raw = JSON.parse(serializeProject(p));
-    expect(raw.schemaVersion).toBe(9);   // the example project also has scenarios (format 9)
+    expect(raw.schemaVersion).toBe(11);   // the example project also has thread trees (format 11)
     const o = parseOpenedFile(JSON.stringify(raw)); if (o.kind !== 'project') throw new Error();
     const q = o.project, d = q.diagrams.find(x => x.id === 'disconnect')!;
     expect(d.participants.map(x => x.kind)).toEqual(['thread', 'thread', 'element', 'element', 'external']);
@@ -24,8 +24,8 @@ describe('sequence diagrams', () => {
     q.elements.find(e => e.id === 'e-ClientHandler')!.name = 'ConnectionHandler';
     q.threads.find(t => t.id === 't-reader')!.name = 'socket reader';
     const doc = toDoc(q, d);
-    expect(doc.seq!.participants.map(x => x.name)).toEqual(['socket reader', 'client writer', 'ConnectionHandler', 'ClientRegistry', 'the socket']);
-    expect(doc.seq!.participants[0]).toMatchObject({ color: 'green', sub: 'virtual thread' });
+    expect(doc.seq!.participants.map(x => x.name)).toEqual(['socket reader', 'Writer', 'ConnectionHandler', 'ClientRegistry', 'the socket']);
+    expect(doc.seq!.participants[0]).toMatchObject({ color: 'gray', sub: 'virtual thread' });
   });
 
   it('lay out activations per branch, frames around what they hold, and draw it all', () => {

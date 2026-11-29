@@ -22,7 +22,7 @@ describe('one model, many views', () => {
     expect(p.elements.filter(e => e.name === 'Message')).toHaveLength(1);
   });
 
-  it('lists every diagram an element appears on: boxes, steps, shared objects and participants', () => {
+  it('lists every diagram an element appears on: boxes, thread tree objects and participants', () => {
     const p = threadExamplesProject();
     expect(elementUsage(p, 'e-ClientMessage').map(u => u.name).sort()).toEqual(['Messages', 'Server classes']);
     expect(elementUsage(p, 'e-ClientHandler').map(u => u.name).sort()).toEqual(['Client disconnect', 'Server classes', 'Server threads']);
@@ -58,24 +58,24 @@ describe('links between diagrams', () => {
     p.diagrams.find(d => d.id === 'lifecycle')!.states[1].linkTo = 'disconnect';
     p.diagrams.find(d => d.id === 'disconnect')!.participants[2].linkTo = 'classes';
     const raw = JSON.parse(serializeProject(p));
-    expect(raw.schemaVersion).toBe(9);
-    raw.project.diagrams.find((d: any) => d.id === 'chat-threads').lanes[0].linkTo = 'no-such-diagram';
+    expect(raw.schemaVersion).toBe(11);
+    raw.project.diagrams.find((d: any) => d.id === 'lifecycle').states[2].linkTo = 'no-such-diagram';
     const q = readProjectFile(raw);
     expect(q.diagrams.find(d => d.id === 'lifecycle')!.states[1].linkTo).toBe('disconnect');
     expect(q.diagrams.find(d => d.id === 'disconnect')!.participants[2].linkTo).toBe('classes');
-    expect(q.diagrams.find(d => d.id === 'chat-threads')!.lanes[0].linkTo).toBeUndefined();
+    expect(q.diagrams.find(d => d.id === 'lifecycle')!.states[2].linkTo).toBeUndefined();
     expect(toDoc(q, q.diagrams.find(d => d.id === 'classes')!).nodes.find(n => n.elementId === 'e-ClientMessage')!.linkTo).toBe('messages');
   });
 });
 
-describe('steps and the class model', () => {
-  it('a method renamed in a class diagram renames the steps that run it', () => {
+describe('calls and the class model', () => {
+  it('a method renamed in a class diagram renames the calls that run it', () => {
     const p = threadExamplesProject();
     const k = docOf(p, 'classes'), ch = k.nodes.find(n => n.name === 'ClientHandler')!;
     ch.methods = ['+ handle()'];   // was "+ run()"
     fromDoc(p, k);
-    const t = p.diagrams.find(d => d.id === 'chat-threads')!;
-    expect(t.nodes.find(n => n.id === 's-run')!.member).toBe('handle()');
-    expect(t.nodes.find(n => n.id === 's-rdisc')!.member).toBe('disconnect()');   // other methods are left alone
+    const t = p.diagrams.find(d => d.id === 'chat-threads')!.tree!;
+    expect(t.calls.find(c => c.id === 'c-run')!.method).toBe('handle()');
+    expect(t.calls.find(c => c.id === 'c-rdisc')!.method).toBe('disconnect()');   // other methods are left alone
   });
 });

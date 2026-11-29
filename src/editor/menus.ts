@@ -3,7 +3,7 @@ import { computeGeom } from '../core/geometry';
 import { layoutAll } from '../core/layout';
 import { EDGE_TYPES_FOR, ETYPES, clamp, esc } from '../core/vocab';
 import { buildSvg, fileBase, pngBlob } from '../export/image';
-import { notExported, toMermaid, toMermaidFlow, toMermaidSequence, toMermaidState, toMermaidThreads, toPlantUml, withSummary } from '../export/text';
+import { notExported, toMermaid, toMermaidFlow, toMermaidSequence, toMermaidState, toMermaidTree, toPlantUml, toPlantUmlTree, withSummary } from '../export/text';
 import { canPickFiles, download } from '../store/files';
 import { prefs } from '../store/kv';
 import { applyView, changed, fitView, hooks, placeElement, pushUndo, redo, undo, zoomCenter } from './canvas';
@@ -116,8 +116,8 @@ function fileMenu(anchor: HTMLElement): void {
     <button class="mi" data-a="json">This diagram as a file<small>.blueprint.json</small></button>
     <div class="msep"></div><div class="mh">Clipboard</div>
     <button class="mi" data-a="mermaid">${({ architecture: 'Mermaid flowchart', threads: 'Mermaid flowchart', sequence: 'Mermaid sequenceDiagram', state: 'Mermaid stateDiagram' } as Record<string, string>)[doc().type || ''] || 'Mermaid code'}<small>README</small></button>
-    ${(doc().type || 'class') === 'class' ? '<button class="mi" data-a="puml">PlantUML code<small>@startuml</small></button>' : ''}
-    ${notExported(doc()).length ? `<p class="mnote" id="expNote">Not in the ${doc().type === 'class' ? 'Mermaid or PlantUML' : 'Mermaid'} code: ${esc(notExported(doc()).join(', '))}. The .blueprint.json file keeps everything.</p>` : ''}
+    ${['class', 'threads'].includes(doc().type || 'class') ? '<button class="mi" data-a="puml">PlantUML code<small>@startuml</small></button>' : ''}
+    ${notExported(doc()).length ? `<p class="mnote" id="expNote">Not in the ${['class', 'threads'].includes(doc().type || 'class') ? 'Mermaid or PlantUML' : 'Mermaid'} code: ${esc(notExported(doc()).join(', '))}. The .blueprint.json file keeps everything.</p>` : ''}
     <div class="msep"></div><div class="mh">Project file</div>
     <button class="mi" data-a="save">${I.save}Save project file<small>${fileNote}</small></button>
     ${canPickFiles() ? `<button class="mi" data-a="saveas">${I.save}Save to a new file…</button>` : ''}`, async a => {
@@ -138,9 +138,9 @@ function fileMenu(anchor: HTMLElement): void {
     } else if (a === 'json') download(name + '.blueprint.json', session.diagramAsProjectText(), 'application/json');
     else if (a === 'mermaid') {
       const d = doc(), t = d.type || 'class', g = computeGeom(d);
-      copyText(withSummary(d, t === 'architecture' ? toMermaidFlow(d, g) : t === 'threads' ? toMermaidThreads(d, g) : t === 'sequence' ? toMermaidSequence(d) : t === 'state' ? toMermaidState(d) : toMermaid(d, g), 'mermaid'), 'Mermaid code');
+      copyText(withSummary(d, t === 'architecture' ? toMermaidFlow(d, g) : t === 'threads' ? toMermaidTree(d) : t === 'sequence' ? toMermaidSequence(d) : t === 'state' ? toMermaidState(d) : toMermaid(d, g), 'mermaid'), 'Mermaid code');
     }
-    else if (a === 'puml') copyText(withSummary(doc(), toPlantUml(doc(), computeGeom(doc())), 'plantuml'), 'PlantUML code');
+    else if (a === 'puml') copyText(withSummary(doc(), doc().type === 'threads' ? toPlantUmlTree(doc()) : toPlantUml(doc(), computeGeom(doc())), 'plantuml'), 'PlantUML code');
   }, true);
 }
 

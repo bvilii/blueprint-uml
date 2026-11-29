@@ -7,7 +7,7 @@ import { GCOLORS, esc, safeColor } from '../core/vocab';
 import { uid } from '../model/ids';
 import { PROTECTIONS, type GroupColor, type ThreadKind, type TreeCall, type TreeLine, type TreeLineType } from '../model/types';
 import { applyView, beginEdit, changed, hooks, pushUndo, render, renderNow, toWorld, touchEdit } from './canvas';
-import { ICON_CLOSE } from './inspector';
+import { ICON_CLOSE, startHereField } from './inspector';
 import { showMenu } from './menus';
 import { $, S, doc, refs, toast } from './state';
 
@@ -326,6 +326,7 @@ export function treeInspector(): void {
       edit(() => { const a = t.calls.indexOf(c), z = t.calls.indexOf(same[j]); [t.calls[a], t.calls[z]] = [t.calls[z], t.calls[a]]; });
     };
     $('#tEarlier').onclick = () => move(-1); $('#tLater').onclick = () => move(1);
+    startHereField(c.id);
   } else if (b) {
     const start = ix.startOf.get(b.id);
     el.innerHTML = `${head('thread', `var(--gt-${safeColor(b.color)})`)}
@@ -338,12 +339,14 @@ export function treeInspector(): void {
       <div class="fld"><span>Color</span>${swatches('tColor', b.color, false)}</div>
       ${warnHtml}
       <div class="row"><button class="btn ghost" id="tAdd">Add a call</button></div>${del}`;
-    bind('#tName', v => { b.name = v; });
+    // branches of one thread type share its name, kind and colour
+    const same = () => t.branches.filter(x => x === b || (!!b.threadId && x.threadId === b.threadId));
+    bind('#tName', v => { for (const x of same()) x.name = v; });
     if (start) bind('#tHow', v => { start.how = v; });
     if (b.end === 'end') bind('#tReason', v => { b.reason = v; });
-    onSeg('#tKind', v => edit(() => { b.kind = v as ThreadKind; }));
+    onSeg('#tKind', v => edit(() => { for (const x of same()) x.kind = v as ThreadKind; }));
     onSeg('#tEnd', v => edit(() => { b.end = (v || null) as DocBranch['end']; }));
-    onSwatch('#tColor', v => edit(() => { b.color = v as GroupColor; }));
+    onSwatch('#tColor', v => edit(() => { for (const x of same()) x.color = v as GroupColor; }));
     $<HTMLSelectElement>('#tIn').onchange = ev => edit(() => { b.objectId = (ev.target as HTMLSelectElement).value || null; });
     $('#tAdd').onclick = () => addCallOn(b.id);
   } else if (o) {

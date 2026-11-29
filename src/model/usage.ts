@@ -8,10 +8,10 @@ import { ARCH_KINDS, CLASS_KINDS } from './types';
 
 export interface Usage { diagramId: string; name: string; type: DiagramType }
 
-/** every diagram that shows an element: as a box, a step, a shared object or a participant */
+/** every diagram that shows an element: as a box, a thread tree object or a participant */
 export function elementUsage(p: Project, elementId: string): Usage[] {
   return p.diagrams
-    .filter(d => d.nodes.some(n => n.elementId === elementId) || d.participants.some(x => x.kind === 'element' && x.ref === elementId))
+    .filter(d => d.nodes.some(n => n.elementId === elementId) || !!d.tree?.objects.some(o => o.elementId === elementId) || d.participants.some(x => x.kind === 'element' && x.ref === elementId))
     .map(d => ({ diagramId: d.id, name: d.name, type: d.type }));
 }
 
@@ -30,11 +30,11 @@ export const relationsWith = (p: Project, elementId: string, here: Set<string>):
 /** the diagrams (other than `hereId`) that show an element as a box of its own (class and architecture diagrams) */
 export function alsoOn(p: Project, elementId: string, hereId: string | null): Usage[] {
   return p.diagrams
-    .filter(d => d.id !== hereId && d.nodes.some(n => !n.role && n.elementId === elementId))
+    .filter(d => d.id !== hereId && d.nodes.some(n => n.elementId === elementId))
     .map(d => ({ diagramId: d.id, name: d.name, type: d.type }));
 }
 
-/** one place to go from the go-to menu: a related element, or a box (a step, a participant) on a given diagram */
+/** one place to go from the go-to menu: a related element, or a box (a call, a participant) on a given diagram */
 export interface RelatedItem { elementId: string; name: string; diagramId?: string; nodeId?: string; detail?: string }
 export interface RelatedGroup { key: string; label: string; items: RelatedItem[] }
 
@@ -64,19 +64,18 @@ export function relatedGroups(p: Project, elementId: string): RelatedGroup[] {
   add('uses', 'Uses', other(out.filter(r => USES.has(r.type)), 'to'));
   add('usedBy', 'Used by', other(inc.filter(r => USES.has(r.type)), 'from'));
   const name = el.get(elementId)?.name || '';
-  const steps: RelatedItem[] = [], shared: RelatedItem[] = [], parts: RelatedItem[] = [];
+  const calls: RelatedItem[] = [], parts: RelatedItem[] = [];
   for (const d of p.diagrams) {
-    const lanes = new Map(d.lanes.map(l => [l.id, p.threads.find(t => t.id === l.threadId)?.name || 'lane']));
-    for (const n of d.nodes) {
-      if (n.elementId !== elementId || !n.role) continue;
-      const item = { elementId, name: n.member ? `${name}.${n.member}` : name, diagramId: d.id, nodeId: n.id };
-      if (n.role === 'step') steps.push({ ...item, detail: `${n.laneId ? lanes.get(n.laneId) || 'lane' : 'no lane'} · ${d.name}` });
-      else shared.push({ ...item, detail: d.name });
+    const t = d.tree;
+    const objs = new Set((t?.objects || []).filter(o => o.elementId === elementId).map(o => o.id));
+    for (const c of t?.calls || []) {
+      if (!objs.has(c.objectId)) continue;
+      const th = p.threads.find(x => x.id === t!.branches.find(b => b.id === c.branchId)?.threadId);
+      calls.push({ elementId, name: `${name}.${c.method}`, diagramId: d.id, nodeId: c.id, detail: `${th?.name || 'thread'} · ${d.name}` });
     }
     for (const x of d.participants) if (x.kind === 'element' && x.ref === elementId) parts.push({ elementId, name, diagramId: d.id, nodeId: x.id, detail: d.name });
   }
-  add('steps', 'Steps that run it', steps);
-  add('shared', 'Shared object', shared);
+  add('calls', 'Calls on threads', calls);
   add('participants', 'Sequence participant', parts);
   return groups;
 }
@@ -92,7 +91,7 @@ export function linkCounts(p: Project, elementId: string, hereId: string | null)
 /** whether the go-to list has a place off this diagram (another diagram, or a related element that is not here) */
 export function leadsElsewhere(p: Project, elementId: string, hereId: string | null): boolean {
   if (alsoOn(p, elementId, hereId).length) return true;
-  const here = new Set(p.diagrams.find(d => d.id === hereId)?.nodes.filter(n => !n.role).map(n => n.elementId) || []);
+  const here = new Set(p.diagrams.find(d => d.id === hereId)?.nodes.map(n => n.elementId) || []);
   return relatedGroups(p, elementId).some(g => g.items.some(it => (it.diagramId ? it.diagramId !== hereId : !here.has(it.elementId))));
 }
 
@@ -103,11 +102,9 @@ export function detailsOf(p: Project, diagramId: string): { diagramId: string; d
   for (const d of p.diagrams) {
     if (d.id === diagramId) continue;
     const at = (partId: string, name: string, elementId?: string) => out.push({ diagramId: d.id, diagramName: d.name, name: name || 'a box', partId, ...(elementId ? { elementId } : {}) });
-    for (const n of d.nodes) if (n.linkTo === diagramId) at(n.id, (el.get(n.elementId)?.name || '') + (n.member ? '.' + n.member : ''), n.elementId);
+    for (const n of d.nodes) if (n.linkTo === diagramId) at(n.id, el.get(n.elementId)?.name || '', n.elementId);
     for (const n of d.notes) if (n.linkTo === diagramId) at(n.id, (n.text || '').split('\n')[0].slice(0, 40) || 'a note');
-    for (const l of d.lanes) if (l.linkTo === diagramId) at(l.id, p.threads.find(t => t.id === l.threadId)?.name || 'a lane');
     for (const s of d.states) if (s.linkTo === diagramId) at(s.id, s.name || 'a state');
-    for (const t of d.tgroups) if (t.linkTo === diagramId) at(t.id, t.name || 'a thread group');
     for (const x of d.participants) if (x.linkTo === diagramId) at(x.id, x.kind === 'element' ? el.get(x.ref!)?.name || '' : x.kind === 'thread' ? p.threads.find(t => t.id === x.ref)?.name || '' : x.name, x.kind === 'element' ? x.ref! : undefined);
   }
   return out;

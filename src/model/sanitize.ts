@@ -1,5 +1,5 @@
 import { uid } from './ids';
-import { ARCH_ICON_NAMES, FRAME_KINDS, SEQ_MSG_TYPES, BADGES, MULTIPLICITIES, THREAD_KINDS, THREAD_LINKS, TREE_LINES, type Anchor, type Project, type ThreadTree, type TreeCall } from './types';
+import { ARCH_ICON_NAMES, FRAME_KINDS, SEQ_MSG_TYPES, THREAD_KINDS, TREE_LINES, type Anchor, type Project, type ThreadTree, type TreeCall } from './types';
 
 /* ------------------------------------------------------------------------------------------------
    Files come from other people. Before anything is drawn, every value is checked: ids may only use
@@ -64,9 +64,7 @@ export function sanitizeProject(p: Project): Project {
   for (const t of (Array.isArray(p.threads) ? p.threads : []) as any[]) {
     if (!t || typeof t !== 'object') continue;
     project.threads.push({
-      id: thr.define(t.id), name: str(t.name), kind: oneOf(t.kind, THREAD_KINDS, 'platform'), multiplicity: oneOf(t.multiplicity, MULTIPLICITIES, 'app'),
-      of: str(t.of), color: safeGroupColor(t.color), startedBy: str(t.startedBy), endsWhen: str(t.endsWhen),
-    });
+      id: thr.define(t.id), name: str(t.name), kind: oneOf(t.kind, THREAD_KINDS, 'platform'), color: safeGroupColor(t.color) });
   }
   for (const f of (Array.isArray(p.folders) ? p.folders : []) as any[]) if (f && typeof f === 'object') project.folders.push({ id: folders.define(f.id), name: str(f.name), parentId: null, _p: f.parentId } as any);
   for (const f of project.folders as any[]) { f.parentId = f._p == null ? null : folders.ref(f._p); delete f._p; }
@@ -84,7 +82,6 @@ export function sanitizeProject(p: Project): Project {
     project.elements.push({
       id: els.define(e.id), kind: safeElementKind(e.kind), name: str(e.name), attrs: strList(e.attrs), methods: strList(e.methods),
       ...(e.tech != null ? { tech: str(e.tech) } : {}), ...(e.icon != null ? { icon: (ARCH_ICON_NAMES as string[]).includes(e.icon) ? e.icon : null } : {}), ...(e.description != null ? { description: str(e.description) } : {}),
-      ...(Array.isArray(e.threadIds) ? { threadIds: strList(e.threadIds) } : {}),
       ...(e.package != null && str(e.package).trim() ? { package: str(e.package).trim().slice(0, 200) } : {}),
     });
   }
@@ -98,26 +95,9 @@ export function sanitizeProject(p: Project): Project {
   const diagIds = new IdMap();
   for (const d of p.diagrams as any[]) {
     if (!d || typeof d !== 'object') continue;
-    const ids = new IdMap();   // lanes, nodes, notes and groups share one id space per diagram
-    const lanes = (Array.isArray(d.lanes) ? d.lanes : []).filter((l: any) => l && typeof l === 'object' && thr.ref(l.threadId)).map((l: any) => ({
-      id: ids.define(l.id), threadId: thr.ref(l.threadId)!, x: num(l.x), y: num(l.y), w: Math.max(120, num(l.w, 240)), h: Math.max(120, num(l.h, 480)), ...(l.z != null ? { z: num(l.z) } : {}), ...(l.linkTo != null ? { linkTo: str(l.linkTo) } : {}),
-    }));
-    const tgroups = (Array.isArray(d.tgroups) ? d.tgroups : []).filter((t: any) => t && typeof t === 'object').map((t: any) => ({
-      id: ids.define(t.id), name: str(t.name), multiplicity: oneOf(t.multiplicity, MULTIPLICITIES, 'per'), of: str(t.of), color: safeGroupColor(t.color),
-      instances: [str(Array.isArray(t.instances) ? t.instances[0] : '') || 'A', str(Array.isArray(t.instances) ? t.instances[1] : '') || 'B'] as [string, string],
-      x: num(t.x), y: num(t.y), w: Math.max(160, num(t.w, 600)), h: Math.max(120, num(t.h, 600)), ...(t.z != null ? { z: num(t.z) } : {}), ...(t.linkTo != null ? { linkTo: str(t.linkTo) } : {}),
-      ...(t.collapsed === true ? { collapsed: true } : {}),
-    }));
+    const ids = new IdMap();   // nodes, notes, states and groups share one id space per diagram
     const nodes = (d.nodes as any[]).filter(n => n && typeof n === 'object' && els.ref(n.elementId)).map(n => ({
       id: ids.define(n.id), elementId: els.ref(n.elementId)!, x: num(n.x), y: num(n.y), ...(n.z != null ? { z: num(n.z) } : {}), ...(n.linkTo != null ? { linkTo: str(n.linkTo) } : {}),
-      ...(n.role === 'step' || n.role === 'shared' ? {
-        role: n.role, member: str(n.member),
-        ...(n.laneId != null ? { laneId: ids.ref(n.laneId) } : {}),
-        ...(n.badge != null ? { badge: (BADGES as string[]).includes(n.badge) ? n.badge : null } : {}),
-        ...(n.owner != null ? { owner: ids.ref(n.owner) } : {}),
-        ...(n.collapsed === true ? { collapsed: true } : {}),
-        ...(n.via === 'callback' ? { via: 'callback' as const } : {}),
-      } : {}),
     }));
     const notes = (d.notes as any[]).filter(t => t && typeof t === 'object').map(t => ({
       id: ids.define(t.id), text: str(t.text), x: num(t.x), y: num(t.y), ...(t.z != null ? { z: num(t.z) } : {}),
@@ -144,19 +124,11 @@ export function sanitizeProject(p: Project): Project {
     const states = (Array.isArray(d.states) ? d.states : []).filter((x: any) => x && typeof x === 'object').map((x: any) => ({
       id: ids.define(x.id), kind: oneOf(x.kind, ['state', 'initial', 'final'], 'state'), name: str(x.name), x: num(x.x), y: num(x.y), ...(x.z != null ? { z: num(x.z) } : {}), ...(x.linkTo != null ? { linkTo: str(x.linkTo) } : {}),
     }));
-    // thread arrows: both ends must exist; an instance arrow's end is "<id>~A" or "<id>~B"
-    const end = (raw: unknown, inst: boolean): string | null => {
-      const m = /^(.*)~([AB])$/.exec(str(raw));
-      if (m && inst) { const base = ids.ref(m[1]); return base ? base + '~' + m[2] : null; }
-      return ids.ref(raw);
-    };
-    const links = (Array.isArray(d.links) ? d.links : []).filter((l: any) => l && typeof l === 'object' && (THREAD_LINKS as string[]).includes(l.type)).flatMap((l: any) => {
-      const inst = l.instance === true, from = end(l.from, inst), to = end(l.to, inst);
+    // state transitions: both ends must exist
+    const links = (Array.isArray(d.links) ? d.links : []).filter((l: any) => l && typeof l === 'object' && l.type === 'transition').flatMap((l: any) => {
+      const from = ids.ref(l.from), to = ids.ref(l.to);
       if (!from || !to) return [];
-      const out: any = { id: edgeIds.define(l.id), type: l.type, from, to, label: str(l.label) };
-      if (inst) out.instance = true;
-      if (l.type === 'spawn' && l.how != null && str(l.how).trim()) out.how = str(l.how).trim().slice(0, 200);
-      if (out.how && l.executor != null && str(l.executor).trim()) out.executor = str(l.executor).trim().slice(0, 120);
+      const out: any = { id: edgeIds.define(l.id), type: 'transition', from, to, label: str(l.label) };
       if (l.z != null) out.z = num(l.z);
       const fa = anchor(l.fromAnchor), ta = anchor(l.toAnchor);
       if (fa) out.fromAnchor = fa; if (ta) out.toAnchor = ta;
@@ -195,20 +167,19 @@ export function sanitizeProject(p: Project): Project {
       folderId: d.folderId == null ? null : folders.ref(d.folderId), updated: num(d.updated, Date.now()),
       view: v && typeof v === 'object' && Number.isFinite(Number(v.k)) && Number(v.k) > 0 ? { x: num(v.x), y: num(v.y), k: num(v.k, 1) } : null,
       settings: { routing: d.settings?.routing === 'straight' ? 'straight' : 'ortho', showGroups: d.settings?.showGroups !== false },
-      nodes, notes, edges, noteLinks, groups, lanes, tgroups, links, participants, states,
+      nodes, notes, edges, noteLinks, groups, links, participants, states,
       messages,
       frames: Array.isArray(d.frames) ? d.frames : [],
       ...(d.sample ? { sample: true } : {}),
       ...(d.summary != null && str(d.summary).trim() ? { summary: str(d.summary).trim().slice(0, 500) } : {}),
       ...(startHere ? { startHere } : {}),
       ...(scenarios.length ? { scenarios } : {}),
-      ...(d.laneOrder === 'manual' ? { laneOrder: 'manual' as const } : {}),
       ...(tree ? { tree } : {}),
     });
   }
   // links to other diagrams: only to diagrams of this project (their ids may have been renewed above)
   for (const d of project.diagrams) {
-    for (const x of [...d.nodes, ...d.notes, ...d.lanes, ...d.states, ...d.tgroups, ...d.participants] as { linkTo?: string | null }[]) {
+    for (const x of [...d.nodes, ...d.notes, ...d.states, ...d.participants] as { linkTo?: string | null }[]) {
       if (x.linkTo == null) continue;
       const to = diagIds.ref(x.linkTo);
       if (to) x.linkTo = to; else delete x.linkTo;

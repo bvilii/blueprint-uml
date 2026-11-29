@@ -18,10 +18,6 @@ export const KINDS: Record<NodeKind, { label: string; stereo?: string }> = {
   machine: { label: 'Network node' },
   system: { label: 'Software system' },
   queue: { label: 'Queue / broker' },
-  lane: { label: 'Lane' },
-  step: { label: 'Step' },
-  shared: { label: 'Shared object' },
-  tgroup: { label: 'Thread group' },
   state: { label: 'State' },
   initial: { label: 'Start' },
   final: { label: 'End' },
@@ -42,11 +38,9 @@ export const ARCH: Record<ArchKind, { meaning: string; color: string; fill: stri
   queue: { meaning: 'messages waiting to be handled: a queue, a broker, a topic', color: 'gt-rose', fill: 'gb-rose', short: 'queue' },
 };
 
-export type Marker = 'tri' | 'triF' | 'arrow' | 'diamond' | 'diamondF' | 'dot';
+export type Marker = 'tri' | 'triF' | 'arrow' | 'diamond' | 'diamondF';
 export interface LineStyle {
   label: string; hint: string; dash: boolean; end?: Marker; start?: Marker;
-  /** thread arrows: their own dash pattern, an icon in the middle (path in a 12×12 box around 0,0), access arrows are lighter */
-  pattern?: string; icon?: string; access?: boolean;
 }
 export const ETYPES: Record<EdgeType, LineStyle> = {
   inherit: { label: 'Inheritance', hint: 'extends', dash: false, end: 'tri' },
@@ -59,19 +53,6 @@ export const ETYPES: Record<EdgeType, LineStyle> = {
   note: { label: 'Note link', hint: '', dash: true },
   flow: { label: 'Arrow', hint: 'calls, connects', dash: false, end: 'arrow' },
   async: { label: 'Dashed arrow', hint: 'async, events', dash: true, end: 'arrow' },
-  // thread diagrams: hand-offs, each with its own pattern and icon
-  spawn: { label: 'Spawn', hint: 'start / submit', dash: false, end: 'arrow', icon: 'M-3.5,0H3.5M0,-3.5V3.5' },
-  queue: { label: 'Queue', hint: 'put / take', dash: false, end: 'triF', icon: 'M-4,-3H4M-4,0H4M-4,3H4' },
-  invokeLater: { label: 'invokeLater', hint: 'to the Swing EDT', dash: true, end: 'arrow', pattern: '9 3 2 3', icon: 'M0,-4A4,4 0 1 1 -4,0M0,-1.8V0L1.6,1.2' },
-  signal: { label: 'Signal', hint: 'interrupt, close', dash: true, end: 'arrow', pattern: '2 3', icon: 'M1,-4.5L-2.5,0.5H1L-1,4.5L2.5,-0.5H-1Z' },
-  sharedVar: { label: 'Shared variable', hint: 'volatile', dash: true, end: 'arrow', pattern: '12 4', icon: 'M-3.5,-3.5L0,3.5L3.5,-3.5' },
-  wait: { label: 'Wait', hint: 'join, Future.get', dash: true, end: 'arrow', pattern: '5 4', icon: 'M-3,-4H3L-3,4H3Z' },
-  // a Runnable / Consumer / method reference handed to another lane, which calls it on its own thread
-  callback: { label: 'Callback', hint: 'this::method, Runnable', dash: false, start: 'dot', end: 'arrow', icon: 'M-1.5,3.2A3.6,3.6 0 1 0 -3.4,-1.2M-3.4,-1.2L-4.6,-4.2M-3.4,-1.2L-0.4,-1.6' },
-  // thread diagrams: a lane using a shared object; the arrowhead points the way the data goes
-  reads: { label: 'Reads', hint: 'object → thread', dash: false, start: 'arrow', access: true },
-  writes: { label: 'Writes', hint: 'thread → object', dash: false, end: 'arrow', access: true },
-  readwrite: { label: 'Reads and writes', hint: 'both ways', dash: false, start: 'arrow', end: 'arrow', access: true },
   // state diagrams
   transition: { label: 'Transition', hint: 'event / condition', dash: false, end: 'triF' },
   // sequence diagrams (drawn by the sequence view; listed for the line-type menu)
@@ -84,14 +65,14 @@ export const ETYPES: Record<EdgeType, LineStyle> = {
 export const EDGE_TYPES_FOR: Record<DiagramType, Exclude<EdgeType, 'note'>[]> = {
   class: ['inherit', 'realize', 'assoc', 'directed', 'aggr', 'comp', 'dep'],
   architecture: ['flow', 'async'],
-  threads: ['spawn', 'queue', 'invokeLater', 'signal', 'sharedVar', 'wait', 'callback', 'reads', 'writes', 'readwrite'],
+  threads: [],
   sequence: ['msgSync', 'msgAsync', 'msgReturn'], state: ['transition'],
 };
 /** the boxes each diagram type offers (notes fit every type) */
 export const NODE_KINDS_FOR: Record<DiagramType, NodeKind[]> = {
   class: ['class', 'interface', 'abstract', 'enum', 'record', 'note'],
   architecture: ['component', 'container', 'database', 'external', 'person', 'machine', 'system', 'queue', 'note'],
-  threads: ['tgroup', 'lane', 'step', 'shared', 'note'], sequence: ['note'], state: ['state', 'initial', 'final', 'note'],
+  threads: [], sequence: ['note'], state: ['state', 'initial', 'final', 'note'],
 };
 
 export const GCOLORS: GroupColor[] = ['blue', 'green', 'amber', 'violet', 'gray', 'lemon', 'rose', 'teal'];

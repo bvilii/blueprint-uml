@@ -8,7 +8,7 @@ import { TYPE_INFO } from '../model/tree';
 import type { DiagramType } from '../model/types';
 import { prefs } from '../store/kv';
 import { edgeIcon } from './inspector';
-import { BADGE_HELP_TEXT, EDGE_HELP } from '../core/help';
+import { EDGE_HELP } from '../core/help';
 import { esc } from '../core/vocab';
 import { $, S, refs } from './state';
 
@@ -31,16 +31,10 @@ export function usedKeys(): Set<string> {
   if (!d) return u;
   for (const n of d.nodes) {
     u.add('k:' + n.kind);
-    if (n.badge) u.add('b:' + n.badge);
     if (n.tags?.length) u.add('f:tags');
-    if (n.kind === 'lane' && (n.multi === 'per' || n.multi === 'pool' || n.tkind === 'pool')) u.add('f:stacked');
     if (n.icon) u.add('i:' + n.icon);
-    if (n.kind === 'shared' && !n.badge) u.add('b:none');
   }
   for (const e of d.edges) u.add('e:' + e.type);
-  if (u.has('e:spawn')) u.add('f:fork');
-  if (u.has('e:wait')) u.add('f:join');
-  if (u.has('k:lane')) u.add('f:end');
   if ((d.groups || []).length) u.add('k:group');
   if (d.seq?.participants.length) u.add('k:participant');
   for (const r of d.seq?.rows || []) {
@@ -48,7 +42,19 @@ export function usedKeys(): Set<string> {
     else if (r.kind === 'begin') u.add('f:' + r.frame);
     else if (r.kind === 'note') u.add('k:note');
   }
-  if (refs.world?.querySelector('.bd-warn')) u.add('b:warn');
+  const t = d.tree;
+  if (t) {
+    if (t.branches.length) u.add('t:branch');
+    if (t.calls.length) u.add('t:call');
+    if (t.branches.some(b => b.objectId)) u.add('t:frame');
+    for (const l of t.lines) u.add('t:' + l.type);
+    for (const b of t.branches) if (b.end) u.add('t:' + b.end);
+    if (t.calls.some(c => c.via === 'callback')) u.add('t:via');
+    if (t.calls.some(c => c.guard?.length)) u.add('t:guard');
+    if (t.check?.length) u.add('t:check');
+  }
+  if (refs.world?.querySelector('.tt-chip.shared')) u.add('t:shared');
+  if (refs.world?.querySelector('.tt-chip.foreign')) u.add('t:foreign');
   return u;
 }
 let U: Set<string> | null = null;   // null: show everything
@@ -99,25 +105,25 @@ function legendHtml(type: DiagramType): string {
       ${sec('Lines', [lineItem('transition'), lineItem('note', 'to a note')])}`;
   }
   if (type === 'threads') {
-    const chip = (key: string, cls: string, text: string, tip: string) => it('b:' + key, `<div class="li arch"${help(BADGE_HELP_TEXT[key])}><span class="lg-chip ${cls}">${text}</span><span class="meaning" style="margin-top:2px">${tip}</span></div>`);
-    return `${title}${sec('Lanes', [
-      it('k:lane', `<div class="li arch"><span class="aic tic">${THREAD_ICONS.lane}</span><span>Lane<span class="meaning">a thread type: name, kind · how many, and what starts and ends it</span></span></div>`),
-      it('k:tgroup', `<div class="li arch"><span class="aic tic">${THREAD_ICONS.tgroup}</span><span>Thread group<span class="meaning">lanes and objects that come together, e.g. one client connection; the group says how many. ▾ folds it into one box</span></span></div>`),
-      it('f:stacked', `<div class="li arch"><span class="aic tic">${THREAD_ICONS.inst}</span><span>Stacked header<span class="meaning">several run at once: 1 per client, a pool</span></span></div>`),
-      it('k:step', `<div class="li arch"><span class="aic tic">${THREAD_ICONS.step}</span><span>Step<span class="meaning">code that runs on that thread: class and method</span></span></div>`)])}
-      ${sec('Shared objects', [
-      it('k:shared', `<div class="li arch"><span class="aic tic">${THREAD_ICONS.shared}</span><span>Shared object<span class="meaning">an object several threads use, in the shared zone</span></span></div>`),
-      chip('immutable', 'safe', 'immutable', 'never changes'), chip('volatile', 'safe', 'volatile', 'writes are seen by other threads'),
-      chip('concurrent', 'safe', 'concurrent collection', 'ConcurrentHashMap, BlockingQueue…'), chip('locked', 'safe', 'synchronized / locked', 'guarded by a lock'),
-      chip('confined', 'confined', 'confined', 'only one thread uses it'), chip('warn', 'warn', '⚠ no thread-safety', 'several threads, no badge')])}
-      ${sec('Starting and ending', [
-      it('f:fork', '<div class="li arch"><svg class="lg-bar" viewBox="0 0 40 16" width="40" height="16"><path d="M4,5 H36" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M14,5 V15 M30,5 V15" stroke="currentColor" stroke-width="1.6"/></svg><span>Fork bar<span class="meaning">fork bar: these threads start here</span></span></div>'),
-      it('f:end', '<div class="li arch"><svg class="lg-bar" viewBox="0 0 40 16" width="40" height="16"><path d="M20,0 V8" stroke="currentColor" stroke-width="1.6"/><path d="M8,9 H32" stroke="currentColor" stroke-width="4" stroke-linecap="round" opacity=".6"/></svg><span>End bar<span class="meaning">end bar: the thread ends here</span></span></div>'),
-      it('f:join', '<div class="li arch"><svg class="lg-bar" viewBox="0 0 40 16" width="40" height="16"><path d="M14,0 V11 M30,0 V11" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2"/><path d="M4,11 H36" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg><span>Join bar<span class="meaning">join bar: waits here until they end</span></span></div>')])}
-      ${sec('Hand-offs', [...(['queue', 'invokeLater', 'signal', 'sharedVar', 'wait', 'callback'] as EdgeType[]).map(t => lineItem(t)),
-        has('e:callback') ? '<p style="margin-top:4px">Callback: the code runs on the thread that calls it, not on the thread of the object it belongs to. Its step shows “via callback” in the lane that calls it.</p>' : ''])}
-      ${sec('Access', [lineItem('reads'), lineItem('writes'), lineItem('readwrite')])}
-      <p>Objects inside a group belong to one instance of it; the shared zone holds the rest. Instances shows each “1 per X” group or lane twice, with the names you give it. Arrows drawn there (in blue) join single instances and are kept with the diagram.</p>`;
+    const row = (key: string, pic: string, name: string, tip: string) => it(key, `<div class="li arch"><svg class="lg-bar" viewBox="0 0 40 16" width="40" height="16">${pic}</svg><span>${name}<span class="meaning">${tip}</span></span></div>`);
+    const chip = (key: string, cls: string, text: string, tip: string) => it(key, `<div class="li arch"><span class="lg-chip ${cls}">${text}</span><span class="meaning" style="margin-top:2px">${tip}</span></div>`);
+    const L = 'stroke="currentColor" stroke-width="1.6" fill="none"';
+    return `${title}${sec('Threads', [
+      row('t:branch', `<path d="M2,8 H38" ${L} stroke-width="2.4"/>`, 'Thread', 'a branch: time runs left to right; its name and kind are at the start'),
+      row('t:call', `<rect x="8" y="2" width="24" height="12" rx="3" ${L}/>`, 'Call', 'code that runs on the thread, in order: object and method'),
+      row('t:frame', `<rect x="2" y="1" width="36" height="14" rx="5" ${L} stroke-dasharray="3 2"/>`, 'Lifetime frame', 'an object; the threads it starts run inside it. Fold it into one box from its inspector'),
+      row('t:end', `<path d="M2,8 H30" ${L}/><path d="M32,1 V15" ${L} stroke-width="3"/>`, 'End', 'the thread ends here, with a reason'),
+      row('t:exit', `<path d="M2,8 H34" ${L}/><path d="M27,2 L35,8 L27,14" ${L}/>`, 'Runs until exit', 'the thread runs until the app exits')])}
+      ${sec('Lines', [
+      row('t:start', `<path d="M4,1 V6 A6,6 0 0 0 10,12 H36" ${L} stroke-width="2.4"/>`, 'Start', 'a call starts a thread: execute, submit, new Thread'),
+      row('t:handoff', `<path d="M2,8 H32" ${L} stroke-dasharray="4 3"/><path d="M31,4 L37,8 L31,12" ${L}/>`, 'Hand-off', 'a call hands work to a call on another thread: a queue, invokeLater'),
+      row('t:stop', `<path d="M2,8 H30" ${L} style="stroke:var(--danger)"/><path d="M34,1 V15" ${L} stroke-width="3"/>`, 'Stop', 'a call stops a thread: cancel(true), interrupt(), close()')])}
+      ${sec('Safety', [
+      chip('t:shared', 'warn', 'shared', 'several threads call this object'),
+      chip('t:foreign', 'warn', 'foreign', 'a thread outside the object’s frame calls it'),
+      chip('t:guard', 'safe', 'BlockingQueue', 'how a call is kept thread-safe'),
+      it('t:via', '<div class="li arch"><span class="lg-chip">via callback</span><span class="meaning" style="margin-top:2px">runs on the thread that calls it, not on its object’s own thread</span></div>'),
+      it('t:check', '<p style="margin-top:4px">To check: points the Java import was not sure about. Tick them off in the inspector.</p>')])}`;
   }
   if (type === 'architecture') {
     const icons = Object.entries(ELEMENT_ICONS).filter(([k]) => has('i:' + k));

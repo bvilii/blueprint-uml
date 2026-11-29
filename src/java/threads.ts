@@ -320,12 +320,12 @@ export function analyzeThreads(sources: string[]): ThreadHints {
 /** a one-line count of what was found, for the import summary */
 export function hintCounts(h: ThreadHints): { label: string; count: number; ok: boolean }[] {
   return [
-    { label: h.lanes.length === 1 ? 'lane' : 'lanes', count: h.lanes.length, ok: true },
+    { label: h.lanes.length === 1 ? 'thread' : 'threads', count: h.lanes.length, ok: true },
     { label: h.links.filter(l => l.type === 'queue').length === 1 ? 'queue hand-off' : 'queue hand-offs', count: h.links.filter(l => l.type === 'queue').length, ok: true },
     { label: h.links.filter(l => l.type === 'callback').length === 1 ? 'callback' : 'callbacks', count: h.links.filter(l => l.type === 'callback').length, ok: true },
     { label: 'invokeLater', count: h.links.filter(l => l.type === 'invokeLater').length, ok: true },
     { label: h.stops.length === 1 ? 'stop' : 'stops', count: h.stops.length, ok: true },
-    { label: h.shared.length === 1 ? 'shared object, with a badge' : 'shared objects, all with badges', count: h.shared.length, ok: true },
+    { label: h.shared.length === 1 ? 'protected object' : 'protected objects', count: h.shared.length, ok: true },
     { label: h.toCheck.length === 1 ? 'thing to check' : 'things to check', count: h.toCheck.length, ok: false },
   ].filter(x => x.count);
 }

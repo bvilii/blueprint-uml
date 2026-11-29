@@ -1,7 +1,7 @@
 import type { Doc, DocTree, REdge, RNode } from '../../src/core/doc';
 import { blankProject, collectGarbage, fromDoc } from '../../src/model/convert';
 import { chatClientTree, chatServerTree } from '../../src/core/threadSamples';
-import type { Project } from '../../src/model/types';
+import type { GroupColor, Project } from '../../src/model/types';
 
 /* The chat app example project: the two thread trees, a sequence, state, class and deployment diagram. */
 
@@ -10,7 +10,7 @@ const link = (id: string, type: REdge['type'], from: string, to: string, label =
 
 /** Phase 4: how a client disconnects, from either side */
 export function disconnectDoc(): Doc {
-  const P = (id: string, kind: 'thread' | 'element' | 'external', ref: string | null, name: string, color: RNode['color'] | null = null) => ({ id, kind, ref, name, color });
+  const P = (id: string, kind: 'thread' | 'element' | 'external', ref: string | null, name: string, color: GroupColor | null = null) => ({ id, kind, ref, name, color });
   const m = (id: string, type: 'sync' | 'async' | 'return', from: string, to: string, label: string) => ({ id, kind: 'msg' as const, type, from, to, label });
   const disconnect = (k: string, wasFirst: boolean) => [
     m(k + '1', 'sync', 'p-handler', 'p-handler', `closed.compareAndSet(false, true) → ${wasFirst}`),
@@ -73,7 +73,7 @@ export function connectionStateDoc(): Doc {
   };
 }
 
-/** the client writer's lifecycle, opened from the writer lane */
+/** the client writer's lifecycle */
 export function writerLifecycleDoc(): Doc {
   const st = (id: string, kind: 'state' | 'initial' | 'final', name: string, x: number, y: number): RNode => ({ id, kind, name, x, y });
   return {
@@ -133,8 +133,15 @@ export function threadTreeDocs(): Doc[] {
     return t;
   };
   const doc = (id: string, name: string, summary: string, tree: DocTree): Doc => ({ id, name, type: 'threads', routing: 'ortho', view: null, updated: 1, nodes: [], edges: [], groups: [], summary, tree: ids(tree) });
+  const server = doc('chat-threads', 'Server threads', 'Main accepts clients; each client has a reader and a writer thread', chatServerTree());
+  // a walk-through from Anna's reader to Béla's socket, and where to start reading
+  server.scenarios = [{ id: 'sc-send', name: 'Anna sends a line', steps: [
+    { ref: 'c-arl', text: "Anna's reader reads a line" }, { ref: 'c-send', text: "it is put on Béla's queue" },
+    { ref: 'l-q', text: "Béla's writer takes it" }, { ref: 'c-take', text: 'and writes it to the socket' },
+  ] }];
+  server.startHere = 'c-start';
   return [
-    doc('chat-threads', 'Server threads', 'Main accepts clients; each client has a reader and a writer thread', chatServerTree()),
+    server,
     doc('client-threads', 'Client threads', 'The Swing client: the UI thread and the two threads that talk to the server', chatClientTree()),
   ];
 }

@@ -7,7 +7,7 @@ const TYPES = ['class', 'architecture', 'threads', 'sequence', 'state'] as const
 const diagram = (type: string) => ({
   id: 'd-' + type, name: `A rather long ${type} diagram name for the top bar`, type, folderId: null, updated: 1, view: null,
   settings: { routing: 'ortho', showGroups: true },
-  nodes: [], notes: [], edges: [], noteLinks: [], groups: [], lanes: [], tgroups: [], links: [], participants: [], messages: [], states: [], frames: [],
+  nodes: [], notes: [], edges: [], noteLinks: [], groups: [], links: [], participants: [], messages: [], states: [], frames: [],
 });
 const PROJECT = JSON.stringify({
   format: 'blueprint-project', schemaVersion: 10, savedAt: '2026-01-01T00:00:00.000Z', app: '0.3.0',

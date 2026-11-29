@@ -54,7 +54,10 @@ export const TREE_CSS = `
 ${colorCss}
 `;
 
-export interface TreeRenderOpts { interactive: boolean; sel?: Set<string>; dim?: Set<string> | null; legend?: boolean }
+export interface TreeRenderOpts { interactive: boolean; sel?: Set<string>; dim?: Set<string> | null; legend?: boolean; startHere?: string | null }
+
+/** the pill above the box a reader should look at first */
+export const START_PILL = (w: number): string => `<g class="sh-pill" transform="translate(${w / 2 - 38},-26)"><title>Start reading here</title><rect width="76" height="19" rx="9.5"/><text x="38" y="13.3" text-anchor="middle">Start here</text></g>`;
 
 /** a polyline with rounded corners */
 function rounded(pts: Pt[], r = 6): string {
@@ -117,6 +120,7 @@ export function renderTree(g: TreeGeom, o: TreeRenderOpts): string {
       const warn = (ch.cls === 'shared' || ch.cls === 'foreign') && !b.guarded ? ' warn' : '';
       s += `<g class="tt-chip ${ch.cls}${warn}"><rect x="${n1(ch.x - b.x)}" y="5" width="${ch.w}" height="15" rx="7.5"/><text x="${n1(ch.x - b.x + 5)}" y="16">${esc(ch.text)}</text></g>`;
     }
+    if (o.startHere && o.startHere === b.id) s += START_PILL(b.w);
     s += '</g>';
   }
   // hand-off and stop lines on top, each on a halo so it bridges what it crosses

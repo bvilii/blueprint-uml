@@ -21,10 +21,10 @@ test('your client disconnect: participants, frames, activations, Mermaid, and re
   await dropFiles(page, [{ name: 'chat-app.blueprint.json', text: EXAMPLES }]);
   await row(page, 'Client disconnect').click();
   await expect(page.locator('body')).toHaveAttribute('data-dtype', 'sequence');
-  await expect(page.locator('#world [data-sp] .sq-name')).toHaveText(['client reader', 'client writer', 'ClientHandler', 'ClientRegistry', 'the socket']);
+  await expect(page.locator('#world [data-sp] .sq-name')).toHaveText(['Reader', 'Writer', 'ClientHandler', 'ClientRegistry', 'the socket']);
   await expect(page.locator('#world .sq-fk')).toHaveText(['alt', 'opt', 'opt']);
   await expect(page.locator('#world')).toContainText('[the writer gets an IOException]');
-  await expect(page.locator('#world [data-sp].lc-green')).toHaveCount(1);   // a thread in its lane colour
+  await expect(page.locator('#world [data-sp].lc-gray')).toHaveCount(2);   // a thread in its thread colour
   const m = await clip(page);
   // the diagram's "What this shows" line comes first, as a Mermaid comment
   const lines = m.split(/\r?\n/);
@@ -37,10 +37,10 @@ test('your client disconnect: participants, frames, activations, Mermaid, and re
   await page.locator('#world .k-class .nd-name').click();
   await page.fill('#iName', 'ConnectionHandler'); await page.keyboard.press('Escape');
   await row(page, 'Server threads').click();
-  await page.locator('#world [data-node="reader"] .ln-name').click();
-  await page.fill('#iName', 'socket reader'); await page.keyboard.press('Escape');
+  await page.locator('#world text[data-tbranch="b-rb"]').click();
+  await page.fill('#insp #tName', 'socket reader'); await page.keyboard.press('Escape');
   await row(page, 'Client disconnect').click();
-  await expect(page.locator('#world [data-sp] .sq-name')).toHaveText(['socket reader', 'client writer', 'ConnectionHandler', 'ClientRegistry', 'the socket']);
+  await expect(page.locator('#world [data-sp] .sq-name')).toHaveText(['socket reader', 'Writer', 'ConnectionHandler', 'ClientRegistry', 'the socket']);
 
   // the lifecycle as a state diagram
   await row(page, 'Client connection').click();

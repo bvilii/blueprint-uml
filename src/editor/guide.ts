@@ -1,21 +1,18 @@
 import type { Doc, RNode } from '../core/doc';
-import { orderLanes, startTree, type StartNode } from '../core/threadView';
 import { liveSteps, scenarioFromSequence } from '../core/scenario';
-import { computeGeom } from '../core/geometry';
 import { esc, ETYPES } from '../core/vocab';
 import { TYPE_INFO } from '../model/tree';
 import type { Project, Scenario } from '../model/types';
 import { uid } from '../model/ids';
 import { prefs } from '../store/kv';
-import { applyView, beginEdit, centerOn, changed, hooks, pushUndo, render, touchEdit } from './canvas';
+import { applyView, beginEdit, changed, hooks, pushUndo, render, touchEdit } from './canvas';
 import { closeMenus, showMenu } from './menus';
 import { ICON_CLOSE } from './inspector';
-import { $, S, doc, refs, nodeById, toast } from './state';
+import { $, S, doc, refs, toast } from './state';
 
 /* ------------------------------------------------------------------------------------------------
    Help for a reader who opens a diagram for the first time:
    - the "What this shows" line at the top of every diagram;
-   - the start tree of a thread diagram (who starts whom), a panel on the canvas;
    - scenarios: a named walk through the diagram, played one step at a time;
    - the project overview: every diagram with its summary and how they link;
    - one tooltip for everything that carries data-help.
@@ -32,51 +29,6 @@ function syncSummary(): void {
   if (document.activeElement !== inp) inp.value = doc().summary || '';
 }
 
-/* ---------- start tree ---------- */
-let treeHtml = '';
-function treeItem(n: StartNode, depth: number): string {
-  const l = n.lane, hidden = l.tgroup && nodeById(l.tgroup)?.collapsed;
-  return `<li><button class="st-node${S.selN.has(l.id) ? ' on' : ''}" data-lane="${esc(l.id)}" style="--d:${depth}" title="Show this lane">
-      <i class="st-dot" style="--c:var(--gt-${esc(l.color || 'blue')})"></i><span class="st-name">${esc(l.name || 'Thread')}</span><span class="st-info">${esc(n.info)}</span>${hidden ? '<span class="st-info">· in a folded group</span>' : ''}
-    </button>${n.how ? `<div class="st-how" style="--d:${depth}">started by ${esc(n.how)}</div>` : ''}${n.unknown ? `<div class="st-how st-q" style="--d:${depth}" data-help="Nothing in this diagram starts this thread. Draw a spawn arrow to it, or fill in &quot;Started by&quot; in its inspector.">who starts this?</div>` : ''}
-    ${n.children.length ? `<ul>${n.children.map(c => treeItem(c, depth + 1)).join('')}</ul>` : ''}</li>`;
-}
-function syncTree(): void {
-  const el = $('#startTree'), d = doc();
-  const roots = d.type === 'threads' && !S.inst ? startTree(d) : [];
-  if (!roots.length) { if (!el.hidden) { el.hidden = true; treeHtml = ''; } return; }
-  const open = prefs.get('stree') !== '0';
-  const html = `<div class="st-head"><button class="st-fold" id="stFold" aria-expanded="${open}" title="${open ? 'Fold the start tree' : 'Show the start tree'}"><svg viewBox="0 0 16 16"><path d="${open ? 'M4 6l4 4 4-4' : 'M6 4l4 4-4 4'}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Who starts whom</button></div>
-    ${open ? `<ul class="st-tree">${roots.map(r => treeItem(r, 0)).join('')}</ul>
-    <button class="btn ghost st-order" id="stOrder" title="Parent on the left, the threads it starts right after it"${d.laneOrder === 'manual' ? '' : ' hidden'}>Order lanes by start tree</button>` : ''}`;
-  el.hidden = false;
-  if (html !== treeHtml) { treeHtml = html; el.innerHTML = html; }
-}
-function initTree(): void {
-  const el = $('#startTree');
-  el.addEventListener('click', ev => {
-    const t = ev.target as Element;
-    if (t.closest('#stFold')) { prefs.set('stree', prefs.get('stree') === '0' ? '1' : '0'); syncTree(); return; }
-    if (t.closest('#stOrder')) { orderByTree(); return; }
-    const b = t.closest<HTMLElement>('[data-lane]');
-    if (!b) return;
-    const l = nodeById(b.dataset.lane!);
-    if (!l) return;
-    // a lane in a folded group: show the group instead
-    const id = l.tgroup && nodeById(l.tgroup)?.collapsed ? l.tgroup : l.id;
-    S.selN = new Set([id]); S.selE.clear(); S.selG.clear();
-    centerOn(id); render(); hooks.buildInspector();
-  });
-}
-export function orderByTree(): void {
-  const d = doc();
-  pushUndo();
-  const moved = orderLanes(d, computeGeom(d));
-  delete d.laneOrder;
-  changed();
-  toast(moved ? 'Lanes ordered by the start tree' : 'The lanes already follow the start tree');
-}
-
 /* ---------- scenarios ---------- */
 const scenarios = (): Scenario[] => doc().scenarios || [];
 /** what a step points at, in words */
@@ -91,11 +43,23 @@ export function refLabel(d: Doc, ref: string): string {
   const r = d.seq?.rows.find(x => x.id === ref);
   if (r?.kind === 'msg') { const pn = (id: string) => d.seq!.participants.find(x => x.id === id)?.name || '?'; return `${pn(r.from)} → ${pn(r.to)}: ${r.label || 'message'}`; }
   if (r?.kind === 'note') return 'note: ' + r.text.split('\n')[0];
+  const t = d.tree;
+  if (t) {
+    const branch = (id: string) => t.branches.find(x => x.id === id)?.name || 'thread';
+    const call = (id: string) => { const c = t.calls.find(x => x.id === id); return c ? `${c.method} (${branch(c.branchId)})` : '?'; };
+    if (t.calls.some(x => x.id === ref)) return call(ref);
+    const l = t.lines.find(x => x.id === ref);
+    if (l) return `${call(l.from)} → ${l.type === 'handoff' ? call(l.to) : branch(l.to)} (${l.type === 'handoff' ? 'hand-off' : l.type})`;
+    const b = t.branches.find(x => x.id === ref);
+    if (b) return b.name || 'thread';
+    const o = t.objects.find(x => x.id === ref);
+    if (o) return o.name ? `${o.cls} · ${o.name}` : o.cls;
+  }
   return 'removed from the diagram';
 }
 /** the one selected item a new step can point at */
 function selectedRef(): string | null {
-  if (doc().type === 'sequence') return S.seqSel.size === 1 ? [...S.seqSel][0] : null;
+  if (doc().type === 'sequence' || doc().tree) return S.seqSel.size === 1 ? [...S.seqSel][0] : null;
   if (S.selE.size === 1 && !S.selN.size) return [...S.selE][0];
   if (S.selN.size === 1 && !S.selE.size) return [...S.selN][0];
   return null;
@@ -175,7 +139,7 @@ function panToStep(): void {
   panNext = false;
   const st = scenarios().find(s => s.id === S.play!.id)?.steps[S.play.step];
   if (!st) return;
-  const sel = ['data-edge', 'data-node', 'data-sm', 'data-sn', 'data-sp', 'data-tgbody'].map(a => `[${a}="${CSS.escape(st.ref)}"]`).join(',');
+  const sel = ['data-edge', 'data-node', 'data-sm', 'data-sn', 'data-sp', 'data-tcall', 'data-tline', 'data-tbranch', 'data-tframe'].map(a => `[${a}="${CSS.escape(st.ref)}"]`).join(',');
   const el = refs.world.querySelector(sel) || refs.world.querySelector('.hl');
   if (!el) return;
   const r = el.getBoundingClientRect(), s = refs.svg.getBoundingClientRect();
@@ -319,7 +283,7 @@ function initTips(): void {
 /* ---------- wiring ---------- */
 export function afterRender(): void {
   if (!S.doc) return;
-  syncSummary(); syncTree(); syncEditor();
+  syncSummary(); syncEditor();
   if (S.play) { if (!scenarios().some(s => s.id === S.play!.id)) stopPlay(); else { syncPlayer(); panToStep(); } }
   else if (!$('#player').hidden) syncPlayer();
 }
@@ -328,7 +292,6 @@ export function initGuide(): void {
   inp.addEventListener('focus', beginEdit);
   inp.addEventListener('input', () => { touchEdit(); const v = inp.value.replace(/\s+/g, ' '); if (v.trim()) doc().summary = v; else delete doc().summary; changed(); });
   inp.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === 'Escape') { ev.preventDefault(); inp.blur(); } });
-  initTree();
   initOverview();
   initTips();
   $('#scenBtn').onclick = ev => scenarioMenu(ev.currentTarget as HTMLElement);

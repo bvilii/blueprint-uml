@@ -15,7 +15,7 @@ const menuItem = (page: Page, text: string | RegExp) => page.locator('.menu .mi'
 type N = { id: string; elementId: string; x: number; y: number; linkTo?: string };
 const diagram = (id: string, name: string, nodes: N[], edges: { id: string; relationId: string }[] = [], type = 'class') => ({
   id, name, type, folderId: null, updated: 1, view: null, settings: { routing: 'ortho', showGroups: true },
-  nodes, notes: [], edges, noteLinks: [], groups: [], lanes: [], tgroups: [], links: [], participants: [], messages: [], states: [], frames: [],
+  nodes, notes: [], edges, noteLinks: [], groups: [], links: [], participants: [], messages: [], states: [], frames: [],
 });
 const el = (id: string, name: string, kind = 'class', attrs: string[] = []) => ({ id, kind, name, attrs, methods: [] });
 const file = (name: string, elements: unknown[], relations: unknown[], diagrams: unknown[]) => JSON.stringify({

@@ -1,17 +1,14 @@
 import type { Doc } from '../core/doc';
-import { treeKey } from '../core/threadView';
 import { addDocAsNewDiagram, blankDiagram, blankProject, fromDoc, toDoc } from '../model/convert';
 import { uid } from '../model/ids';
 import { scanLegacyStorage, type LegacyStored } from '../model/legacy';
-import { expandInstances, mergeInstances } from '../core/instances';
 import { FileFormatError, parseOpenedFile, readProjectFile, serializeProject, toProjectFile } from '../model/migrate';
 import type { DiagramType, Project } from '../model/types';
 import * as tree from '../model/tree';
 import type { Outline } from '../model/tree';
 import { pickProjectFile, projectFileName, saveText, type FileHandle } from '../store/files';
 import { openKV, prefs, type KV } from '../store/kv';
-import { centerOn, fitView, hooks, pushProjectUndo, refreshLinks, renderNow, snap } from './canvas';
-import { layoutThreads } from '../core/forkBars';
+import { centerOn, fitView, hooks, pushProjectUndo, refreshLinks, renderNow } from './canvas';
 import { sampleDoc } from './sample';
 import { chatClientTree, chatServerTree } from '../core/threadSamples';
 import { $, S, clearSel, toast } from './state';
@@ -109,7 +106,6 @@ async function loadProject(id: string): Promise<Project | null> {
 
 /** opens a project and one of its diagrams (or its most recent one) */
 function setProject(p: Project, diagramId?: string): void {
-  if (S.inst) setInstanceView(false);
   remember();
   project = p;
   if (!project.diagrams.length) project.diagrams.push(blankDiagram(uid(), 'Untitled diagram'));
@@ -172,15 +168,12 @@ export function revealElement(elementId: string): void {
 export function openDiagram(id: string): void {
   if (S.doc?.id === id) return;   // already open: keep its unsaved edits and its undo history
   remember();
-  if (S.inst) setInstanceView(false);
   if (S.doc) commit();
   const d = project.diagrams.find(x => x.id === id);
   if (!d) return;
   S.doc = toDoc(project, d);
-  S.treeKey = treeKey(S.doc); S.play = null;
+  S.play = null;
   S.undo = []; S.redo = []; clearSel();
-  // spawn arrows of older files are drawn as fork bars: lay the lanes out along time (undo puts them back)
-  if (S.doc.type === 'threads') { const before = snap(); if (layoutThreads(S.doc)) S.undo.push(before); }
   ws.lastDiagram[project.id] = id;
   $<HTMLInputElement>('#docName').value = S.doc.name;
   if (S.doc.view) Object.assign(S.view, S.doc.view); else setTimeout(fitView, 0);
@@ -195,7 +188,6 @@ export function openDiagram(id: string): void {
 export function projectSnap(): string { commit(); return JSON.stringify({ p: project, d: S.doc?.id }); }
 export function restoreProject(s: string): void {
   const o = JSON.parse(s) as { p: Project; d?: string };
-  if (S.inst) setInstanceView(false);
   for (const k of Object.keys(project)) delete (project as unknown as Record<string, unknown>)[k];
   Object.assign(project, o.p);
   const d = project.diagrams.find(x => x.id === (o.d || S.doc?.id)) || project.diagrams[0];
@@ -211,7 +203,6 @@ export const commitNow = (): void => commit();
  * diagram is written first, `fn` changes the project, and the editor reloads the open diagram.
  */
 export function changeOpenProject<T>(fn: (p: Project) => T): T {
-  if (S.inst) setInstanceView(false);
   pushProjectUndo();   // commits
   const r = fn(project);
   const d = project.diagrams.find(x => x.id === S.doc?.id) || project.diagrams[0];
@@ -228,45 +219,8 @@ export function changeOpenProject<T>(fn: (p: Project) => T): T {
 /* ---------- autosave ---------- */
 function commit(): void {
   if (!S.doc) return;
-  // in instance view the open doc is a derived copy: the arrows drawn there go back into the real diagram
-  const d = S.inst && typeDoc ? syncTypeDoc() : S.doc;
-  d.view = { ...S.view };
-  fromDoc(project, d);
-}
-
-/* ---------- instance view (thread diagrams) ---------- */
-let typeDoc: Doc | null = null;
-function syncTypeDoc(): Doc {
-  const t = typeDoc!;
-  mergeInstances(t, S.doc!);
-  t.name = S.doc!.name; t.updated = S.doc!.updated;
-  return t;
-}
-export function setInstanceView(on: boolean): void {
-  if (on === S.inst || !S.doc) return;
-  if (on) {
-    if (S.doc.type !== 'threads') return;
-    commit();
-    typeDoc = S.doc;
-    S.doc = expandInstances(typeDoc);
-    S.inst = true;
-  } else {
-    const t = syncTypeDoc();
-    S.doc = t; typeDoc = null; S.inst = false;
-    scheduleSave();
-  }
-  S.undo = []; S.redo = []; clearSel();
-  document.body.classList.toggle('inst-view', S.inst);
-  // a hint while instance view is on, so it is never mistaken for the real layout
-  document.getElementById('instBanner')?.remove();
-  if (S.inst) {
-    const b = document.createElement('div'); b.id = 'instBanner'; b.className = 'inst-banner'; b.setAttribute('role', 'status');
-    b.textContent = 'Instance view: two examples of each “1 per X” group or lane. Arrows you draw here join single instances.';
-    $('#stage').append(b);
-  }
-  $('#instBtn').classList.toggle('on', S.inst);
-  $('#instBtn').setAttribute('aria-pressed', String(S.inst));
-  renderNow(); hooks.buildInspector();
+  S.doc.view = { ...S.view };
+  fromDoc(project, S.doc);
 }
 
 let saveTimer = 0, viewTimer = 0;
@@ -569,11 +523,9 @@ export function openJsonFile(f: File): void {
 /** the open diagram on its own, as a one-project file */
 export function diagramAsProjectText(): string {
   commit();
-  const d = S.inst && typeDoc ? typeDoc : S.doc!;
+  const d = S.doc!;
   const p = blankProject(d.name);
   addDocAsNewDiagram(p, d);
-  // a thread diagram brings its thread types along
-  p.threads = project.threads.filter(t => d.nodes.some(n => n.kind === 'lane' && n.threadId === t.id));
   return serializeProject(p);
 }
 

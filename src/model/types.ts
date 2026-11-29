@@ -19,33 +19,12 @@ export type ClassRelationType = 'inherit' | 'realize' | 'assoc' | 'directed' | '
 export type ArchRelationType = 'flow' | 'async';
 export type RelationType = ClassRelationType | ArchRelationType;
 
-/* ---------- Phase 3: thread diagrams ---------- */
+/* ---------- thread diagrams ---------- */
 /** what runs the code: a platform thread, a virtual thread, the Swing event thread, a thread pool */
 export type ThreadKind = 'platform' | 'virtual' | 'edt' | 'pool';
-/** how many there are: one per app, one per something (client, connection…), or a pool of N */
-export type Multiplicity = 'app' | 'per' | 'pool';
-/** A thread type, defined once per project and shown as a lane on thread diagrams. */
-export interface ThreadType {
-  id: string; name: string; kind: ThreadKind; multiplicity: Multiplicity;
-  /** "client" for 1 per client, "8" or "N" for a pool */
-  of: string;
-  color: GroupColor;
-  /** lifecycle: what starts it, and when it ends */
-  startedBy: string; endsWhen: string;
-}
-/** how a shared object is kept thread-safe */
-export type Badge = 'immutable' | 'volatile' | 'concurrent' | 'locked' | 'confined';
-/** hand-offs between threads */
-export type HandoffType = 'spawn' | 'queue' | 'invokeLater' | 'signal' | 'sharedVar' | 'wait' | 'callback';
-/** a thread reading or writing a shared object */
-export type AccessType = 'reads' | 'writes' | 'readwrite';
-export type ThreadLinkType = HandoffType | AccessType | 'transition';
 export const THREAD_KINDS: ThreadKind[] = ['platform', 'virtual', 'edt', 'pool'];
-export const MULTIPLICITIES: Multiplicity[] = ['app', 'per', 'pool'];
-export const BADGES: Badge[] = ['immutable', 'volatile', 'concurrent', 'locked', 'confined'];
-export const HANDOFFS: HandoffType[] = ['spawn', 'queue', 'invokeLater', 'signal', 'sharedVar', 'wait', 'callback'];
-export const ACCESSES: AccessType[] = ['reads', 'writes', 'readwrite'];
-export const THREAD_LINKS: ThreadLinkType[] = [...HANDOFFS, ...ACCESSES, 'transition'];
+/** A thread type, defined once per project: the branches of thread diagrams and sequence participants point at it. */
+export interface ThreadType { id: string; name: string; kind: ThreadKind; color: GroupColor }
 /* ---------- format 11: thread diagrams as a branching tree ---------- */
 /**
  * Time runs left to right. Each thread is a branch (a lane); each call is a box on it, in order.
@@ -123,8 +102,6 @@ export const FRAME_KINDS: FrameKind[] = ['alt', 'loop', 'opt'];
 /** a state of a lifecycle, or its start / end point */
 export interface DiagramState { id: string; kind: 'state' | 'initial' | 'final'; name: string; x: number; y: number; z?: number; linkTo?: string | null }
 
-/** the two example instances a "1 per X" or pool lane shows in instance view */
-export const INSTANCES = ['A', 'B'] as const;
 export type DiagramType = 'class' | 'architecture' | 'threads' | 'sequence' | 'state';
 export type GroupColor = 'blue' | 'green' | 'amber' | 'violet' | 'gray' | 'lemon' | 'rose' | 'teal';
 export type Side = 'top' | 'bottom' | 'left' | 'right';
@@ -146,8 +123,6 @@ export interface Element {
   description?: string | null;
   /** architecture elements: an optional built-in icon */
   icon?: ArchIcon | null;
-  /** Phase 3: thread lanes this class runs in. */
-  threadIds?: string[];
   /** format 10: a package (or namespace) that tells two elements of the same name apart */
   package?: string;
 }
@@ -171,45 +146,9 @@ export interface Folder { id: string; name: string; parentId: string | null }
 /** z: drawing order on the diagram (nodes and notes share one order, as do edges and note links). */
 export interface DiagramNode {
   id: string; elementId: string; x: number; y: number; z?: number; linkTo?: string | null;
-  /** thread diagrams: a step (code that runs in a lane) or a shared object */
-  role?: 'step' | 'shared';
-  /** the method of a step ("run()") or the field / instance of a shared object ("messageQueue") */
-  member?: string;
-  /** a step's lane */
-  laneId?: string | null;
-  /** a step reached through a callback another lane handed over (it runs on this lane's thread) */
-  via?: 'callback' | null;
-  /** a shared object's thread-safety */
-  badge?: Badge | null;
-  /** a shared object that each instance of this lane has its own copy of (e.g. each writer's queue) */
-  owner?: string | null;
-  /** a shared object whose access arrows are folded into a "used by" list */
-  collapsed?: boolean;
 }
-/**
- * Phase 3.1: a thread group on a thread diagram, e.g. "client connection · 1 per client" holding the
- * reader and writer lanes. What sits inside it (lanes, steps, shared objects) belongs to one instance
- * of the group; the group's multiplicity replaces the lanes' own. `instances` names the two examples
- * shown in instance view (stored arrows keep using ~A / ~B).
- */
-export interface DiagramThreadGroup {
-  id: string; name: string; multiplicity: Multiplicity; of: string; color: GroupColor;
-  instances: [string, string]; x: number; y: number; w: number; h: number; z?: number; linkTo?: string | null;
-  /** format 9: drawn as one box; arrows to what is inside attach to it */
-  collapsed?: boolean;
-}
-/** A lane: one thread type placed on a thread diagram. */
-export interface DiagramLane { id: string; threadId: string; x: number; y: number; w: number; h: number; z?: number; linkTo?: string | null }
-/** A hand-off or an access arrow on a thread diagram. Instance arrows join example instances ("id~A"). */
-export interface DiagramLink {
-  id: string; type: ThreadLinkType; from: string; to: string; label: string; z?: number;
-  instance?: boolean; fromAnchor?: Anchor | null; toAnchor?: Anchor | null;
-  /** format 9, spawn arrows: how the thread is started (a SPAWN_HOWS key or free text), and which executor */
-  how?: string; executor?: string;
-}
-/** how a spawn arrow starts its thread; anything else is free text */
-export const SPAWN_HOWS = ['thread', 'virtual', 'startVirtual', 'submit', 'execute'] as const;
-export type SpawnHow = (typeof SPAWN_HOWS)[number];
+/** A transition on a state diagram. */
+export interface DiagramLink { id: string; type: 'transition'; from: string; to: string; label: string; z?: number; fromAnchor?: Anchor | null; toAnchor?: Anchor | null }
 /**
  * Format 9: a scenario walks through a diagram one step at a time. Each step points at something
  * already drawn (a box, an arrow, a sequence message or participant) and says in plain words what happens.
@@ -237,10 +176,7 @@ export interface Diagram {
   edges: DiagramEdge[];
   noteLinks: DiagramNoteLink[];
   groups: DiagramGroup[];
-  /** Phase 3: thread lanes and the arrows between lanes, steps and shared objects. */
-  lanes: DiagramLane[];
-  /** Phase 3.1: thread groups (lanes and objects belong to the group they sit in) */
-  tgroups: DiagramThreadGroup[];
+  /** state diagrams: the transitions */
   links: DiagramLink[];
   /** Phase 4: sequence diagrams (participants and rows) and state diagrams (states; transitions are links) */
   participants: SeqParticipant[];
@@ -256,8 +192,6 @@ export interface Diagram {
   startHere?: string | null;
   /** format 9: walk-throughs, played one step at a time */
   scenarios?: Scenario[];
-  /** format 9, thread diagrams: lanes stay in the order the user dragged them to, instead of following who starts whom */
-  laneOrder?: 'manual';
   /** true while it is the untouched example diagram. */
   sample?: boolean;
 }
@@ -270,7 +204,7 @@ export interface Project {
   folders: Folder[];
   elements: Element[];
   relations: Relation[];
-  /** Phase 3: thread types, shown as lanes on thread diagrams. */
+  /** thread types, shown as branches on thread diagrams */
   threads: ThreadType[];
   diagrams: Diagram[];
 }
@@ -286,7 +220,8 @@ export const FILE_FORMAT = 'blueprint-project';
  *  9: how a spawn starts its thread, collapsed thread groups, a diagram's "what this shows" line,
  *     its "start here" box, scenarios, and a manual lane order.
  * 10: elements that no diagram shows (kept in the project, listed under "Existing…"), and element packages.
- * 11: thread diagrams as a branching tree (objects, branches, calls, start / hand-off / stop lines).
+ * 11: thread diagrams as a branching tree (objects, branches, calls, start / hand-off / stop lines,
+ *     and a "To check" list); thread types keep only a name, a kind and a colour.
  *     Thread diagrams of older files are not read: such a file gives an error. */
 export const SCHEMA_VERSION = 11;
 

@@ -95,16 +95,15 @@ export function normalizeProject(p: any): Project {
  */
 export function neededSchemaVersion(p: Project): number {
   const arch = p.elements.some(e => isArchKind(e.kind)) || p.relations.some(r => (ARCH_RELATIONS as string[]).includes(r.type));
-  const threads = p.threads.length > 0 || p.diagrams.some(d => d.lanes.length || d.links.length || d.nodes.some(n => n.role));
   const seq = p.diagrams.some(d => d.participants.length || d.messages.length || d.states.length);
   const arch6 = p.elements.some(e => e.kind === 'system' || e.kind === 'queue' || e.icon) || p.relations.some(r => r.protocol || r.port);
-  const links7 = p.diagrams.some(d => [...d.notes, ...d.lanes, ...d.states, ...d.tgroups, ...d.participants].some((x: { linkTo?: string | null }) => x.linkTo));
-  const cb8 = p.diagrams.some(d => d.links.some(l => l.type === 'callback') || d.nodes.some(n => n.via));
-  const v9 = p.diagrams.some(d => d.summary || d.startHere || d.scenarios?.length || d.laneOrder || d.tgroups.some(t => t.collapsed) || d.links.some(l => l.how || l.executor));
+  const links7 = p.diagrams.some(d => [...d.notes, ...d.states, ...d.participants].some((x: { linkTo?: string | null }) => x.linkTo));
+  const v9 = p.diagrams.some(d => d.summary || d.startHere || d.scenarios?.length);
   const placed = new Set([...p.diagrams.flatMap(d => d.nodes.map(n => n.elementId)), ...p.diagrams.flatMap(d => d.participants.filter(x => x.kind === 'element').map(x => x.ref))]);
   const v10 = p.elements.some(e => e.package || !placed.has(e.id)) || p.relations.some(r => !p.diagrams.some(d => d.edges.some(e => e.relationId === r.id)));
-  if (p.diagrams.some(d => d.tree && (d.tree.branches.length || d.tree.objects.length))) return 11;
-  return v10 ? 10 : v9 ? 9 : cb8 ? 8 : links7 ? 7 : arch6 ? 6 : p.diagrams.some(d => d.tgroups.length) ? 5 : seq ? 4 : threads ? 3 : arch ? 2 : 1;
+  // thread types and thread diagrams changed shape in 11
+  if (p.threads.length || p.diagrams.some(d => d.type === 'threads' || d.tree)) return 11;
+  return v10 ? 10 : v9 ? 9 : links7 ? 7 : arch6 ? 6 : seq ? 4 : arch ? 2 : 1;
 }
 
 export function toProjectFile(project: Project): ProjectFile {

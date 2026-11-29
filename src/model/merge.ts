@@ -96,7 +96,6 @@ export function mergeElements(p: Project, keepId: string, dropId: string, choice
     if (method) a.methods = la; else a.attrs = la;
   }
   if (isArchKind(a.kind)) { a.attrs = []; a.methods = []; }
-  if (b.threadIds?.length) a.threadIds = [...new Set([...(a.threadIds || []), ...b.threadIds])];
 
   // relations: the dropped element's ends move over; one between the two goes, duplicates become one
   const relMap = new Map<string, string>();
@@ -113,10 +112,10 @@ export function mergeElements(p: Project, keepId: string, dropId: string, choice
 
   for (const d of p.diagrams) {
     const nodeMap = new Map<string, string>();
-    const keptBox = d.nodes.find(n => !n.role && n.elementId === keepId);
+    const keptBox = d.nodes.find(n => n.elementId === keepId);
     for (const n of d.nodes) {
       if (n.elementId !== dropId) continue;
-      if (!n.role && keptBox) { nodeMap.set(n.id, keptBox.id); if (!keptBox.linkTo && n.linkTo) keptBox.linkTo = n.linkTo; }
+      if (keptBox) { nodeMap.set(n.id, keptBox.id); if (!keptBox.linkTo && n.linkTo) keptBox.linkTo = n.linkTo; }
       n.elementId = keepId;
     }
     d.nodes = d.nodes.filter(n => !nodeMap.has(n.id));

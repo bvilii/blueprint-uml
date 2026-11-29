@@ -1,6 +1,6 @@
 {
   "format": "blueprint-project",
-  "schemaVersion": 9,
+  "schemaVersion": 11,
   "savedAt": "2026-01-01T00:00:00.000Z",
   "app": "0.3.0",
   "project": {
@@ -10,13 +10,6 @@
     "updated": 1,
     "folders": [],
     "elements": [
-      {
-        "id": "e-Main",
-        "kind": "class",
-        "name": "Main",
-        "attrs": [],
-        "methods": []
-      },
       {
         "id": "e-ServerController",
         "kind": "class",
@@ -36,13 +29,6 @@
         ]
       },
       {
-        "id": "e-MessageController",
-        "kind": "class",
-        "name": "MessageController",
-        "attrs": [],
-        "methods": []
-      },
-      {
         "id": "e-SocketWriter",
         "kind": "class",
         "name": "SocketWriter",
@@ -50,9 +36,30 @@
         "methods": []
       },
       {
-        "id": "e-ClientRegistry",
+        "id": "e-MessageController",
         "kind": "class",
-        "name": "ClientRegistry",
+        "name": "MessageController",
+        "attrs": [],
+        "methods": []
+      },
+      {
+        "id": "e-ChatService",
+        "kind": "class",
+        "name": "ChatService",
+        "attrs": [],
+        "methods": []
+      },
+      {
+        "id": "e-SwingUtilities",
+        "kind": "class",
+        "name": "SwingUtilities",
+        "attrs": [],
+        "methods": []
+      },
+      {
+        "id": "e-ClientController",
+        "kind": "class",
+        "name": "ClientController",
         "attrs": [],
         "methods": []
       },
@@ -64,13 +71,6 @@
         "methods": []
       },
       {
-        "id": "e-ChatScreen",
-        "kind": "class",
-        "name": "ChatScreen",
-        "attrs": [],
-        "methods": []
-      },
-      {
         "id": "e-ChatPanel",
         "kind": "class",
         "name": "ChatPanel",
@@ -78,9 +78,9 @@
         "methods": []
       },
       {
-        "id": "e-SocketReader",
+        "id": "e-ClientRegistry",
         "kind": "class",
-        "name": "SocketReader",
+        "name": "ClientRegistry",
         "attrs": [],
         "methods": []
       },
@@ -269,83 +269,27 @@
     "threads": [
       {
         "id": "t-main",
-        "name": "main",
+        "name": "Main",
         "kind": "platform",
-        "multiplicity": "app",
-        "of": "",
-        "color": "gray",
-        "startedBy": "java Main",
-        "endsWhen": "the server shuts down"
-      },
-      {
-        "id": "t-accept",
-        "name": "accept loop",
-        "kind": "platform",
-        "multiplicity": "app",
-        "of": "",
-        "color": "blue",
-        "startedBy": "ServerController.startServer()",
-        "endsWhen": "the server socket closes"
+        "color": "gray"
       },
       {
         "id": "t-reader",
-        "name": "client reader",
+        "name": "Reader",
         "kind": "virtual",
-        "multiplicity": "app",
-        "of": "",
-        "color": "green",
-        "startedBy": "the accept loop, per connection",
-        "endsWhen": "the client disconnects"
+        "color": "gray"
       },
       {
         "id": "t-writer",
-        "name": "client writer",
+        "name": "Writer",
         "kind": "virtual",
-        "multiplicity": "app",
-        "of": "",
-        "color": "violet",
-        "startedBy": "the accept loop, per connection",
-        "endsWhen": "interrupted or IOException"
-      },
-      {
-        "id": "t-cmain",
-        "name": "main",
-        "kind": "platform",
-        "multiplicity": "app",
-        "of": "",
-        "color": "gray",
-        "startedBy": "java Main",
-        "endsWhen": "after starting the UI and the connection"
+        "color": "gray"
       },
       {
         "id": "t-edt",
-        "name": "Swing EDT",
+        "name": "EDT",
         "kind": "edt",
-        "multiplicity": "app",
-        "of": "",
-        "color": "amber",
-        "startedBy": "the first invokeLater",
-        "endsWhen": "the window closes"
-      },
-      {
-        "id": "t-creader",
-        "name": "reader",
-        "kind": "virtual",
-        "multiplicity": "app",
-        "of": "",
-        "color": "green",
-        "startedBy": "ServerConnection.connect()",
-        "endsWhen": "the connection closes"
-      },
-      {
-        "id": "t-cwriter",
-        "name": "writer",
-        "kind": "virtual",
-        "multiplicity": "app",
-        "of": "",
-        "color": "violet",
-        "startedBy": "ClientController.start()",
-        "endsWhen": "interrupted on disconnect"
+        "color": "gray"
       }
     ],
     "diagrams": [
@@ -354,359 +298,207 @@
         "name": "Server threads",
         "type": "threads",
         "folderId": null,
-        "updated": 2,
+        "updated": 1,
         "view": null,
         "settings": {
           "routing": "ortho",
           "showGroups": true
         },
-        "nodes": [
-          {
-            "id": "s-main",
-            "elementId": "e-Main",
-            "x": 20,
-            "y": 170,
-            "z": 5,
-            "role": "step",
-            "member": "main()",
-            "laneId": "main"
-          },
-          {
-            "id": "s-start",
-            "elementId": "e-ServerController",
-            "x": 20,
-            "y": 250,
-            "z": 6,
-            "role": "step",
-            "member": "startServer()",
-            "laneId": "main"
-          },
-          {
-            "id": "s-accept",
-            "elementId": "e-ServerController",
-            "x": 350,
-            "y": 407,
-            "z": 7,
-            "role": "step",
-            "member": "acceptClientLoop()",
-            "laneId": "accept"
-          },
-          {
-            "id": "s-run",
-            "elementId": "e-ClientHandler",
-            "x": 680,
-            "y": 624,
-            "z": 8,
-            "role": "step",
-            "member": "run()",
-            "laneId": "reader"
-          },
-          {
-            "id": "s-handle",
-            "elementId": "e-MessageController",
-            "x": 680,
-            "y": 704,
-            "z": 9,
-            "role": "step",
-            "member": "handleMessage()",
-            "laneId": "reader"
-          },
-          {
-            "id": "s-write",
-            "elementId": "e-SocketWriter",
-            "x": 1010,
-            "y": 624,
-            "z": 10,
-            "role": "step",
-            "member": "run()",
-            "laneId": "writer"
-          },
-          {
-            "id": "s-rdisc",
-            "elementId": "e-ClientHandler",
-            "x": 680,
-            "y": 784,
-            "z": 11,
-            "role": "step",
-            "member": "disconnect()",
-            "laneId": "reader"
-          },
-          {
-            "id": "s-wdisc",
-            "elementId": "e-ClientHandler",
-            "x": 1010,
-            "y": 704,
-            "z": 12,
-            "role": "step",
-            "member": "disconnect()",
-            "laneId": "writer",
-            "via": "callback"
-          },
-          {
-            "id": "o-queue",
-            "elementId": "e-SocketWriter",
-            "x": 670,
-            "y": 984,
-            "z": 13,
-            "role": "shared",
-            "member": "messageQueue : BlockingQueue",
-            "badge": "concurrent",
-            "owner": null
-          },
-          {
-            "id": "o-user",
-            "elementId": "e-ClientHandler",
-            "x": 1020,
-            "y": 984,
-            "z": 14,
-            "role": "shared",
-            "member": "user : User",
-            "badge": "volatile",
-            "owner": null
-          },
-          {
-            "id": "o-registry",
-            "elementId": "e-ClientRegistry",
-            "x": 1420,
-            "y": 80,
-            "z": 15,
-            "role": "shared",
-            "member": "clients : ConcurrentHashMap",
-            "badge": "concurrent",
-            "owner": null
-          }
-        ],
+        "nodes": [],
         "notes": [],
         "edges": [],
         "noteLinks": [],
         "groups": [],
-        "lanes": [
-          {
-            "id": "main",
-            "threadId": "t-main",
-            "x": 0,
-            "y": 60,
-            "w": 300,
-            "h": 430,
-            "z": 1
-          },
-          {
-            "id": "accept",
-            "threadId": "t-accept",
-            "x": 330,
-            "y": 297,
-            "w": 300,
-            "h": 430,
-            "z": 2
-          },
-          {
-            "id": "reader",
-            "threadId": "t-reader",
-            "x": 660,
-            "y": 514,
-            "w": 300,
-            "h": 430,
-            "z": 3
-          },
-          {
-            "id": "writer",
-            "threadId": "t-writer",
-            "x": 990,
-            "y": 514,
-            "w": 300,
-            "h": 430,
-            "z": 4,
-            "linkTo": "writer-lifecycle"
-          }
-        ],
-        "tgroups": [
-          {
-            "id": "conn",
-            "name": "client connection",
-            "multiplicity": "per",
-            "of": "client",
-            "color": "gray",
-            "instances": [
-              "Alice",
-              "Bob"
-            ],
-            "x": 640,
-            "y": 454,
-            "w": 670,
-            "h": 720,
-            "z": 0
-          }
-        ],
-        "links": [
-          {
-            "id": "h1",
-            "type": "spawn",
-            "from": "s-start",
-            "to": "accept",
-            "label": "new Thread",
-            "z": 0,
-            "how": "thread"
-          },
-          {
-            "id": "h2",
-            "type": "spawn",
-            "from": "s-accept",
-            "to": "reader",
-            "label": "per connection",
-            "z": 1,
-            "how": "startVirtual"
-          },
-          {
-            "id": "h3",
-            "type": "spawn",
-            "from": "s-accept",
-            "to": "writer",
-            "label": "and its writer",
-            "z": 2,
-            "how": "startVirtual"
-          },
-          {
-            "id": "h4",
-            "type": "signal",
-            "from": "s-rdisc",
-            "to": "s-write",
-            "label": "interrupt() on disconnect",
-            "z": 3
-          },
-          {
-            "id": "h5",
-            "type": "callback",
-            "from": "s-run",
-            "to": "s-wdisc",
-            "label": "this::disconnect",
-            "z": 4
-          },
-          {
-            "id": "h6",
-            "type": "signal",
-            "from": "s-wdisc",
-            "to": "s-run",
-            "label": "closes the socket → wakes the blocked reader",
-            "z": 5
-          },
-          {
-            "id": "a1",
-            "type": "readwrite",
-            "from": "s-handle",
-            "to": "o-registry",
-            "label": "register, look up",
-            "z": 6
-          },
-          {
-            "id": "a2",
-            "type": "queue",
-            "from": "s-handle",
-            "to": "o-queue",
-            "label": "put(message)",
-            "z": 7
-          },
-          {
-            "id": "a3",
-            "type": "reads",
-            "from": "s-write",
-            "to": "o-queue",
-            "label": "take()",
-            "z": 8
-          },
-          {
-            "id": "a4",
-            "type": "writes",
-            "from": "s-run",
-            "to": "o-user",
-            "label": "on login",
-            "z": 9
-          },
-          {
-            "id": "a5",
-            "type": "reads",
-            "from": "s-handle",
-            "to": "o-user",
-            "label": "",
-            "z": 10
-          },
-          {
-            "id": "i1",
-            "type": "queue",
-            "from": "s-handle~A",
-            "to": "o-queue~B",
-            "label": "chat message to Bob",
-            "z": 11,
-            "instance": true
-          }
-        ],
+        "links": [],
         "participants": [],
         "messages": [],
         "states": [],
         "frames": [],
-        "summary": "Which threads the chat server runs, who starts them, and what they share",
-        "startHere": "s-main",
-        "scenarios": [
-          {
-            "id": "sc-send",
-            "name": "Alice sends a message to Bob",
-            "steps": [
-              {
-                "ref": "s-run",
-                "text": "Alice's reader thread reads her message from the socket."
-              },
-              {
-                "ref": "s-handle",
-                "text": "MessageController.handleMessage() works out who it is for."
-              },
-              {
-                "ref": "a1",
-                "text": "It looks Bob up in the client registry, which every connection shares."
-              },
-              {
-                "ref": "a2",
-                "text": "It puts the message into Bob's writer queue."
-              },
-              {
-                "ref": "o-queue",
-                "text": "The queue is a BlockingQueue, so two threads can use it safely."
-              },
-              {
-                "ref": "a3",
-                "text": "Bob's writer thread takes the message from the queue..."
-              },
-              {
-                "ref": "s-write",
-                "text": "...and writes it to his socket."
-              }
-            ]
-          },
-          {
-            "id": "sc-disc",
-            "name": "The client disconnects",
-            "steps": [
-              {
-                "ref": "s-rdisc",
-                "text": "The reader sees the socket close and calls disconnect() in its finally block."
-              },
-              {
-                "ref": "h4",
-                "text": "disconnect() interrupts the writer, which may be waiting on take()."
-              },
-              {
-                "ref": "h5",
-                "text": "If the writer fails first, it calls the disconnect callback it was given."
-              },
-              {
-                "ref": "s-wdisc",
-                "text": "So disconnect() can run on the writer thread too: it must be safe to call twice."
-              },
-              {
-                "ref": "h6",
-                "text": "Closing the socket wakes a reader blocked on readLine()."
-              }
-            ]
-          }
-        ]
+        "summary": "Main accepts clients; each client has a reader and a writer thread",
+        "tree": {
+          "objects": [
+            {
+              "id": "o-sc",
+              "elementId": "e-ServerController",
+              "name": ""
+            },
+            {
+              "id": "o-bela",
+              "elementId": "e-ClientHandler",
+              "name": "Béla",
+              "count": "1 per client",
+              "bornAt": "c-acc"
+            },
+            {
+              "id": "o-sw",
+              "elementId": "e-SocketWriter",
+              "name": "",
+              "helper": true
+            },
+            {
+              "id": "o-anna",
+              "elementId": "e-ClientHandler",
+              "name": "Anna",
+              "count": "1 per client",
+              "bornAt": "c-acc"
+            },
+            {
+              "id": "o-mc",
+              "elementId": "e-MessageController",
+              "name": "",
+              "helper": true
+            },
+            {
+              "id": "o-cs",
+              "elementId": "e-ChatService",
+              "name": "",
+              "helper": true
+            }
+          ],
+          "branches": [
+            {
+              "id": "b-main",
+              "threadId": "t-main",
+              "end": "exit"
+            },
+            {
+              "id": "b-rb",
+              "threadId": "t-reader",
+              "end": "end",
+              "objectId": "o-bela",
+              "reason": "readLine() = null / IOException"
+            },
+            {
+              "id": "b-wb",
+              "threadId": "t-writer",
+              "end": "end",
+              "objectId": "o-bela",
+              "reason": "cancelled"
+            },
+            {
+              "id": "b-ra",
+              "threadId": "t-reader",
+              "end": "end",
+              "objectId": "o-anna",
+              "reason": "readLine() = null / IOException"
+            }
+          ],
+          "calls": [
+            {
+              "id": "c-start",
+              "branchId": "b-main",
+              "objectId": "o-sc",
+              "method": "start()"
+            },
+            {
+              "id": "c-acc",
+              "branchId": "b-main",
+              "objectId": "o-sc",
+              "method": "acceptLoop()"
+            },
+            {
+              "id": "c-run",
+              "branchId": "b-rb",
+              "objectId": "o-bela",
+              "method": "run()"
+            },
+            {
+              "id": "c-rl",
+              "branchId": "b-rb",
+              "objectId": "o-bela",
+              "method": "readLoop()"
+            },
+            {
+              "id": "c-rdisc",
+              "branchId": "b-rb",
+              "objectId": "o-bela",
+              "method": "disconnect()",
+              "guard": [
+                "AtomicBoolean"
+              ]
+            },
+            {
+              "id": "c-take",
+              "branchId": "b-wb",
+              "objectId": "o-sw",
+              "method": "take() + write"
+            },
+            {
+              "id": "c-wdisc",
+              "branchId": "b-wb",
+              "objectId": "o-bela",
+              "method": "disconnect()",
+              "via": "callback",
+              "guard": [
+                "AtomicBoolean"
+              ]
+            },
+            {
+              "id": "c-arl",
+              "branchId": "b-ra",
+              "objectId": "o-anna",
+              "method": "readLoop()"
+            },
+            {
+              "id": "c-route",
+              "branchId": "b-ra",
+              "objectId": "o-mc",
+              "method": "route()"
+            },
+            {
+              "id": "c-bc",
+              "branchId": "b-ra",
+              "objectId": "o-cs",
+              "method": "broadcast()"
+            },
+            {
+              "id": "c-send",
+              "branchId": "b-ra",
+              "objectId": "o-bela",
+              "method": "send(line)",
+              "guard": [
+                "BlockingQueue"
+              ]
+            }
+          ],
+          "lines": [
+            {
+              "id": "l-rb",
+              "type": "start",
+              "from": "c-acc",
+              "to": "b-rb",
+              "how": "execute"
+            },
+            {
+              "id": "l-wb",
+              "type": "start",
+              "from": "c-run",
+              "to": "b-wb",
+              "how": "submit"
+            },
+            {
+              "id": "l-ra",
+              "type": "start",
+              "from": "c-acc",
+              "to": "b-ra",
+              "how": "execute"
+            },
+            {
+              "id": "l-stop",
+              "type": "stop",
+              "from": "c-rdisc",
+              "to": "b-wb",
+              "how": "cancel(true)"
+            },
+            {
+              "id": "l-q",
+              "type": "handoff",
+              "from": "c-send",
+              "to": "c-take",
+              "how": "queue"
+            }
+          ]
+        }
       },
       {
         "id": "client-threads",
@@ -719,187 +511,157 @@
           "routing": "ortho",
           "showGroups": true
         },
-        "nodes": [
-          {
-            "id": "c-main",
-            "elementId": "e-Main",
-            "x": 20,
-            "y": 110,
-            "z": 4,
-            "role": "step",
-            "member": "main()",
-            "laneId": "cmain"
-          },
-          {
-            "id": "c-ui",
-            "elementId": "e-MainWindow",
-            "x": 1010,
-            "y": 110,
-            "z": 5,
-            "role": "step",
-            "member": "show()",
-            "laneId": "edt"
-          },
-          {
-            "id": "c-update",
-            "elementId": "e-ChatScreen",
-            "x": 1010,
-            "y": 190,
-            "z": 6,
-            "role": "step",
-            "member": "onMessage()",
-            "laneId": "edt"
-          },
-          {
-            "id": "c-send",
-            "elementId": "e-ChatPanel",
-            "x": 1010,
-            "y": 270,
-            "z": 7,
-            "role": "step",
-            "member": "send()",
-            "laneId": "edt"
-          },
-          {
-            "id": "c-read",
-            "elementId": "e-SocketReader",
-            "x": 350,
-            "y": 267,
-            "z": 8,
-            "role": "step",
-            "member": "run()",
-            "laneId": "creader"
-          },
-          {
-            "id": "c-observe",
-            "elementId": "e-MessageController",
-            "x": 350,
-            "y": 347,
-            "z": 9,
-            "role": "step",
-            "member": "handle()",
-            "laneId": "creader"
-          },
-          {
-            "id": "c-write",
-            "elementId": "e-SocketWriter",
-            "x": 680,
-            "y": 267,
-            "z": 10,
-            "role": "step",
-            "member": "run()",
-            "laneId": "cwriter"
-          },
-          {
-            "id": "c-queue",
-            "elementId": "e-SocketWriter",
-            "x": 1420,
-            "y": 80,
-            "z": 11,
-            "role": "shared",
-            "member": "messageQueue : BlockingQueue",
-            "badge": "concurrent",
-            "owner": null
-          }
-        ],
+        "nodes": [],
         "notes": [],
         "edges": [],
         "noteLinks": [],
         "groups": [],
-        "lanes": [
-          {
-            "id": "cmain",
-            "threadId": "t-cmain",
-            "x": 0,
-            "y": 0,
-            "w": 300,
-            "h": 560,
-            "z": 0
-          },
-          {
-            "id": "edt",
-            "threadId": "t-edt",
-            "x": 990,
-            "y": 0,
-            "w": 300,
-            "h": 560,
-            "z": 1
-          },
-          {
-            "id": "creader",
-            "threadId": "t-creader",
-            "x": 330,
-            "y": 157,
-            "w": 300,
-            "h": 560,
-            "z": 2
-          },
-          {
-            "id": "cwriter",
-            "threadId": "t-cwriter",
-            "x": 660,
-            "y": 157,
-            "w": 300,
-            "h": 560,
-            "z": 3
-          }
-        ],
-        "tgroups": [],
-        "links": [
-          {
-            "id": "ch1",
-            "type": "invokeLater",
-            "from": "c-main",
-            "to": "edt",
-            "label": "build the UI",
-            "z": 0
-          },
-          {
-            "id": "ch2",
-            "type": "spawn",
-            "from": "c-main",
-            "to": "creader",
-            "label": "connect()",
-            "z": 1
-          },
-          {
-            "id": "ch3",
-            "type": "spawn",
-            "from": "c-main",
-            "to": "cwriter",
-            "label": "start()",
-            "z": 2
-          },
-          {
-            "id": "ch4",
-            "type": "invokeLater",
-            "from": "c-observe",
-            "to": "c-update",
-            "label": "observers update the UI",
-            "z": 3
-          },
-          {
-            "id": "ch5",
-            "type": "queue",
-            "from": "c-send",
-            "to": "c-queue",
-            "label": "put(text)",
-            "z": 4
-          },
-          {
-            "id": "ch6",
-            "type": "reads",
-            "from": "c-write",
-            "to": "c-queue",
-            "label": "take()",
-            "z": 5
-          }
-        ],
+        "links": [],
         "participants": [],
         "messages": [],
         "states": [],
         "frames": [],
-        "summary": "The Swing client: the UI thread and the two threads that talk to the server"
+        "summary": "The Swing client: the UI thread and the two threads that talk to the server",
+        "tree": {
+          "objects": [
+            {
+              "id": "o-swing",
+              "elementId": "e-SwingUtilities",
+              "name": "",
+              "helper": true
+            },
+            {
+              "id": "o-cc",
+              "elementId": "e-ClientController",
+              "name": ""
+            },
+            {
+              "id": "o-cs",
+              "elementId": "e-ChatService",
+              "name": ""
+            },
+            {
+              "id": "o-mw",
+              "elementId": "e-MainWindow",
+              "name": ""
+            },
+            {
+              "id": "o-cp",
+              "elementId": "e-ChatPanel",
+              "name": ""
+            },
+            {
+              "id": "o-sw",
+              "elementId": "e-SocketWriter",
+              "name": "",
+              "helper": true
+            }
+          ],
+          "branches": [
+            {
+              "id": "b-main",
+              "threadId": "t-main",
+              "end": "end",
+              "reason": "readLine() = null"
+            },
+            {
+              "id": "b-edt",
+              "threadId": "t-edt",
+              "end": "exit"
+            },
+            {
+              "id": "b-w",
+              "threadId": "t-writer",
+              "end": "exit"
+            }
+          ],
+          "calls": [
+            {
+              "id": "c-inv",
+              "branchId": "b-main",
+              "objectId": "o-swing",
+              "method": "invokeLater()"
+            },
+            {
+              "id": "c-cstart",
+              "branchId": "b-main",
+              "objectId": "o-cc",
+              "method": "start()"
+            },
+            {
+              "id": "c-rl",
+              "branchId": "b-main",
+              "objectId": "o-cc",
+              "method": "readLoop()"
+            },
+            {
+              "id": "c-recv",
+              "branchId": "b-main",
+              "objectId": "o-cs",
+              "method": "receive()",
+              "guard": [
+                "confined"
+              ]
+            },
+            {
+              "id": "c-show",
+              "branchId": "b-edt",
+              "objectId": "o-mw",
+              "method": "show()"
+            },
+            {
+              "id": "c-send",
+              "branchId": "b-edt",
+              "objectId": "o-cs",
+              "method": "send()",
+              "guard": [
+                "BlockingQueue"
+              ]
+            },
+            {
+              "id": "c-upd",
+              "branchId": "b-edt",
+              "objectId": "o-cp",
+              "method": "update()"
+            },
+            {
+              "id": "c-take",
+              "branchId": "b-w",
+              "objectId": "o-sw",
+              "method": "take() + write"
+            }
+          ],
+          "lines": [
+            {
+              "id": "l-inv",
+              "type": "handoff",
+              "from": "c-inv",
+              "to": "c-show",
+              "how": "invokeLater"
+            },
+            {
+              "id": "l-w",
+              "type": "start",
+              "from": "c-cstart",
+              "to": "b-w",
+              "how": "execute"
+            },
+            {
+              "id": "l-upd",
+              "type": "handoff",
+              "from": "c-recv",
+              "to": "c-upd",
+              "how": "invokeLater"
+            },
+            {
+              "id": "l-q",
+              "type": "handoff",
+              "from": "c-send",
+              "to": "c-take",
+              "how": "queue"
+            }
+          ]
+        }
       },
       {
         "id": "disconnect",
@@ -917,8 +679,6 @@
         "edges": [],
         "noteLinks": [],
         "groups": [],
-        "lanes": [],
-        "tgroups": [],
         "links": [],
         "participants": [
           {
@@ -1177,8 +937,6 @@
         "edges": [],
         "noteLinks": [],
         "groups": [],
-        "lanes": [],
-        "tgroups": [],
         "links": [
           {
             "id": "t0",
@@ -1292,8 +1050,6 @@
         "edges": [],
         "noteLinks": [],
         "groups": [],
-        "lanes": [],
-        "tgroups": [],
         "links": [
           {
             "id": "wt0",
@@ -1511,8 +1267,6 @@
             "h": 240
           }
         ],
-        "lanes": [],
-        "tgroups": [],
         "links": [],
         "participants": [],
         "messages": [],
@@ -1581,8 +1335,6 @@
         ],
         "noteLinks": [],
         "groups": [],
-        "lanes": [],
-        "tgroups": [],
         "links": [],
         "participants": [],
         "messages": [],
@@ -1628,8 +1380,6 @@
         ],
         "noteLinks": [],
         "groups": [],
-        "lanes": [],
-        "tgroups": [],
         "links": [],
         "participants": [],
         "messages": [],

@@ -30,7 +30,7 @@ const listNames = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, 
 const whereText = (p: Project, id: string) => { const u = elementUsage(p, id); return u.length ? 'on ' + listNames(u.map(x => `“${x.name}”`)) : 'on no diagram'; };
 
 /** the box of the open diagram that shows an element (after a commit, so a new box has its element) */
-const boxOf = (elementId: string) => doc().nodes.find(n => n.elementId === elementId && n.kind !== 'step' && n.kind !== 'shared');
+const boxOf = (elementId: string) => doc().nodes.find(n => n.elementId === elementId);
 function selectBox(id: string): void { S.selN = new Set([id]); S.selE.clear(); S.selG.clear(); render(); hooks.buildInspector(); }
 
 /* ---------- a name that is already taken ---------- */
@@ -159,7 +159,7 @@ export function initLinking(): void {
 
 export function boxMenu(nodeId: string, at: At): void {
   const n = nodeById(nodeId);
-  if (!isModelBox(n) || S.inst) return;
+  if (!isModelBox(n)) return;
   session.commitNow();
   const p = project(), e = elOf(n.elementId), c = e ? linkCounts(p, e.id, doc().id) : null;
   const w = kindWord(n.kind);
@@ -281,12 +281,12 @@ export function showIn(elementId: string, diagramId: string | null, newName?: st
       p.diagrams.push(d);
     }
     name = d.name;
-    if (d.nodes.some(n => !n.role && n.elementId === elementId)) return;
+    if (d.nodes.some(n => n.elementId === elementId)) return;
     const geom = computeGeom(toDoc(p, d));
     let x = 0, y = 0;
     if (geom.size) { const bs = [...geom.values()]; x = Math.max(...bs.map(b => b.x + b.w)) + 60; y = Math.min(...bs.map(b => b.y)); }
     const nid = uid();
-    const here = new Map(d.nodes.filter(n => !n.role).map(n => [n.elementId, n.id]));
+    const here = new Map(d.nodes.map(n => [n.elementId, n.id]));
     d.nodes.push({ id: nid, elementId, x: Math.round(x / 10) * 10, y: Math.round(y / 10) * 10 });
     for (const r of relationsWith(p, elementId, new Set(here.keys()))) {
       if (d.edges.some(x2 => x2.relationId === r.id)) continue;
