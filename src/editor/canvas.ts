@@ -82,7 +82,7 @@ export function renderNow(): void {
   S.ends = ctx.ends!;
   applyView();
   hooks.afterRender();
-  $('#empty').hidden = d.nodes.length > 0 || visibleGroups(d).length > 0 || !!d.seq?.participants.length;
+  $('#empty').hidden = d.nodes.length > 0 || visibleGroups(d).length > 0 || !!d.seq?.participants.length || !!d.tree?.calls.length;
   hooks.updateGroupToggle();
   ($('#undoBtn') as HTMLButtonElement).disabled = !S.undo.length;
   ($('#redoBtn') as HTMLButtonElement).disabled = !S.redo.length;

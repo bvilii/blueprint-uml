@@ -107,6 +107,9 @@ function fileMenu(anchor: HTMLElement): void {
   const fileNote = fm?.savedAt ? `${esc(fm.name || '')} · ${session.fmtTime(fm.savedAt)}` : 'not saved yet';
   showMenu(anchor, `<button class="mi" data-a="openfile">${I.open}Open project file…<small>.blueprint.json, old .json</small></button>
     <button class="mi" data-a="import">${CODE_ICON}Java import…<small>.java files or a folder</small></button>
+    <div class="msep"></div><div class="mh">Samples</div>
+    <button class="mi" data-a="s-server">Chat server threads<small>thread diagram</small></button>
+    <button class="mi" data-a="s-client">Chat client threads<small>thread diagram</small></button>
     <div class="msep"></div><div class="mh">Export this diagram</div>
     <button class="mi" data-a="png">PNG image<small>.png</small></button>
     <button class="mi" data-a="svg">SVG vector image<small>.svg</small></button>
@@ -121,13 +124,14 @@ function fileMenu(anchor: HTMLElement): void {
     closeMenus();
     if (a === 'openfile') { void session.openFromFile(); return; }
     if (a === 'import') { openImport(); return; }
+    if (a === 's-server' || a === 's-client') { session.openThreadSample(a === 's-server' ? 'server' : 'client'); return; }
     if (a === 'save') { void session.saveToFile(); return; }
     if (a === 'saveas') { void session.saveToFile(true); return; }
     const name = fileBase(doc().name);
     if (a === 'png') {
       let b: Blob | null = null;
       try { b = await pngBlob(doc()); } catch { b = null; }
-      if (!doc().nodes.length && !doc().groups.length) toast('The diagram is empty'); else if (b) download(name + '.png', b, 'image/png'); else toast('Could not create the image');
+      if (!doc().nodes.length && !doc().groups.length && !doc().tree?.calls.length) toast('The diagram is empty'); else if (b) download(name + '.png', b, 'image/png'); else toast('Could not create the image');
     } else if (a === 'svg') {
       const s = buildSvg(doc()); if (!s) { toast('The diagram is empty'); return; }
       download(name + '.svg', s.text, 'image/svg+xml');
@@ -218,7 +222,10 @@ export function initMenus(): void {
   $('#groupToggle').onclick = () => { const d = doc(); d.hideGroups = !d.hideGroups; if (d.hideGroups) S.selG.clear(); changed(); hooks.buildInspector(); };
   $('#routeBtn').onclick = () => { pushUndo(); doc().routing = doc().routing === 'straight' ? 'ortho' : 'straight'; changed(); };
   $('#undoBtn').onclick = undo; $('#redoBtn').onclick = redo;
-  $('#layoutBtn').onclick = () => { if (!doc().nodes.length) return; pushUndo(); layoutAll(doc()); changed(); fitView(); };
+  $('#layoutBtn').onclick = () => {
+    const t = doc().tree;
+    if (t) { pushUndo(); for (const c of t.calls) { delete c.dx; delete c.dy; } changed(); fitView(); return; }
+    if (!doc().nodes.length) return; pushUndo(); layoutAll(doc()); changed(); fitView(); };
   $('#emptyImport').onclick = openImport;
   $('#zoomIn').onclick = () => zoomCenter(1.2);
   $('#zoomOut').onclick = () => zoomCenter(1 / 1.2);

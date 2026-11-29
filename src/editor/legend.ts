@@ -166,6 +166,7 @@ export function applyType(type: DiagramType): void {
   // in architecture diagrams a group is a boundary (a VM, a network, a zone)
   const gl = document.querySelector('#groupBtn .lbl'); if (gl) gl.textContent = type === 'architecture' ? 'Boundary' : 'Group';
   $('#groupBtn').title = type === 'architecture' ? 'New boundary (wraps the selected boxes): a VM, a network, a zone' : 'New group (wraps the selected classes)';
+  $('#layoutBtn').title = type === 'threads' ? 'Tidy up: undo the boxes you moved by hand' : 'Auto layout: arrange the boxes';
   // new lines use the last line type chosen for this kind of diagram
   const lines = EDGE_TYPES_FOR[type];
   if (lines.length && !lines.includes(S.edgeMode)) {

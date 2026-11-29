@@ -10,6 +10,9 @@ import { ELEMENT_ICONS } from './elementIcons';
 import { spawnText } from './threadView';
 import { barEdgeIds, threadBars, type ThreadBars } from './forkBars';
 import { BADGE_HELP_TEXT, EDGE_HELP, laneHelp } from './help';
+import { TREE_CSS, renderTree, treeLegend } from './renderTree';
+import { layoutTree, type TreeGeom } from './threadTreeLayout';
+import type { DocTree } from './doc';
 
 /** numbers going into attributes: a real number, printed exactly as before */
 const nm = (v: unknown): number => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
@@ -131,7 +134,16 @@ ${laneCss}
 .sh-pill rect{fill:var(--accent)}.sh-pill text{font:600 11px var(--f-ui);fill:var(--accent-ink)}
 .tg-sum{font:400 12px var(--f-ui);fill:var(--muted)}
 .tg-fold{cursor:pointer}.tg-fold rect{fill:var(--node);stroke:var(--muted);stroke-width:1.1}.tg-fold path{fill:none;stroke:var(--ink);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.tg-fold:hover rect{stroke:var(--accent)}
-`;
+${TREE_CSS}`;
+
+/* ---------- thread trees (format 11) ---------- */
+let lastTree: { key: string; geom: TreeGeom } | null = null;
+/** the laid-out thread tree, kept while the tree does not change */
+export function treeGeom(t: DocTree): TreeGeom {
+  const key = JSON.stringify(t);
+  if (lastTree?.key !== key) lastTree = { key, geom: layoutTree(t) };
+  return lastTree.geom;
+}
 
 export interface RenderCtx {
   doc: Doc;
@@ -157,6 +169,8 @@ export interface RenderCtx {
   hl?: Set<string> | null;
   /** linking: per box, where else its element is ("2 diagrams · 6 related"), whether it is shared, and whether another element has its name */
   links?: Map<string, BoxLinks>;
+  /** exports: a key to the notation under the picture (thread trees) */
+  legend?: boolean;
 }
 export interface BoxLinks { text: string; shared: boolean; dup: boolean }
 /** " dim" when focus is on and this id is not part of it, " hl" when it is the highlighted item */
@@ -555,7 +569,12 @@ function renderSequence(ctx: RenderCtx): string {
 }
 
 /** the area a diagram covers (sequence diagrams are laid out, not placed) */
-export function diagramBox(doc: Doc, geom: Map<string, Geom>): { x1: number; y1: number; x2: number; y2: number } | null {
+export function diagramBox(doc: Doc, geom: Map<string, Geom>, legend = false): { x1: number; y1: number; x2: number; y2: number } | null {
+  if (legend && doc.type === 'threads' && doc.tree) { const g = treeGeom(doc.tree); return { x1: 0, y1: 0, x2: g.width, y2: g.height + treeLegend(g).h }; }
+  if (doc.type === 'threads' && doc.tree) {
+    const g = treeGeom(doc.tree);
+    return g.boxes.length || g.lanes.length ? { x1: 0, y1: 0, x2: g.width, y2: g.height } : null;
+  }
   if (doc.type === 'sequence') {
     const L = layoutSeq(doc);
     return L.cols.length ? { x1: -10, y1: -10, x2: L.width + 10, y2: L.height } : null;
@@ -566,6 +585,11 @@ export function diagramBox(doc: Doc, geom: Map<string, Geom>): { x1: number; y1:
 export function renderWorld(ctx: RenderCtx): string {
   const { doc } = ctx;
   if (doc.type === 'sequence') { ctx.ends = new Map(); ctx.edgeRaw?.clear(); return renderSequence(ctx); }
+  if (doc.type === 'threads' && doc.tree) {
+    ctx.ends = new Map(); ctx.edgeRaw?.clear();
+    const sel = new Set([...(ctx.selN || []), ...(ctx.selE || [])]);
+    return renderTree(treeGeom(doc.tree), { interactive: ctx.interactive, sel, dim: ctx.focus, legend: ctx.legend });
+  }
   ctx.ends = computeEnds(doc, ctx.geom);
   ctx.edgeRaw?.clear();
   let s = '';

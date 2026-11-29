@@ -8,13 +8,13 @@ export const fileBase = (name: string): string => (name || 'diagram').trim().rep
 
 export function buildSvg(doc: Doc): { w: number; h: number; text: string } | null {
   const geom = computeGeom(doc);
-  const b = diagramBox(doc, geom); if (!b) return null;
+  const b = diagramBox(doc, geom, true); if (!b) return null;
   const pad = 40, x = b.x1 - pad, y = b.y1 - pad - 30, w = b.x2 - b.x1 + pad * 2 + 30, h = b.y2 - b.y1 + pad * 2 + 30;
   const cs = getComputedStyle(document.documentElement);
   const bg = cs.getPropertyValue('--panel').trim();
   const css = SVG_CSS.replace(/var\((--[\w-]+)\)/g, (_m, v) => v === '--bg' ? bg : cs.getPropertyValue(v).trim());
   const font = document.getElementById('fontcss')?.textContent || '';
-  return { w, h, text: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}"><style>${font}${css}</style><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${bg}"/>${renderWorld({ doc, geom, interactive: false })}</svg>` };
+  return { w, h, text: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}"><style>${font}${css}</style><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${bg}"/>${renderWorld({ doc, geom, interactive: false, legend: true })}</svg>` };
 }
 
 export async function pngBlob(doc: Doc): Promise<Blob | null> {

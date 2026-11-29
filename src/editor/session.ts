@@ -13,6 +13,7 @@ import { openKV, prefs, type KV } from '../store/kv';
 import { centerOn, fitView, hooks, pushProjectUndo, refreshLinks, renderNow, snap } from './canvas';
 import { layoutThreads } from '../core/forkBars';
 import { sampleDoc } from './sample';
+import { chatClientTree, chatServerTree } from '../core/threadSamples';
 import { $, S, clearSel, toast } from './state';
 
 /* ------------------------------------------------------------------------------------------------
@@ -453,6 +454,15 @@ export function addDraftDiagram(doc: Doc): string {
   const id = addDocAsNewDiagram(project, doc, { folderId: currentFolderId(), type: doc.type || 'threads' });
   scheduleSave(); treeHooks.changed();
   return id;
+}
+/** opens one of the sample thread diagrams as a new diagram of this project */
+export function openThreadSample(which: 'server' | 'client'): void {
+  commit();
+  const tree = which === 'server' ? chatServerTree() : chatClientTree();
+  const doc: Doc = { id: uid(), name: which === 'server' ? 'Chat server threads' : 'Chat client threads', nodes: [], edges: [], groups: [], routing: 'ortho', type: 'threads', tree, view: null, updated: Date.now() };
+  const id = addDocAsNewDiagram(project, doc, { folderId: currentFolderId(), type: 'threads' });
+  remember(); S.doc = null;
+  openDiagram(id); fitView(); scheduleSave(); treeHooks.changed();
 }
 export const duplicateDiagram = (): Promise<void> => duplicateItem(project.id, 'diagram', S.doc!.id);
 export const deleteDiagram = (): Promise<void> => deleteItem(project.id, 'diagram', S.doc!.id);
