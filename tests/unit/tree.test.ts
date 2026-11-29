@@ -65,7 +65,7 @@ describe('folders', () => {
     expect(p.relations).toHaveLength(0);
   });
 
-  it('duplicate with their subfolders and diagrams, as independent copies', () => {
+  it('duplicate with their subfolders and diagrams, which show the same classes', () => {
     const { p, backend } = sampleProject();
     const copy = duplicateFolder(p, backend)!;
     expect(copy.name).toBe('Backend (copy)');
@@ -74,15 +74,14 @@ describe('folders', () => {
     const copiedDiagram = childrenOf(p, copiedServices).diagrams[0];
     expect(copiedDiagram.name).toBe('server');
     expect(p.diagrams).toHaveLength(2);
-    expect(p.elements).toHaveLength(36);   // its own copies of the 18 classes
+    expect(p.elements).toHaveLength(18);   // one class is one element, on both diagrams
     const original = p.diagrams.find(d => d.id !== copiedDiagram.id)!;
-    expect(new Set(copiedDiagram.nodes.map(n => n.elementId)).size).toBe(18);
-    expect(copiedDiagram.nodes.some(n => original.nodes.some(o => o.elementId === n.elementId))).toBe(false);
+    expect(copiedDiagram.nodes.map(n => n.elementId)).toEqual(original.nodes.map(n => n.elementId));
   });
 });
 
 describe('diagrams', () => {
-  it('duplicate looks exactly like the original, and editing the copy leaves the original alone', () => {
+  it('duplicate looks exactly like the original, and shows the same classes', () => {
     const { p, server } = sampleProject();
     const copy = duplicateDiagram(p, server)!;
     expect(copy.name).toBe('server (copy)');
@@ -90,9 +89,10 @@ describe('diagrams', () => {
     const a = toDoc(p, p.diagrams.find(d => d.id === server)!), b = toDoc(p, copy);
     const strip = (d: ReturnType<typeof toDoc>) => ({ ...withoutModelIds(d), id: '', name: '', updated: 0 });
     expect(strip(b)).toEqual(strip(a));
+    expect(p.elements).toHaveLength(18);
     b.nodes[0].name = 'Renamed';
     fromDoc(p, b);
-    expect(toDoc(p, p.diagrams.find(d => d.id === server)!).nodes[0].name).toBe(a.nodes[0].name);
+    expect(toDoc(p, p.diagrams.find(d => d.id === server)!).nodes[0].name).toBe('Renamed');
   });
 
   it('move between folders and the top level', () => {
@@ -121,7 +121,10 @@ describe('diagrams', () => {
     const copy = duplicateDiagram(p, server)!;
     deleteDiagram(p, server);
     expect(p.diagrams.map(d => d.id)).toEqual([copy.id]);
-    expect(p.elements).toHaveLength(18);
+    expect(p.elements).toHaveLength(18);   // the copy still shows them
+    deleteDiagram(p, copy.id);
+    expect(p.elements).toHaveLength(0);
+    expect(p.relations).toHaveLength(0);
   });
 });
 

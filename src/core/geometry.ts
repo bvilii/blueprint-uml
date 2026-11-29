@@ -94,7 +94,7 @@ export const MACHINE_DEPTH = 8, DB_RY = 9;
 function archGeom(n: RNode & { kind: ArchKind }): Geom {
   const depth = n.kind === 'machine' ? MACHINE_DEPTH : 0;
   const tech = (n.tech || '').trim(), text = (n.description || '').trim();
-  const kindLine = ARCH[n.kind].short + (tech ? ' · ' + tech : '');
+  const kindLine = ARCH[n.kind].short + (tech ? ' · ' + tech : '') + (n.package ? ' · in ' + n.package : '');
   const need = Math.max(170, tw(n.name || ' ', F_NAME) + (n.icon ? 80 : 40), tw(kindLine, F_AKIND) + 40, text ? 220 : 0);
   const w = Math.ceil((need + depth) / 10) * 10;
   const desc = text ? wrapText(text, w - depth - 28, F_ADESC) : [];
@@ -129,7 +129,8 @@ export function nodeGeom(n: RNode, doc?: Doc): Geom {
     return { x: n.x, y: n.y, w, h: Math.max(textH, n.h || 0), textH, lines };
   }
   const stereo = KINDS[n.kind]?.stereo || '';
-  const headH = 12 + (stereo ? 15 : 0) + 18 + 9;
+  const pkg = n.package ? 'in ' + n.package : '';
+  const headH = 12 + (stereo ? 15 : 0) + 18 + (pkg ? 14 : 0) + 9;
   const attrs = (n.attrs || []).filter(l => l.trim()).map(parseLine);
   const methods = (n.methods || []).filter(l => l.trim()).map(parseLine);
   const showAttrs = !(n.kind === 'interface' && !attrs.length);
@@ -138,7 +139,7 @@ export function nodeGeom(n: RNode, doc?: Doc): Geom {
   const memW = (l: MemberLine) => (l.vis ? 16 : 0) + tw(l.text, F_MEM);
   const nameW = tw(n.name || ' ', n.kind === 'abstract' ? F_NAME_I : F_NAME);
   const stereoW = stereo ? tw('«' + stereo + '»', F_STEREO) : 0;
-  const maxW = Math.max(nameW, stereoW, ...attrs.map(memW), ...methods.map(memW));
+  const maxW = Math.max(nameW, stereoW, pkg ? tw(pkg, F_STEREO) : 0, ...attrs.map(memW), ...methods.map(memW));
   const w = Math.ceil(Math.max(150, maxW + PX * 2 + 4) / 10) * 10;
   return { x: n.x, y: n.y, w, h: headH + aH + mH, headH, aH, mH, attrs, methods, stereo };
 }

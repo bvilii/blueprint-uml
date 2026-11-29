@@ -40,14 +40,19 @@ describe('project model', () => {
     expect(toDoc(p, p.diagrams[0]).nodes.map(n => n.id)).toEqual(['n1', 't1', 'n2']);
   });
 
-  it('removes elements and relations no diagram shows any more', () => {
+  it('removing a box keeps its class in the project; a blank one goes', () => {
     const p = blankProject('x'), doc = sampleDoc();
     fromDoc(p, doc);
+    const names = p.elements.map(e => e.name);
     doc.nodes = doc.nodes.filter(n => n.id !== 'n2');
     doc.edges = doc.edges.filter(e => e.to !== 'n2');
     fromDoc(p, doc);
-    expect(p.elements.map(e => e.name)).toEqual(['ServerConnection']);
-    expect(p.relations).toHaveLength(0);
+    expect(p.elements.map(e => e.name)).toEqual(names);   // still there for "Existing…" and other diagrams
+    doc.nodes.push({ id: 'blank', kind: 'class', name: '', attrs: [], methods: [], x: 0, y: 300 });
+    fromDoc(p, doc);
+    doc.nodes = doc.nodes.filter(n => n.id !== 'blank');
+    fromDoc(p, doc);
+    expect(p.elements.map(e => e.name)).toEqual(names);
   });
 
   it('a copied diagram gets its own elements, so editing one does not change the other', () => {

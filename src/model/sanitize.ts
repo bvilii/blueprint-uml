@@ -85,6 +85,7 @@ export function sanitizeProject(p: Project): Project {
       id: els.define(e.id), kind: safeElementKind(e.kind), name: str(e.name), attrs: strList(e.attrs), methods: strList(e.methods),
       ...(e.tech != null ? { tech: str(e.tech) } : {}), ...(e.icon != null ? { icon: (ARCH_ICON_NAMES as string[]).includes(e.icon) ? e.icon : null } : {}), ...(e.description != null ? { description: str(e.description) } : {}),
       ...(Array.isArray(e.threadIds) ? { threadIds: strList(e.threadIds) } : {}),
+      ...(e.package != null && str(e.package).trim() ? { package: str(e.package).trim().slice(0, 200) } : {}),
     });
   }
   for (const r of p.relations as any[]) {

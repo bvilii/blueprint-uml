@@ -96,6 +96,7 @@ test('Java import with thread hints: a summary with built-in icons and a draft t
   await page.fill('#javaSrc', SERVER);
   await page.check('#optThreads');
   await page.click('#doImport');
+  await page.click('.modal.confirm [data-choice="use"]');   // the example project has these classes already
   const report = page.locator('.sheet.report');
   await expect(report).toBeVisible();
   await expect(report).toContainText('4 lanes');

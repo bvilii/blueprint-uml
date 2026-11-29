@@ -58,11 +58,12 @@ test('place an existing element: its relations come along; paste makes a view el
   await box(page, 'LoginRequest').locator('.nd-name').click({ force: true });
   await expect(page.locator('#iUsage')).toContainText('Messages');
 
-  // duplicated on the same diagram: a copy with its own element
+  // duplicated on the same diagram: a copy with its own element, and a name of its own
   await page.click('#iDup');
-  await expect(box(page, 'LoginRequest')).toHaveCount(2);
+  await expect(box(page, 'LoginRequest')).toHaveCount(1);
+  await expect(box(page, 'LoginRequest2')).toHaveCount(1);
   // the copy is selected: it is on no other diagram
-  await expect(page.locator('#iUsage')).toContainText('no other diagram');
+  await expect(page.locator('#iUsage')).toHaveText('this diagram');
 
   // a box can open a diagram
   await page.selectOption('#iLink', { label: 'Server threads' });
@@ -78,6 +79,9 @@ test('Java import reuses the classes the project already has', async ({ page }) 
   await page.click('#importBtn');
   await page.fill('#javaSrc', 'public record SendChat(long roomId, String text, long sentAt) implements ClientMessage {}');
   await page.click('#doImport');
+  // SendChat is in the project already: use them (the default)
+  await expect(page.locator('.modal.confirm [data-choice="use"]')).toHaveText('Use the existing SendChat (the same everywhere)');
+  await page.click('.modal.confirm [data-choice="use"]');
   await expect(box(page, 'SendChat')).toHaveCount(1);
   await box(page, 'SendChat').locator('.nd-name').click();
   await expect(page.locator('#iUsage')).toContainText('Messages');

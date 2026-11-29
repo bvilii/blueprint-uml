@@ -17,6 +17,7 @@ import { seqHooks } from './editor/canvas';
 import { applyType, initLegend } from './editor/legend';
 import { afterRender, guideHooks, initGuide, projectOpened } from './editor/guide';
 import { S, initRefs } from './editor/state';
+import * as linking from './editor/linking';
 import { SVG_CSS } from './core/render';
 import { prefs } from './store/kv';
 import { CLASS_KINDS } from './model/types';
@@ -49,13 +50,22 @@ initSeq();
 Object.assign(seqHooks, { add: (k: string) => (k === 'participant' ? addParticipant() : k === 'note' ? addNote() : addFrame(k as 'alt')), del: deleteSeq });
 initLegend();
 session.treeHooks.applyType = applyType;
-session.treeHooks.projectOpened = projectOpened;
+session.treeHooks.projectOpened = () => { projectOpened(); linking.syncDupBar(); };
 Object.assign(guideHooks, { project: () => session.currentProject(), openDiagram: (id: string) => void session.openDiagram(id) });
-hooks.afterRender = afterRender;
+hooks.afterRender = () => { afterRender(); linking.syncDetails(); };
 initGuide();
 document.getElementById('instBtn')!.addEventListener('click', () => session.setInstanceView(!S.inst));
 // Phase 5: links between diagrams, back and forward
-Object.assign(hooks, { project: () => session.currentProject(), openLink: (did: string, el?: string) => void session.followLink(did, el) });
+Object.assign(hooks, { project: () => session.currentProject(), openLink: (did: string, el?: string) => void session.followLink(did, el), projectSnap: session.projectSnap, restoreProject: session.restoreProject });
+// linking: one element wherever it is shown
+Object.assign(hooks, {
+  boxMenu: linking.boxMenu, gotoMenu: linking.gotoMenu,
+  nameCommitted: (id: string, before: string) => void linking.nameCommitted(id, before),
+  mergeDuplicate: (id: string) => void linking.mergeDuplicate(id),
+});
+linking.initLinking();
+// any change to the project (undo of a merge included) can add or end a duplicate name
+{ const tree = session.treeHooks.changed; session.treeHooks.changed = () => { tree(); linking.syncDupBar(); }; }
 document.getElementById('navBack')!.addEventListener('click', () => void session.goBack());
 document.getElementById('navFwd')!.addEventListener('click', () => void session.goForward());
 window.addEventListener('keydown', ev => {

@@ -7,7 +7,7 @@ import { ZIP_LIMITS, ZipLimitError, unzipJava } from '../java/zip';
 import { uid } from '../model/ids';
 import { analyzeThreads, hintCounts } from '../java/threads';
 import { threadDraftDoc } from '../java/threadDraft';
-import { reportDialog } from './dialog';
+import { choiceDialog, reportDialog } from './dialog';
 import { changed, fitView, hooks, pushUndo } from './canvas';
 import { CLASS_KINDS } from '../model/types';
 import { $, S, doc, nodeById, toast } from './state';
@@ -118,7 +118,7 @@ function threadDraft(src: string[], name: string): void {
   }).then(v => { if (v === 'ok') importHooks.open(id); });
 }
 
-function doImport(): void {
+async function doImport(): Promise<void> {
   const { src } = impSources(), opts = impOpts();
   const types = parseJava(src, opts), rels = opts.rels ? javaRelations(types, opts) : [];
   const mode = (document.querySelector('input[name="impMode"]:checked') as HTMLInputElement).value;
@@ -127,10 +127,25 @@ function doImport(): void {
     const d: Doc = { id: uid(), name: folder && impFiles[0].path.includes('/') ? folder : (types[0]?.simple || 'Java import'), nodes: [], edges: [], groups: [], routing: 'ortho', view: null, updated: Date.now() };
     const idOf: Record<string, string> = {};
     // a class the project already has is the same class: the new diagram shows it (and updates it) instead of making a copy
-    const known = new Map((hooks.project()?.elements || []).filter(e => (CLASS_KINDS as string[]).includes(e.kind)).map(e => [baseName(e), e.id]));
+    const classes = (hooks.project()?.elements || []).filter(e => (CLASS_KINDS as string[]).includes(e.kind));
+    const known = new Map(classes.map(e => [baseName(e), e.id]));
+    const hits = types.filter(t => known.has(t.simple));
+    let reuse = true;
+    if (hits.length) {
+      const names = hits.slice(0, 5).map(t => t.simple).join(', ') + (hits.length > 5 ? '…' : '');
+      const r = await choiceDialog({
+        title: hits.length === 1 ? `${hits[0].simple} already exists` : `${hits.length} classes already exist`,
+        message: `This project already has ${names}.`,
+        detail: 'Using them makes the new diagram show the same classes: their members are updated from the code, and a change shows everywhere they are shown.',
+        choices: [{ id: 'use', label: hits.length === 1 ? `Use the existing ${hits[0].simple} (the same everywhere)` : 'Use the existing ones (the same everywhere)', primary: true }, { id: 'separate', label: 'Make separate ones (in their Java package)' }],
+      });
+      if (!r || r.id === 'cancel') return;
+      reuse = r.id === 'use';
+    }
+    const pkgOf = (t: (typeof types)[number]) => { const ex = classes.find(e => e.id === known.get(t.simple)); const pk = t.pkg || 'imported'; return pk === (ex?.package || '') ? pk + '.copy' : pk; };
     types.forEach(t => {
       const n: RNode = { id: uid(), kind: t.kind, name: t.name, attrs: t.attrs, methods: t.methods, x: 0, y: 0 };
-      const same = known.get(t.simple); if (same) n.elementId = same;
+      const same = known.get(t.simple); if (same && reuse) n.elementId = same; else if (same) n.package = pkgOf(t);
       idOf[t.simple] = n.id; d.nodes.push(n);
     });
     rels.forEach(r => d.edges.push({ id: uid(), type: r.type, from: idOf[r.from], to: idOf[r.to], label: '', fromMult: r.fromMult, toMult: r.toMult }));
@@ -178,7 +193,7 @@ export function initImport(): void {
   $('#clearFiles').onclick = () => { impFiles = []; updateParseInfo(); };
   $<HTMLInputElement>('#folderInput').onchange = ev => { const inp = ev.target as HTMLInputElement, fs = [...(inp.files || [])]; inp.value = ''; addFiles(fs); };
   $<HTMLInputElement>('#filesInput').onchange = ev => { const inp = ev.target as HTMLInputElement, fs = [...(inp.files || [])]; inp.value = ''; addFiles(fs); };
-  $('#doImport').onclick = doImport;
+  $('#doImport').onclick = () => void doImport();
   const drop = $('#drop');
   const hasFiles = (ev: DragEvent) => [...(ev.dataTransfer?.types || [])].includes('Files');
   window.addEventListener('dragover', ev => {

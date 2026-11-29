@@ -80,3 +80,9 @@
   .player{bottom:calc(64px + env(safe-area-inset-bottom,0px))}
 }
 @media print{.sumbar,.stree,.player,.tip{display:none}}
+.detbar{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin-bottom:6px;font-size:12px;color:var(--muted)}
+.detbar[hidden]{display:none}
+.detlink{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer;color:var(--ink)}
+.detlink:hover{border-color:var(--accent)}
+.detlink em{font-style:normal;color:var(--muted)}
+.zen .detbar{display:none}

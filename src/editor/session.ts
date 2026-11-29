@@ -10,7 +10,7 @@ import * as tree from '../model/tree';
 import type { Outline } from '../model/tree';
 import { pickProjectFile, projectFileName, saveText, type FileHandle } from '../store/files';
 import { openKV, prefs, type KV } from '../store/kv';
-import { centerOn, fitView, hooks, renderNow } from './canvas';
+import { centerOn, fitView, hooks, pushProjectUndo, refreshLinks, renderNow } from './canvas';
 import { sampleDoc } from './sample';
 import { $, S, clearSel, toast } from './state';
 
@@ -187,6 +187,40 @@ export function openDiagram(id: string): void {
   treeHooks.changed();
 }
 
+/** project-level undo (merging, showing a box on another diagram, deleting from the project) */
+export function projectSnap(): string { commit(); return JSON.stringify({ p: project, d: S.doc?.id }); }
+export function restoreProject(s: string): void {
+  const o = JSON.parse(s) as { p: Project; d?: string };
+  if (S.inst) setInstanceView(false);
+  for (const k of Object.keys(project)) delete (project as unknown as Record<string, unknown>)[k];
+  Object.assign(project, o.p);
+  const d = project.diagrams.find(x => x.id === (o.d || S.doc?.id)) || project.diagrams[0];
+  const view = S.doc?.view;
+  S.doc = toDoc(project, d);
+  if (view && !S.doc.view) S.doc.view = view;
+  scheduleSave(); treeHooks.changed();
+}
+/** writes the open diagram into the project (before reading or changing the project directly) */
+export const commitNow = (): void => commit();
+/**
+ * A change to the open project beyond the open diagram (one undo step for all of it): the open
+ * diagram is written first, `fn` changes the project, and the editor reloads the open diagram.
+ */
+export function changeOpenProject<T>(fn: (p: Project) => T): T {
+  if (S.inst) setInstanceView(false);
+  pushProjectUndo();   // commits
+  const r = fn(project);
+  const d = project.diagrams.find(x => x.id === S.doc?.id) || project.diagrams[0];
+  const view = S.doc?.view;
+  S.doc = toDoc(project, d);
+  if (view && !S.doc.view) S.doc.view = view;
+  S.selN = new Set([...S.selN].filter(id => S.doc!.nodes.some(n => n.id === id))); S.selE.clear(); S.selG.clear();
+  project.updated = Date.now();
+  renderNow(); hooks.buildInspector();
+  scheduleSave(); treeHooks.changed();
+  return r;
+}
+
 /* ---------- autosave ---------- */
 function commit(): void {
   if (!S.doc) return;
@@ -249,6 +283,7 @@ export function persistViewSoon(): void { clearTimeout(viewTimer); viewTimer = w
 export async function saveNow(): Promise<boolean> {
   clearTimeout(saveTimer);
   commit();
+  refreshLinks();
   const ok = await persistProject(project);
   if (ok) setSave('', 'Saved', statusTitle());
   else setSave('err', 'Not saved', 'This browser refused to store the project (private window or storage full). Use Save to file to keep a copy.');

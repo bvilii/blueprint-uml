@@ -105,21 +105,7 @@ export function duplicateDiagram(p: Project, id: string, folderId?: string | nul
   copy.folderId = folderId === undefined ? src.folderId : folderId;
   copy.updated = Date.now();
   delete copy.sample;
-  const elIds = new Map<string, string>(), relIds = new Map<string, string>();
-  for (const n of copy.nodes) {
-    if (!elIds.has(n.elementId)) {
-      const e = p.elements.find(x => x.id === n.elementId);
-      if (e) { const ne = { ...JSON.parse(JSON.stringify(e)), id: uid() }; p.elements.push(ne); elIds.set(e.id, ne.id); }
-    }
-    n.elementId = elIds.get(n.elementId) || n.elementId;
-  }
-  for (const de of copy.edges) {
-    if (!relIds.has(de.relationId)) {
-      const r = p.relations.find(x => x.id === de.relationId);
-      if (r) { const nr = { ...r, id: uid(), from: elIds.get(r.from) || r.from, to: elIds.get(r.to) || r.to }; p.relations.push(nr); relIds.set(r.id, nr.id); }
-    }
-    de.relationId = relIds.get(de.relationId) || de.relationId;
-  }
+  // the copy shows the same elements and relations: one class is one element on every diagram
   p.diagrams.push(copy); touch(p);
   return copy;
 }
@@ -143,11 +129,21 @@ export function duplicateFolder(p: Project, id: string): Folder | null {
 }
 
 export function deleteDiagram(p: Project, id: string): boolean {
-  const before = p.diagrams.length;
+  const gone = p.diagrams.filter(d => d.id === id);
+  if (!gone.length) return false;
   p.diagrams = p.diagrams.filter(d => d.id !== id);
-  if (p.diagrams.length === before) return false;
-  collectGarbage(p); touch(p);
+  dropShownOnlyBy(p, gone); collectGarbage(p); touch(p);
   return true;
+}
+
+/** a deleted diagram takes the elements along that only it showed (removing one box keeps its element) */
+function dropShownOnlyBy(p: Project, gone: Diagram[]): void {
+  const shownBy = (ds: Diagram[]) => new Set(ds.flatMap(d => [...d.nodes.map(n => n.elementId), ...d.participants.filter(x => x.kind === 'element').map(x => x.ref!)]));
+  const was = shownBy(gone), still = shownBy(p.diagrams);
+  const drop = new Set([...was].filter(id => !still.has(id)));
+  if (!drop.size) return;
+  p.elements = p.elements.filter(e => !drop.has(e.id));
+  p.relations = p.relations.filter(r => !drop.has(r.from) && !drop.has(r.to));
 }
 
 /** deletes a folder with every folder and diagram inside it */
@@ -155,8 +151,9 @@ export function deleteFolder(p: Project, id: string): boolean {
   if (!p.folders.some(f => f.id === id)) return false;
   const all = folderAndDescendants(p, id);
   p.folders = p.folders.filter(f => !all.has(f.id));
-  p.diagrams = p.diagrams.filter(d => !(d.folderId && all.has(d.folderId)));
-  collectGarbage(p); touch(p);
+  const gone = p.diagrams.filter(d => d.folderId && all.has(d.folderId));
+  p.diagrams = p.diagrams.filter(d => !gone.includes(d));
+  dropShownOnlyBy(p, gone); collectGarbage(p); touch(p);
   return true;
 }
 

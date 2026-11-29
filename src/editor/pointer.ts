@@ -43,6 +43,9 @@ export function initPointer(): void {
     // a link badge opens the diagram the box points to
     const lk = t.closest<HTMLElement>('[data-link]');
     if (lk && ev.button === 0) { const nid = lk.closest<HTMLElement>('[data-node]')?.dataset.node; hooks.openLink(lk.dataset.link!, nid ? nodeById(nid)?.elementId : undefined); ev.preventDefault(); return; }
+    // the go-to pill of a box that is on other diagrams or has related elements
+    const gt = t.closest<HTMLElement>('[data-goto]');
+    if (gt && ev.button === 0) { const nid = gt.closest<HTMLElement>('[data-node]')?.dataset.node; if (nid) { const r = gt.getBoundingClientRect(); hooks.gotoMenu(nid, { x: r.left, y: r.bottom + 6 }); } ev.preventDefault(); ev.stopPropagation(); pointers.delete(ev.pointerId); return; }
     // the fold button of a thread group: collapse it into one box, or open it again
     const fold = t.closest<HTMLElement>('[data-tgfold]');
     if (fold && ev.button === 0 && !S.inst) { toggleFold(fold.dataset.tgfold!); ev.preventDefault(); return; }
@@ -230,7 +233,13 @@ export function initPointer(): void {
     const dy = ev.deltaMode === 1 ? ev.deltaY * 33 : ev.deltaY;
     zoomAt(ev.clientX, ev.clientY, Math.exp(-dy * (ev.ctrlKey ? 0.01 : 0.0015)));
   }, { passive: false });
-  svg.addEventListener('contextmenu', ev => ev.preventDefault());
+  svg.addEventListener('contextmenu', ev => {
+    ev.preventDefault();
+    const nodeEl = (ev.target as Element).closest<HTMLElement>('[data-node]'), n = nodeEl ? nodeById(nodeEl.dataset.node!) : null;
+    if (!n || S.inst || !(isArchKind(n.kind) || ['class', 'interface', 'abstract', 'enum', 'record'].includes(n.kind))) return;
+    if (!S.selN.has(n.id) || S.selN.size !== 1) { S.selN = new Set([n.id]); S.selE.clear(); S.selG.clear(); render(); buildInspector(); }
+    hooks.boxMenu(n.id, { x: ev.clientX, y: ev.clientY });
+  });
 
   initKeyboard();
   initPalette();

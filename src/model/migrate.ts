@@ -19,6 +19,8 @@ export const MIGRATIONS: Record<number, (file: any) => any> = {
   // 2 → 3 adds thread types, lanes and thread arrows; diagrams get an empty list of arrows
   // 8 → 9 adds spawn details, collapsed groups, summaries, "start here", scenarios and lane order; nothing in a version 8 file changes
   8: file => file,
+  // 9 → 10 keeps elements no diagram shows, and adds element packages; nothing in a version 9 file changes
+  9: file => file,
   // 7 → 8 adds callback hand-offs; nothing in a version 7 file changes
   7: file => file,
   // 6 → 7 adds links on more kinds of box; nothing in a version 6 file changes
@@ -91,7 +93,9 @@ export function neededSchemaVersion(p: Project): number {
   const links7 = p.diagrams.some(d => [...d.notes, ...d.lanes, ...d.states, ...d.tgroups, ...d.participants].some((x: { linkTo?: string | null }) => x.linkTo));
   const cb8 = p.diagrams.some(d => d.links.some(l => l.type === 'callback') || d.nodes.some(n => n.via));
   const v9 = p.diagrams.some(d => d.summary || d.startHere || d.scenarios?.length || d.laneOrder || d.tgroups.some(t => t.collapsed) || d.links.some(l => l.how || l.executor));
-  return v9 ? 9 : cb8 ? 8 : links7 ? 7 : arch6 ? 6 : p.diagrams.some(d => d.tgroups.length) ? 5 : seq ? 4 : threads ? 3 : arch ? 2 : 1;
+  const placed = new Set([...p.diagrams.flatMap(d => d.nodes.map(n => n.elementId)), ...p.diagrams.flatMap(d => d.participants.filter(x => x.kind === 'element').map(x => x.ref))]);
+  const v10 = p.elements.some(e => e.package || !placed.has(e.id)) || p.relations.some(r => !p.diagrams.some(d => d.edges.some(e => e.relationId === r.id)));
+  return v10 ? 10 : v9 ? 9 : cb8 ? 8 : links7 ? 7 : arch6 ? 6 : p.diagrams.some(d => d.tgroups.length) ? 5 : seq ? 4 : threads ? 3 : arch ? 2 : 1;
 }
 
 export function toProjectFile(project: Project): ProjectFile {

@@ -1,11 +1,12 @@
 import { prefs } from '../store/kv';
 import type { RNode } from '../core/doc';
 import { TG_HEAD as GROUP_HEAD, bbox, computeGeom, contents, sharedZone, GTAB, nodeGeom, visibleGroups } from '../core/geometry';
-import { diagramBox, renderWorld, type RenderCtx } from '../core/render';
+import { diagramBox, renderWorld, type BoxLinks, type RenderCtx } from '../core/render';
 import { uid } from '../model/ids';
 import { EDGE_TYPES_FOR, GCOLORS, NODE_KINDS_FOR, clamp } from '../core/vocab';
 import { isArchKind } from '../model/types';
-import { relationsWith } from '../model/usage';
+import { elementUsage, leadsElsewhere, linkCounts, relationsWith } from '../model/usage';
+import { freshDefaultName, nameKey, uniqueName } from '../model/merge';
 import { $, S, doc, refs, nodeById, edgeById, groupById, clearSel, toast } from './state';
 import type { EdgeType } from '../core/doc';
 import type { RGroup, REdge } from '../core/doc';
@@ -33,6 +34,14 @@ export const hooks = {
   openLink: (_diagramId: string, _elementId?: string): void => {},
   /** after every redraw: the start-tree panel, the player and the legend follow the diagram */
   afterRender: (): void => {},
+  /** project-level undo: the whole project (after a commit) and putting one back */
+  projectSnap: (): string => '',
+  restoreProject: (_s: string): void => {},
+  /** linking: a box's menu (right-click or ⋯), its go-to list, a committed rename, merging a duplicate */
+  boxMenu: (_nodeId: string, _at: HTMLElement | { x: number; y: number }): void => {},
+  gotoMenu: (_nodeId: string, _at: HTMLElement | { x: number; y: number }): void => {},
+  nameCommitted: (_nodeId: string, _before: string): void => {},
+  mergeDuplicate: (_nodeId: string): void => {},
 };
 
 /**
@@ -65,7 +74,9 @@ export function renderNow(): void {
   // folded thread groups are drawn as one box; S.geom keeps the full layout for editing
   const shown = d.type === 'threads' ? collapsedView(d, S.geom) : { doc: d, geom: S.geom };
   const { focus, hl } = currentFocus();
-  const ctx: RenderCtx = { doc: shown.doc, geom: shown.geom, interactive: true, selN: S.selN, selE: S.selE, selG: S.selG, k: S.view.k, edgeRaw: S.edgeRaw, peek, selSeq: S.seqSel, focus, hl };
+  const links = boxLinks();
+  linkSig = sigOf(links);
+  const ctx: RenderCtx = { doc: shown.doc, geom: shown.geom, interactive: true, selN: S.selN, selE: S.selE, selG: S.selG, k: S.view.k, edgeRaw: S.edgeRaw, peek, selSeq: S.seqSel, focus, hl, links };
   refs.world.innerHTML = renderWorld(ctx);
   S.ends = ctx.ends!;
   applyView();
@@ -75,6 +86,31 @@ export function renderNow(): void {
   ($('#undoBtn') as HTMLButtonElement).disabled = !S.undo.length;
   ($('#redoBtn') as HTMLButtonElement).disabled = !S.redo.length;
 }
+/* ---------- linking marks (go-to pill, ⧉, duplicate name) ---------- */
+let linkSig = '';
+const sigOf = (m: Map<string, BoxLinks>) => [...m].map(([id, l]) => id + ':' + l.text + (l.shared ? 's' : '') + (l.dup ? 'd' : '')).join('|');
+/** per class or architecture box: where else its element is, from the project as last written */
+export function boxLinks(): Map<string, BoxLinks> {
+  const d = doc(), p = hooks.project(), out = new Map<string, BoxLinks>();
+  if (!p || S.inst || (d.type !== 'class' && d.type !== 'architecture')) return out;
+  const keys = new Map<string, Set<string>>();
+  for (const n of d.nodes) if (n.elementId && n.name?.trim() && !isRole(n)) { const k = nameKey({ kind: n.kind, name: n.name, package: n.package }); keys.set(k, (keys.get(k) || new Set()).add(n.elementId)); }
+  for (const e of p.elements) { if (!e.name.trim() || d.nodes.some(n => n.elementId === e.id)) continue; const k = nameKey(e); if (keys.has(k)) keys.get(k)!.add(e.id); }
+  for (const n of d.nodes) {
+    if (!n.elementId || isRole(n) || n.kind === 'note' || n.kind === 'state' || n.kind === 'initial' || n.kind === 'final' || n.kind === 'lane' || n.kind === 'tgroup') continue;
+    const c = linkCounts(p, n.elementId, d.id);
+    const shared = elementUsage(p, n.elementId).some(u => u.diagramId !== d.id);
+    const dup = !!n.name?.trim() && (keys.get(nameKey({ kind: n.kind, name: n.name, package: n.package }))?.size || 0) > 1;
+    // the pill shows only where it leads somewhere else: a diagram where every neighbour is already in view looks as before
+    const text = leadsElsewhere(p, n.elementId, d.id) ? c.text : '';
+    if (text || shared || dup) out.set(n.id, { text, shared, dup });
+  }
+  return out;
+}
+const isRole = (n: RNode) => n.kind === 'step' || n.kind === 'shared';
+/** after the open diagram was written into the project: redraw only if a box's marks changed */
+export function refreshLinks(): void { if (S.doc && sigOf(boxLinks()) !== linkSig) render(); }
+
 export function applyView(): void {
   const { x, y, k } = S.view;
   refs.world.setAttribute('transform', `translate(${x},${y}) scale(${k})`);
@@ -89,8 +125,17 @@ export function pushUndo(s?: string): void { S.undo.push(s || snap()); if (S.und
 function restore(s: string): void { const o = JSON.parse(s), d = doc(); d.nodes = o.nodes; d.edges = o.edges; d.groups = o.groups || []; d.routing = o.routing || d.routing; if (o.seq) d.seq = o.seq;
   for (const k of ['summary', 'startHere', 'scenarios', 'laneOrder'] as const) { if (o[k] == null) delete d[k]; else (d as unknown as Record<string, unknown>)[k] = o[k]; }
 }
-export function undo(): void { if (!S.undo.length) return; S.redo.push(snap()); restore(S.undo.pop()!); pruneSel(); changed(); hooks.buildInspector(); }
-export function redo(): void { if (!S.redo.length) return; S.undo.push(snap()); restore(S.redo.pop()!); pruneSel(); changed(); hooks.buildInspector(); }
+/** an undo step for a change that reaches beyond the open diagram (merging, showing a box on another diagram, deleting from the project) */
+export function pushProjectUndo(): void { pushUndo('P:' + hooks.projectSnap()); }
+const isProjectSnap = (s: string) => s.startsWith('P:');
+function step(from: string[], to: string[]): void {
+  const s = from.pop()!;
+  to.push(isProjectSnap(s) ? 'P:' + hooks.projectSnap() : snap());
+  if (isProjectSnap(s)) hooks.restoreProject(s.slice(2)); else restore(s);
+  pruneSel(); changed(); hooks.buildInspector();
+}
+export function undo(): void { if (S.undo.length) step(S.undo, S.redo); }
+export function redo(): void { if (S.redo.length) step(S.redo, S.undo); }
 function pruneSel(): void {
   S.selN = new Set([...S.selN].filter(id => nodeById(id)));
   S.selE = new Set([...S.selE].filter(id => edgeById(id)));
@@ -141,6 +186,11 @@ export function fitView(): void {
 }
 
 /* ---------- editing ops ---------- */
+/** a new box's default name, numbered so that it is a new element and not another view of one (NewClass2…) */
+function newName(base: string, kind: string): string {
+  const p = hooks.project();
+  return p ? freshDefaultName(p, base, kind, doc().nodes.filter(o => o.name && !(o.kind === 'step' || o.kind === 'shared')).map(o => o.name!)) : base;
+}
 export function addNode(kind: RNode['kind'], at?: [number, number]): RNode | null {
   if (S.inst) { toast('Switch back to the type view to add things'); return null; }
   if (doc().type === 'sequence') { seqAdd(kind as string); return null; }
@@ -153,8 +203,8 @@ export function addNode(kind: RNode['kind'], at?: [number, number]): RNode | nul
   };
   const n: RNode = kind === 'note' ? { id: uid(), kind, text: 'Note', w: 180, x: 0, y: 0 } :
     kind === 'state' || kind === 'initial' || kind === 'final' ? { id: uid(), kind, name: kind === 'state' ? 'State' : '', x: 0, y: 0 } :
-    isArchKind(kind) ? { id: uid(), kind, name: names[kind], tech: '', description: '', x: 0, y: 0 } :
-    { id: uid(), kind, name: names[kind], attrs: kind === 'enum' ? ['FIRST', 'SECOND'] : kind === 'record' ? ['- id: long'] : [], methods: [], x: 0, y: 0 };
+    isArchKind(kind) ? { id: uid(), kind, name: newName(names[kind], kind), tech: '', description: '', x: 0, y: 0 } :
+    { id: uid(), kind, name: newName(names[kind], kind), attrs: kind === 'enum' ? ['FIRST', 'SECOND'] : kind === 'record' ? ['- id: long'] : [], methods: [], x: 0, y: 0 };
   const g = nodeGeom(n);
   let x = Math.round((p[0] - g.w / 2) / 10) * 10, y = Math.round((p[1] - g.h / 2) / 10) * 10;
   if (!at) while (doc().nodes.some(o => Math.abs(o.x - x) < 8 && Math.abs(o.y - y) < 8)) { x += 30; y += 30; }
@@ -271,6 +321,7 @@ export function placeElement(elementId: string): void {
   const n: RNode = isArchKind(e.kind)
     ? { id: uid(), kind: e.kind, name: e.name, tech: e.tech || '', description: e.description || '', ...(e.icon ? { icon: e.icon } : {}), x: 0, y: 0, elementId }
     : { id: uid(), kind: e.kind, name: e.name, attrs: [...e.attrs], methods: [...e.methods], x: 0, y: 0, elementId };
+  if (e.package) n.package = e.package;
   const g = nodeGeom(n, d);
   [n.x, n.y] = freeSpot(g.w, g.h, c[0] - g.w / 2, c[1] - g.h / 2);
   const here = new Map(d.nodes.filter(o => o.elementId).map(o => [o.elementId!, o.id]));
@@ -365,7 +416,14 @@ export function paste(): void {
   // pasted where that element is already shown, it becomes a copy with an element (and relations) of its own
   const usedEl = new Set(doc().nodes.map(n => n.elementId).filter(Boolean)), usedRel = new Set(doc().edges.map(e => e.relationId).filter(Boolean));
   const fresh = new Set<string>();
-  o.nodes.forEach((n: RNode) => { if (n.elementId && n.kind !== 'step' && n.kind !== 'shared' && usedEl.has(n.elementId)) { delete n.elementId; fresh.add(n.id); } });
+  const pr = hooks.project(), taken = doc().nodes.map(x => x.name || '').filter(Boolean);
+  o.nodes.forEach((n: RNode) => {
+    if (n.elementId && n.kind !== 'step' && n.kind !== 'shared' && usedEl.has(n.elementId)) {
+      delete n.elementId; fresh.add(n.id);
+      // a copy is a new element: it gets a name of its own (Circle → Circle2), so it is never the same class by name
+      if (pr && n.name) { n.name = uniqueName(pr, n.name, n.kind, n.package, taken); taken.push(n.name); }
+    }
+  });
   o.edges.forEach((e: REdge) => { if (e.relationId && (usedRel.has(e.relationId) || fresh.has(e.from) || fresh.has(e.to))) delete e.relationId; });
   o.nodes.forEach((n: RNode) => {
     // a pasted lane next to its original becomes a new thread type; elsewhere it shows the same one

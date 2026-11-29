@@ -173,11 +173,14 @@ function existingMenu(anchor: HTMLElement): void {
   const p = session.currentProject(), here = new Set(doc().nodes.map(n => n.elementId).filter(Boolean));
   const list = placeable(p, doc().type || 'class');
   if (!list.length) { toast('This project has no elements of this kind yet'); return; }
+  const others = elementUsage;
+  const item = (e: (typeof list)[number], small: string) => `<button class="mi${here.has(e.id) ? ' on' : ''}" data-a="el:${esc(e.id)}" data-name="${esc(e.name.toLowerCase())}"><span class="nm">${esc(e.name || '(unnamed)')}${e.package ? ` <em class="muted">${esc(e.package)}</em>` : ''}</span><small>${small}</small></button>`;
+  const onOther = list.filter(e => !here.has(e.id) && others(p, e.id).length), onNone = list.filter(e => !here.has(e.id) && !others(p, e.id).length), onHere = list.filter(e => here.has(e.id));
+  const sect = (title: string, xs: typeof list, small: (e: (typeof list)[number]) => string) => (xs.length ? `<div class="mh" data-sect>${title}</div>` + xs.map(e => item(e, small(e))).join('') : '');
   showMenu(anchor, `<div class="mh">Place an existing element</div><input class="mfilter" placeholder="Filter…" spellcheck="false" aria-label="Filter">
-    ${list.map(e => {
-      const on = elementUsage(p, e.id).filter(u => u.diagramId !== doc().id).length;
-      return `<button class="mi${here.has(e.id) ? ' on' : ''}" data-a="el:${esc(e.id)}" data-name="${esc(e.name.toLowerCase())}"><span class="nm">${esc(e.name || '(unnamed)')}</span><small>${here.has(e.id) ? 'on this diagram' : on ? `on ${on} other diagram${on === 1 ? '' : 's'}` : 'on no diagram'}</small></button>`;
-    }).join('')}`, a => { closeMenus(); placeElement(a.slice(3)); });
+    ${sect('On other diagrams', onOther, e => { const k = others(p, e.id).length; return `on ${k} diagram${k === 1 ? '' : 's'}`; })}
+    ${sect('On no diagram', onNone, () => 'in the project')}
+    ${sect('On this diagram', onHere, () => 'here')}`, a => { closeMenus(); placeElement(a.slice(3)); });
   const m = document.querySelector('.menu')!, f = m.querySelector<HTMLInputElement>('.mfilter')!;
   f.focus();
   f.addEventListener('input', () => { const q = f.value.trim().toLowerCase(); m.querySelectorAll<HTMLElement>('[data-name]').forEach(b => { b.hidden = !!q && !b.dataset.name!.includes(q); }); });

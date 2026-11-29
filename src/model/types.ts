@@ -89,6 +89,8 @@ export interface Element {
   icon?: ArchIcon | null;
   /** Phase 3: thread lanes this class runs in. */
   threadIds?: string[];
+  /** format 10: a package (or namespace) that tells two elements of the same name apart */
+  package?: string;
 }
 
 export interface Relation {
@@ -221,8 +223,9 @@ export const FILE_FORMAT = 'blueprint-project';
  *  7: links from notes, lanes, states, thread groups and participants to other diagrams.
  *  8: callback hand-offs and steps reached through a callback.
  *  9: how a spawn starts its thread, collapsed thread groups, a diagram's "what this shows" line,
- *     its "start here" box, scenarios, and a manual lane order. */
-export const SCHEMA_VERSION = 9;
+ *     its "start here" box, scenarios, and a manual lane order.
+ * 10: elements that no diagram shows (kept in the project, listed under "Existing…"), and element packages. */
+export const SCHEMA_VERSION = 10;
 
 export const CLASS_KINDS: ClassKind[] = ['class', 'interface', 'abstract', 'enum', 'record'];
 export const ARCH_KINDS: ArchKind[] = ['person', 'system', 'external', 'container', 'component', 'database', 'queue', 'machine'];

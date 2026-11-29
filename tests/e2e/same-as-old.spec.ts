@@ -45,7 +45,8 @@ for (const name of ['Client.json', 'server.json']) {
     await dropFiles(newPage, [{ name, text: fixtureText(name) }]);
     await expect(newPage.locator('#docName')).toHaveValue(raw.name);
     await settle(newPage);
-    const newSvg = await world(newPage);
+    // the one thing the old app could not show: a mark on boxes that are a second element of the same name
+    const newSvg = (await world(newPage)).replace(/<g class="nd-dup"[^>]*>.*?<\/text><\/g>/g, '');
     const newText = await exportTexts(newPage);
 
     if (oldSvg !== newSvg) {

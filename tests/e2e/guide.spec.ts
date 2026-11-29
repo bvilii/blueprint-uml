@@ -82,12 +82,10 @@ test('lane order: follows the start tree, a manual move is kept, the button puts
   await page.mouse.move(head!.x + 1500, head!.y + 12, { steps: 20 });
   await page.mouse.up();
   await expect(page.locator('.toast')).toContainText('Lane order is now yours');
-  const moved = await laneXs(page);
-  expect(moved.main > moved.writer).toBe(true);
+  await expect.poll(async () => { const moved = await laneXs(page); return moved.main > moved.writer; }).toBe(true);
   await expect(page.locator('#stOrder')).toBeVisible();
   await page.click('#stOrder');
-  const back = await laneXs(page);
-  expect(back.main < back.accept).toBe(true);
+  await expect.poll(async () => { const back = await laneXs(page); return back.main < back.accept; }).toBe(true);   // once it has redrawn
   await expect(page.locator('#stOrder')).toBeHidden();
 });
 

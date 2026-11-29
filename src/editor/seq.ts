@@ -153,7 +153,7 @@ export function initSeq(): void {
 /** a participant can open another diagram (e.g. its class diagram) */
 function linkField(cur: string | null): string {
   const ds = (hooks.project()?.diagrams || []).filter(d => d.id !== doc().id);
-  return `<div class="fld"><span>Opens diagram</span><div class="linkrow"><select class="in" id="iLink"><option value="">none</option>${ds.map(d => `<option value="${esc(d.id)}"${d.id === cur ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select>${cur ? '<button class="btn ghost" id="iLinkGo">Open ↗</button>' : ''}</div></div>`;
+  return `<div class="fld"><span>Details diagram<em>zoom into it from here</em></span><div class="linkrow"><select class="in" id="iLink"><option value="">none</option>${ds.map(d => `<option value="${esc(d.id)}"${d.id === cur ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select>${cur ? '<button class="btn ghost" id="iLinkGo">Open ↗</button>' : ''}</div></div>`;
 }
 function bindLink(set: (v: string | null) => void): void {
   const sel = $<HTMLSelectElement>('#iLink'); if (!sel) return;

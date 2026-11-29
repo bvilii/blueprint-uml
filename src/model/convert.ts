@@ -39,8 +39,8 @@ export function toDoc(project: Project, diagram: Diagram): Doc {
       continue;
     }
     const rn: RNode = isArchKind(e.kind)
-      ? { id: n.id, kind: e.kind, name: e.name, tech: e.tech || '', description: e.description || '', ...(e.icon ? { icon: e.icon } : {}), x: n.x, y: n.y }
-      : { id: n.id, kind: e.kind, name: e.name, attrs: [...e.attrs], methods: [...e.methods], x: n.x, y: n.y };
+      ? { id: n.id, kind: e.kind, name: e.name, tech: e.tech || '', description: e.description || '', ...(e.icon ? { icon: e.icon } : {}), ...(e.package ? { package: e.package } : {}), x: n.x, y: n.y }
+      : { id: n.id, kind: e.kind, name: e.name, attrs: [...e.attrs], methods: [...e.methods], ...(e.package ? { package: e.package } : {}), x: n.x, y: n.y };
     rn.elementId = e.id;   // the element is shared: other diagrams may show it too
     if (n.linkTo) rn.linkTo = n.linkTo;
     const tg = tags?.get(e.id);
@@ -183,6 +183,7 @@ export function fromDoc(project: Project, doc: Doc): void {
     const e: Element = elements.get(elementId) || { id: elementId, kind: 'class', name: '', attrs: [], methods: [] };
     e.kind = (ELEMENT_KINDS.has(n.kind) ? n.kind : 'class') as ElementKind;
     e.name = n.name || '';
+    if (n.package?.trim()) e.package = n.package.trim(); else delete e.package;
     if (isArchKind(e.kind)) {
       e.attrs = []; e.methods = [];
       e.tech = n.tech || ''; e.description = n.description || '';
@@ -234,6 +235,17 @@ export function fromDoc(project: Project, doc: Doc): void {
     diagram.edges.push(de);
   });
 
+  // an arrow removed while both of its boxes stay here (and no other diagram draws it) removes the relation;
+  // an arrow that went away with one of its boxes keeps it, so the relation comes back with the box
+  const drawn = new Set(diagram.edges.map(e => e.relationId));
+  const here = new Set(elementOfNode.values());
+  for (const e of oldEdges.values()) {
+    const r = relations.get(e.relationId);
+    if (!r || drawn.has(r.id) || !here.has(r.from) || !here.has(r.to)) continue;
+    if (project.diagrams.some(d => d.id !== doc.id && d.edges.some(x => x.relationId === r.id))) continue;
+    relations.delete(r.id);
+  }
+
   const i = project.diagrams.findIndex(d => d.id === doc.id);
   if (i >= 0) project.diagrams[i] = diagram; else project.diagrams.push(diagram);
   project.elements = [...elements.values()];
@@ -258,12 +270,28 @@ export function fromDoc(project: Project, doc: Doc): void {
 
 const byZ = <T>(list: [number, T][]): T[] => list.map((p, i) => [p[0], i, p[1]] as const).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(p => p[2]);
 
-/** Elements and relations that no diagram shows any more are removed (Phase 0 has no shared model browser yet). */
+/** The names new boxes get: an element with one of these, nothing in it and no relation is just a blank box. */
+export const DEFAULT_NAMES = new Set(['NewClass', 'NewInterface', 'AbstractClass', 'NewEnum', 'NewRecord', 'Component', 'Service', 'Database', 'External system',
+  'User', 'Server', 'My system', 'Queue', 'MyClass', 'SharedObject', 'Participant', 'Container', 'Person', 'System', 'Node', 'Machine']);
+const baseName = (name: string) => name.trim().replace(/\s*\d+$/, '');
+export const isDefaultName = (name: string): boolean => !name.trim() || DEFAULT_NAMES.has(baseName(name));
+
+/** Elements that are placed on a diagram (as a box or a sequence participant). */
+export function placedElements(project: Project): Set<string> {
+  return new Set([...project.diagrams.flatMap(d => d.nodes.map(n => n.elementId)), ...project.diagrams.flatMap(d => d.participants.filter(p => p.kind === 'element').map(p => p.ref!))]);
+}
+
+/**
+ * An element stays in the project when no diagram shows it any more (it is listed under "Existing…"),
+ * except a blank one (a default name, no members, no relations). Relations stay while both ends exist.
+ */
 export function collectGarbage(project: Project): void {
-  const usedEl = new Set([...project.diagrams.flatMap(d => d.nodes.map(n => n.elementId)), ...project.diagrams.flatMap(d => d.participants.filter(p => p.kind === 'element').map(p => p.ref!))]);
-  const usedRel = new Set(project.diagrams.flatMap(d => d.edges.map(e => e.relationId)));
-  project.elements = project.elements.filter(e => usedEl.has(e.id));
-  project.relations = project.relations.filter(r => usedRel.has(r.id) && usedEl.has(r.from) && usedEl.has(r.to));
+  const usedEl = placedElements(project);
+  const inRelation = new Set(project.relations.flatMap(r => [r.from, r.to]));
+  const blank = (e: Element) => isDefaultName(e.name) && !e.attrs.length && !e.methods.length && !e.tech && !e.description && !e.package && !inRelation.has(e.id);
+  project.elements = project.elements.filter(e => usedEl.has(e.id) || !blank(e));
+  const kept = new Set(project.elements.map(e => e.id));
+  project.relations = project.relations.filter(r => kept.has(r.from) && kept.has(r.to));
   const usedThreads = new Set([...project.diagrams.flatMap(d => d.lanes.map(l => l.threadId)), ...project.diagrams.flatMap(d => d.participants.filter(p => p.kind === 'thread').map(p => p.ref!))]);
   project.threads = project.threads.filter(t => usedThreads.has(t.id));
 }

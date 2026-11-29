@@ -137,3 +137,15 @@ body.inst-view #tools [data-add], body.inst-view #groupBtn, body.inst-view #layo
 .sheet.report .rlist li.ok svg{color:var(--v-pub)}
 .sheet.report .rlist li.tocheck svg{color:var(--v-prot)}
 .sheet.report footer .btn{white-space:nowrap}
+.sheet.choice{width:min(520px,100%)}
+.sheet.choice footer{flex-wrap:wrap;gap:8px}
+.sheet.choice footer .btn{white-space:nowrap}
+.sheet.choice .fld{display:flex;flex-direction:column;gap:4px;margin-top:4px}
+.sheet.choice .fld>span{font-size:12px;color:var(--muted)}
+.sheet.choice .err{color:var(--danger,#c0392b);font-size:12.5px}
+.sheet.choice .picks{display:grid;gap:4px;font-size:12.5px;max-height:40vh;overflow:auto}
+.sheet.choice .pickrow{display:grid;grid-template-columns:110px 1fr 1fr;gap:8px;align-items:center}
+.sheet.choice .pickrow.head span{font-weight:600;font-size:12px;color:var(--muted)}
+.sheet.choice .pick{display:flex;gap:6px;align-items:center;min-width:0}
+.sheet.choice .pick code{font:12px var(--f-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shared-mark{font-weight:400;color:var(--muted);margin-left:4px}

@@ -95,7 +95,7 @@
       <div class="only-state empty-type"><p><b>State diagram</b>The states something goes through, from a start point to an end, and the events that move it on.</p><button class="btn primary" data-add="state"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>New state</button></div>
       <div class="only-later empty-type"><p id="emptyTypeText"></p><button class="btn primary" data-add="note"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>New note</button></div>
     </div></div>
-    <div class="sumbar" id="sumBar"><input class="sum-in" id="sumInput" spellcheck="true" maxlength="200" placeholder="What this shows (one line for a first-time reader)" aria-label="What this diagram shows"></div>
+    <div class="sumbar" id="sumBar"><div class="detbar" id="detailsBar" hidden></div><input class="sum-in" id="sumInput" spellcheck="true" maxlength="200" placeholder="What this shows (one line for a first-time reader)" aria-label="What this diagram shows"></div>
     <aside class="stree" id="startTree" hidden aria-label="Who starts whom"></aside>
     <aside class="insp scen-ed" id="scenEd" hidden aria-label="Scenario"></aside>
     <div class="player" id="player" hidden role="region" aria-label="Scenario player" aria-live="polite"></div>
@@ -103,6 +103,7 @@
     <aside class="insp" id="insp" hidden></aside>
     <div class="notice" id="reminder" role="status" hidden><span id="remText"></span><button class="btn primary" id="remSave">Save to file</button><button class="btn" id="remLater">Later</button></div>
     <div class="notice" id="legacyBar" role="status" hidden><span id="legacyText"></span><button class="btn primary" id="legacyImport">Import</button><button class="btn" id="legacyDismiss">Not now</button></div>
+    <div class="notice" id="dupBar" role="status" hidden><span id="dupText"></span><button class="btn primary" id="dupMerge">Merge…</button><button class="btn" id="dupDismiss">Not now</button></div>
     <div class="zoom">
       <button class="btn ib" id="zoomOut" title="Zoom out" aria-label="Zoom out"><svg viewBox="0 0 16 16"><path d="M3.5 8h9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
       <button class="pct" id="zoomPct" title="100%">100%</button>

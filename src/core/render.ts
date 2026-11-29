@@ -30,6 +30,7 @@ export const SVG_CSS = `
 .k-class .nd-stereo{fill:var(--k-class)}.k-abstract .nd-stereo{fill:var(--k-abstract)}.k-interface .nd-stereo{fill:var(--k-interface)}.k-enum .nd-stereo{fill:var(--k-enum)}.k-record .nd-stereo{fill:var(--k-record)}
 .nd-div{stroke:var(--node-stroke);stroke-width:1}
 .nd-stereo{font:400 11px var(--f-ui)}
+.nd-pkg{font:400 11px var(--f-ui);fill:var(--muted)}
 .nd-name{font:600 14px var(--f-ui);fill:var(--ink)}
 .it{font-style:italic}
 .nd-mem{font:400 12.5px var(--f-mono);fill:var(--ink)}
@@ -103,6 +104,10 @@ ${laneCss}
 .sq .sel .ed-open{stroke:var(--accent)}
 .nd-link{cursor:pointer}.nd-link circle{fill:var(--accent);stroke:var(--panel);stroke-width:2}.nd-link path{fill:none;stroke:var(--accent-ink);stroke-width:1.8;stroke-linecap:round}
 .nd-link:hover circle{filter:brightness(1.1)}
+.nd-goto{cursor:pointer}.nd-goto rect{fill:var(--panel);stroke:var(--line);stroke-width:1}.nd-goto text{font:500 10.5px var(--f-ui);fill:var(--muted)}.nd-goto path{fill:none;stroke:var(--muted);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.nd-goto:hover rect,.sel .nd-goto rect{stroke:var(--accent)}.nd-goto:hover text,.sel .nd-goto text{fill:var(--ink)}
+.nd-shared rect{fill:none;stroke:var(--muted);stroke-width:1.1;opacity:.75}
+.nd-dup path{fill:var(--warn,#d98b00);stroke:none}.nd-dup text{font:700 8px var(--f-ui);fill:#fff}
 .st-shape{fill:var(--kb-record);stroke:var(--k-record);stroke-width:1.4}
 .st-name{font:600 13.5px var(--f-ui);fill:var(--ink)}
 .st-dot{fill:var(--ink)}
@@ -145,11 +150,26 @@ export interface RenderCtx {
   focus?: Set<string> | null;
   /** scenario playback: the item of the current step, ringed */
   hl?: Set<string> | null;
+  /** linking: per box, where else its element is ("2 diagrams · 6 related"), whether it is shared, and whether another element has its name */
+  links?: Map<string, BoxLinks>;
 }
+export interface BoxLinks { text: string; shared: boolean; dup: boolean }
 /** " dim" when focus is on and this id is not part of it, " hl" when it is the highlighted item */
 const fx = (ctx: RenderCtx, id: string): string => (ctx.focus && !ctx.focus.has(id) ? ' dim' : '') + (ctx.hl?.has(id) ? ' hl' : '');
 /** the text an arrow shows: protocol and port for architecture, how a thread starts for spawns, else its label */
 export const edgeText = (e: REdge): string => (e.protocol || e.port ? arrowText(e) : spawnText(e));
+/** linking marks on a box: ⧉ when the element is on more than one diagram, a warning when another element has its name, and the go-to pill */
+function boxLinkMarks(lk: BoxLinks, w: number, interactive: boolean, startHere: boolean): string {
+  let s = '';
+  if (lk.shared) s += `<g class="nd-shared" transform="translate(7,7)"><title>Shared: changes show on every diagram it is on</title><rect x="0" y="2.5" width="7" height="7" rx="1.4"/><rect x="2.5" y="0" width="7" height="7" rx="1.4"/></g>`;
+  if (lk.dup && interactive) s += `<g class="nd-dup" transform="translate(${lk.shared ? 22 : 8},6)"><title>Another element has this name: select the box to merge them</title><path d="M5.5,0.5 L11,10.5 H0 Z"/><text x="5.5" y="9.2" text-anchor="middle">!</text></g>`;
+  if (lk.text && interactive) {
+    const pw = Math.ceil(tw(lk.text, F_BADGE) + 26);
+    s += `<g class="nd-goto" data-goto="1" transform="translate(${w - pw},${startHere ? -50 : -24})"><title>Go to: other diagrams and related elements</title><rect width="${pw}" height="19" rx="9.5"/>`
+      + `<path d="M8,9.5 h7 M12,6.5 l3,3 -3,3"/><text x="20" y="13.3">${esc(lk.text)}</text></g>`;
+  }
+  return s;
+}
 const START_PILL = (w: number) => `<g class="sh-pill" transform="translate(${w / 2 - 38},-26)"><title>Start reading here</title><rect width="76" height="19" rx="9.5"/><text x="38" y="13.3" text-anchor="middle">Start here</text></g>`;
 
 function memRows(list: MemberLine[], y0: number): string {
@@ -234,15 +254,18 @@ function renderNode(ctx: RenderCtx, n: RNode, g: Geom): string {
     let y = 12;
     if (g.stereo) { s += `<text class="nd-stereo" x="${w / 2}" y="${y + 10}" text-anchor="middle">«${esc(g.stereo)}»</text>`; y += 15; }
     s += `<text class="nd-name${n.kind === 'abstract' ? ' it' : ''}" x="${w / 2}" y="${y + 14}" text-anchor="middle">${esc(n.name || ' ')}</text>`;
+    if (n.package) s += `<text class="nd-pkg" x="${w / 2}" y="${y + 29}" text-anchor="middle">${esc('in ' + n.package)}</text>`;
     // thread tags: the threads this class has steps in, as small dots in their colours
     (n.tags || []).forEach((t, i) => { s += `<circle class="tg-${safeColor(t.color)}" cx="${w - 11 - i * 12}" cy="11" r="4.5"><title>${esc('Runs on: ' + t.name)}</title></circle>`; });
     s += memRows(g.attrs!, hh);
     s += memRows(g.methods!, hh + g.aH!);
   }
   // Phase 5: a box that opens another diagram carries a small link badge on its corner
-  if (ctx.interactive && n.linkTo) s += `<g class="nd-link" data-link="${esc(n.linkTo)}" transform="translate(${g.w - 2},${g.h - 2})"><title>Opens a linked diagram</title><circle r="9"/><path d="M-3.2,1.6 l-1,1 a2.2,2.2 0 0 1 -3.1,-3.1 l2,-2 a2.2,2.2 0 0 1 3.1,0 M3.2,-1.6 l1,-1 a2.2,2.2 0 0 1 3.1,3.1 l-2,2 a2.2,2.2 0 0 1 -3.1,0 M-2,2 L2,-2" transform="scale(.82)"/></g>`;
+  if (ctx.interactive && n.linkTo) s += `<g class="nd-link" data-link="${esc(n.linkTo)}" transform="translate(${g.w - 2},${g.h - 2})"><title>Open its details diagram</title><circle r="9"/><path d="M-3.2,1.6 l-1,1 a2.2,2.2 0 0 1 -3.1,-3.1 l2,-2 a2.2,2.2 0 0 1 3.1,0 M3.2,-1.6 l1,-1 a2.2,2.2 0 0 1 3.1,3.1 l-2,2 a2.2,2.2 0 0 1 -3.1,0 M-2,2 L2,-2" transform="scale(.82)"/></g>`;
   if (ctx.hl?.has(n.id)) s += `<rect class="hl-ring" x="-6" y="-6" width="${g.w + 12}" height="${g.h + 12}" rx="10"/>`;
   if (ctx.doc.startHere === n.id) s += START_PILL(g.w);
+  const lk = ctx.links?.get(n.id);
+  if (lk) s += boxLinkMarks(lk, g.w, ctx.interactive, ctx.doc.startHere === n.id);
   if (ctx.interactive) {
     s += `<rect class="ring" x="-4" y="-4" width="${g.w + 8}" height="${g.h + 8}" rx="9"/>`;
     [[g.w / 2, 0], [g.w, g.h / 2], [g.w / 2, g.h], [0, g.h / 2]].forEach(([px, py]) => {
@@ -492,7 +515,7 @@ function renderSequence(ctx: RenderCtx): string {
     s += `<text class="sq-name" x="${c.w / 2}" y="24" text-anchor="middle">${esc(c.name || ' ')}</text><text class="sq-sub" x="${c.w / 2}" y="41" text-anchor="middle">${esc(c.sub)}</text>`;
     if (ctx.doc.startHere === c.id) s += START_PILL(c.w);
     const lk = ctx.doc.seq?.participants.find(x => x.id === c.id)?.linkTo;
-    if (ctx.interactive && lk) s += `<g class="nd-link" data-link="${esc(lk)}" transform="translate(${c.w - 2},${SEQ.headH - 2})"><title>Opens a linked diagram</title><circle r="9"/><path d="M-3.2,1.6 l-1,1 a2.2,2.2 0 0 1 -3.1,-3.1 l2,-2 a2.2,2.2 0 0 1 3.1,0 M3.2,-1.6 l1,-1 a2.2,2.2 0 0 1 3.1,3.1 l-2,2 a2.2,2.2 0 0 1 -3.1,0 M-2,2 L2,-2" transform="scale(.82)"/></g>`;
+    if (ctx.interactive && lk) s += `<g class="nd-link" data-link="${esc(lk)}" transform="translate(${c.w - 2},${SEQ.headH - 2})"><title>Open its details diagram</title><circle r="9"/><path d="M-3.2,1.6 l-1,1 a2.2,2.2 0 0 1 -3.1,-3.1 l2,-2 a2.2,2.2 0 0 1 3.1,0 M3.2,-1.6 l1,-1 a2.2,2.2 0 0 1 3.1,3.1 l-2,2 a2.2,2.2 0 0 1 -3.1,0 M-2,2 L2,-2" transform="scale(.82)"/></g>`;
     s += '</g>';
   }
   for (const a of L.acts) {

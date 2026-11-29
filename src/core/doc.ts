@@ -55,6 +55,8 @@ export interface RNode {
   /** instance view only: which example instance this copy is, and the id it is a copy of */
   inst?: 'A' | 'B';
   base?: string;
+  /** format 10: the element's package, which tells it apart from another of the same name */
+  package?: string;
   /** Phase 5: a diagram this box opens (click its link badge) */
   linkTo?: string | null;
   /** notes only */

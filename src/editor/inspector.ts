@@ -4,6 +4,7 @@ import { ALIGN_ICONS, ARCH, EDGE_TYPES_FOR, ETYPES, GCOLORS, KINDS, clamp, esc, 
 import { ARCH_KINDS, isArchKind } from '../model/types';
 import { BADGE_TEXT, sharedStatus } from '../core/render';
 import { elementUsage } from '../model/usage';
+import { familyOf } from '../model/merge';
 import { uid } from '../model/ids';
 import { ARCH_ICONS, ELEMENT_ICONS } from './icons';
 import { normalizeLine } from '../java/parser';
@@ -97,7 +98,7 @@ function nodeInspector(n: RNode, focusName?: boolean): void {
   }
   if (isArchKind(n.kind)) {
     const k = n.kind;
-    insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--${ARCH[k].color})">${KINDS[k].label.toLowerCase()}</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
+    insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--${ARCH[k].color})">${KINDS[k].label.toLowerCase()}</span><h3></h3>${MORE_BTN}<button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
       <label class="fld"><span>Name</span><input class="in" id="iName" spellcheck="false" value="${esc(n.name || '')}"></label>
       <div class="seg seg-arch" id="iKind">${ARCH_KINDS.map(a => `<button data-k="${a}" class="${a === k ? 'on' : ''}" style="--c:var(--${ARCH[a].color})" title="${KINDS[a].label}: ${esc(ARCH[a].meaning)}">${ARCH_ICONS[a]}<span>${({ external: 'External', container: 'Container', database: 'Database', machine: 'Node', system: 'System', queue: 'Queue' } as Record<string, string>)[a] || KINDS[a].label}</span></button>`).join('')}</div>
       <label class="fld"><span>Technology</span><input class="in" id="iTech" spellcheck="false" placeholder="reverse proxy · nginx, MySQL 8, DNS · DuckDNS…" value="${esc(n.tech || '')}"></label>
@@ -105,7 +106,7 @@ function nodeInspector(n: RNode, focusName?: boolean): void {
       <label class="fld"><span>Description</span><textarea class="ta" id="iDesc" style="font-family:var(--f-ui);white-space:pre-wrap" placeholder="What it does, in a sentence or two">${esc(n.description || '')}</textarea></label>
       <div class="row"><button class="btn ghost" id="iDup">Duplicate</button><button class="btn ghost danger" id="iDel">Delete</button></div>`;
     const nm = $<HTMLInputElement>('#iName');
-    bindText(nm, v => { n.name = v; });
+    bindText(nm, v => { n.name = v; }); watchName(nm, n);
     bindText($<HTMLInputElement>('#iTech'), v => { n.tech = v; });
     $('#iIcon').onclick = ev => {
       const b = (ev.target as Element).closest<HTMLElement>('[data-i]'); if (!b || (b.dataset.i || null) === (n.icon || null)) return;
@@ -132,14 +133,14 @@ function nodeInspector(n: RNode, focusName?: boolean): void {
     if (focusName) setTimeout(() => { ta.focus(); ta.select(); }, 0);
   } else {
     const isEnum = n.kind === 'enum';
-    insp().innerHTML = `<div class="ih"><span class="chip" style="--c:${kc}">${KINDS[n.kind].label.toLowerCase()}</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
+    insp().innerHTML = `<div class="ih"><span class="chip" style="--c:${kc}">${KINDS[n.kind].label.toLowerCase()}</span><h3></h3>${MORE_BTN}<button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
       <label class="fld"><span>Name</span><input class="in" id="iName" spellcheck="false" value="${esc(n.name || '')}"></label>
       <div class="seg" id="iKind">${(['class', 'interface', 'abstract', 'enum', 'record'] as const).map(k => `<button data-k="${k}" class="${k === n.kind ? 'on' : ''}" style="--c:var(--k-${k})">${KINDS[k].label}</button>`).join('')}</div>
       <label class="fld"><span>${isEnum ? 'Constants' : 'Fields'}<em>${(n.attrs || []).filter(Boolean).length || ''}</em></span><textarea class="ta" id="iAttrs" spellcheck="false" placeholder="${isEnum ? 'ACTIVE&#10;CLOSED' : '- name: String&#10;- items: List&lt;Item&gt;'}">${esc((n.attrs || []).join('\n'))}</textarea></label>
       <label class="fld"><span>Methods<em>${(n.methods || []).filter(Boolean).length || ''}</em></span><textarea class="ta" id="iMeth" spellcheck="false" placeholder="+ total(): BigDecimal&#10;static + of(id: long): Order">${esc((n.methods || []).join('\n'))}</textarea></label>
       <div class="row"><button class="btn ghost" id="iDup">Duplicate</button><button class="btn ghost danger" id="iDel">Delete</button></div>`;
     const nm = $<HTMLInputElement>('#iName');
-    bindText(nm, v => { n.name = v; });
+    bindText(nm, v => { n.name = v; }); watchName(nm, n);
     const at = $<HTMLTextAreaElement>('#iAttrs'), me = $<HTMLTextAreaElement>('#iMeth');
     const normalizeTa = (ta: HTMLTextAreaElement, key: 'attrs' | 'methods') => {
       const out = ta.value.split('\n').flatMap(l => normalizeLine(l, n));
@@ -157,6 +158,14 @@ function nodeInspector(n: RNode, focusName?: boolean): void {
   $('#iClose').onclick = () => { S.selN.clear(); render(); buildInspector(); };
   $('#iDel').onclick = deleteSelection;
   $('#iDup').onclick = duplicate;
+  const more = document.getElementById('iMore'); if (more) more.onclick = () => hooks.boxMenu(n.id, more);
+}
+const MORE_BTN = '<button class="btn ib" id="iMore" title="More: show in another diagram, go to, remove…" aria-label="More actions"><svg viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.3" fill="currentColor"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="12.5" cy="8" r="1.3" fill="currentColor"/></svg></button>';
+/** a committed new name that another element already has asks whether this box shows that one */
+function watchName(el: HTMLInputElement, n: RNode): void {
+  let before = n.name || '';
+  el.addEventListener('focus', () => { before = n.name || ''; });
+  el.addEventListener('change', () => { const b = before; before = n.name || ''; hooks.nameCommitted(n.id, b); });
 }
 
 /* ---------- callbacks ---------- */
@@ -192,20 +201,28 @@ function callbackOffer(e: REdge): void {
 }
 
 /* ---------- Phase 5: one model, many views ---------- */
-/** where else this element appears, and the diagram this box opens */
+/** where a change to this element shows, a name another element has too, and the diagram this box zooms into */
 function modelSection(n: RNode): void {
   const p = hooks.project(), el = insp(); if (!p || S.inst) return;
   const usage = n.elementId ? elementUsage(p, n.elementId).filter(u => u.diagramId !== doc().id) : [];
-  const ds = p.diagrams.filter(d => d.id !== doc().id);
+  const isBox = ['class', 'interface', 'abstract', 'enum', 'record'].includes(n.kind) || isArchKind(n.kind);
+  // a class box details into a diagram that does not show it already (that one is reached with "Go to")
+  const showing = new Set(n.elementId && isBox ? elementUsage(p, n.elementId).map(u => u.diagramId) : []);
+  const ds = p.diagrams.filter(d => d.id !== doc().id && (!showing.has(d.id) || d.id === n.linkTo));
   const box = document.createElement('div');
   box.className = 'model';
   // boxes that show a project element (a new one gets its element when the diagram is saved)
   const isElement = !!n.elementId || ['class', 'interface', 'abstract', 'enum', 'record', 'step', 'shared'].includes(n.kind) || isArchKind(n.kind);
-  box.innerHTML = `${isElement ? `<div class="fld"><span>Also on</span><div class="usage" id="iUsage">${usage.length ? usage.map(u => `<button class="chipbtn" data-d="${esc(u.diagramId)}">${esc(u.name)}</button>`).join('') : '<em class="muted">no other diagram</em>'}</div></div>` : ''}
-    <div class="fld"><span>Opens diagram</span><div class="linkrow"><select class="in" id="iLink"><option value="">none</option>${ds.map(d => `<option value="${esc(d.id)}"${d.id === n.linkTo ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select>${n.linkTo ? '<button class="btn ghost" id="iLinkGo">Open ↗</button>' : ''}</div></div>`;
+  const e = n.elementId ? p.elements.find(x => x.id === n.elementId) : undefined;
+  const dups = e && e.name.trim() ? p.elements.filter(x => x.id !== e.id && x.name.trim() === e.name.trim() && familyOf(x.kind) === familyOf(e.kind) && (x.package || '') === (e.package || '')) : [];
+  box.innerHTML = `${dups.length ? `<div class="offer" id="iDupName"><p></p><div class="row"><button class="btn primary" id="iMerge">Merge…</button></div></div>` : ''}
+    ${isElement ? `<div class="fld"><span>Changes show on${usage.length ? ' <b class="shared-mark" title="Shared: one element on several diagrams">⧉</b>' : ''}</span><div class="usage" id="iUsage"><em class="muted">this diagram</em>${usage.map(u => `<button class="chipbtn" data-d="${esc(u.diagramId)}">${esc(u.name)}</button>`).join('')}</div></div>` : ''}
+    <div class="fld"><span>Details diagram<em>zoom into it from this box</em></span><div class="linkrow"><select class="in" id="iLink"><option value="">none</option>${ds.map(d => `<option value="${esc(d.id)}"${d.id === n.linkTo ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select>${n.linkTo ? '<button class="btn ghost" id="iLinkGo">Open ↗</button>' : ''}</div></div>`;
+  if (dups.length) box.querySelector('#iDupName p')!.textContent = `Another element is also named ${e!.name}. A change here does not show on it.`;
   const actions = el.querySelector(':scope > .row:last-of-type');
   if (actions) el.insertBefore(box, actions); else el.append(box);
   box.querySelectorAll<HTMLElement>('[data-d]').forEach(b => { b.onclick = () => hooks.openLink(b.dataset.d!, n.elementId); });
+  const mg = document.getElementById('iMerge'); if (mg) mg.onclick = () => hooks.mergeDuplicate(n.id);
   const sel = $<HTMLSelectElement>('#iLink');
   sel.onchange = () => { pushUndo(); n.linkTo = sel.value || null; if (!n.linkTo) delete n.linkTo; changed(); buildInspector(); };
   const go = $('#iLinkGo'); if (go) go.onclick = () => hooks.openLink(n.linkTo!, n.elementId);
