@@ -45,6 +45,7 @@ function bindText(el: HTMLInputElement | HTMLTextAreaElement, apply: (v: string)
 
 export function buildInspector(focusName?: boolean): void {
   if (doc().type === 'sequence') { hooks.seqInspector(); return; }
+  if (doc().type === 'threads') { hooks.treeInspector(); return; }
   const el = insp();
   const nodes = [...S.selN].map(nodeById).filter((x): x is RNode => !!x), edges = [...S.selE].map(id => doc().edges.find(e => e.id === id)).filter((x): x is REdge => !!x), groups = [...S.selG].map(groupById).filter((x): x is RGroup => !!x);
   if (!nodes.length && !edges.length && !groups.length) { el.hidden = true; el.innerHTML = ''; return; }

@@ -151,7 +151,56 @@ interface Route { line: TreeLine; ls: number; lt: number; cs: number; ct: number
 
 const chipW = (text: string) => Math.ceil(tw(text, F_BADGE)) + 10;
 
-export function layoutTree(t: DocTree): TreeGeom {
+/** a folded frame's box and branch ids: the object's id behind a prefix */
+export const FOLD_CALL = 'fold:', FOLD_BRANCH = 'foldb:';
+
+/**
+ * Folds each collapsed frame into one branch with one box. Lines from outside come into that box;
+ * lines inside the frame go. Objects born inside are born at the box.
+ */
+export function foldTree(t: DocTree): DocTree {
+  const ix0 = indexTree(t);
+  const folded = t.objects.filter(o => o.collapsed && ix0.framed.has(o.id)).map(o => o.id);
+  if (!folded.length) return t;
+  // a folded frame inside another folded frame goes with the outer one
+  const top = folded.filter(o => !frameChain(ix0, o).slice(0, -1).some(p => folded.includes(p)));
+  const into = new Map<string, string>();   // branch id → the object whose fold takes it
+  for (const b of t.branches) { const ch = frameChain(ix0, b.objectId); const f = ch.find(o => top.includes(o)); if (f) into.set(b.id, f); }
+  const callInto = new Map<string, string>();
+  for (const c of t.calls) { const f = into.get(c.branchId); if (f) callInto.set(c.id, f); }
+  const mapCall = (id: string) => (callInto.has(id) ? FOLD_CALL + callInto.get(id) : id);
+  const mapBranch = (id: string) => (into.has(id) ? FOLD_BRANCH + into.get(id) : id);
+  const branches: DocTree['branches'] = [], calls: DocTree['calls'] = [];
+  const done = new Set<string>();
+  for (const b of t.branches) {
+    const f = into.get(b.id);
+    if (!f) { branches.push(b); continue; }
+    if (done.has(f)) continue;
+    done.add(f);
+    const inner = t.branches.filter(x => into.get(x.id) === f), o = ix0.objects.get(f)!;
+    const outer = frameChain(ix0, f).slice(0, -1).pop() || null;
+    branches.push({ id: FOLD_BRANCH + f, threadId: '', name: inner.map(x => x.name || 'thread').join(', '), kind: inner[0].kind, color: inner[0].color,
+      objectId: outer, end: inner.some(x => x.end === 'exit') ? 'exit' : inner.every(x => x.end === 'end') ? 'end' : null, reason: '' });
+    calls.push({ id: FOLD_CALL + f, branchId: FOLD_BRANCH + f, objectId: o.id, method: inner.length + (inner.length === 1 ? ' thread' : ' threads') + ' (folded)' });
+  }
+  for (const c of t.calls) if (!callInto.has(c.id)) calls.push(c);
+  const lines: DocTree['lines'] = [];
+  const seen = new Set<string>();
+  for (const l of t.lines) {
+    const from = mapCall(l.from), to = l.type === 'handoff' ? mapCall(l.to) : mapBranch(l.to);
+    const src = calls.find(c => c.id === from);
+    if (!src || from === to || src.branchId === to) continue;
+    const key = l.type + from + '>' + to;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    lines.push({ ...l, from, to });
+  }
+  const objects = t.objects.map(o => (o.bornAt && callInto.has(o.bornAt) ? { ...o, bornAt: mapCall(o.bornAt) } : o));
+  return { objects, branches, calls, lines };
+}
+
+export function layoutTree(t0: DocTree): TreeGeom {
+  const t = foldTree(t0);
   const ix = indexTree(t);
   const lanes = laneOrder(t, ix);
   const laneIx = new Map(lanes.map((b, i) => [b, i]));

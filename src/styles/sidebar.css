@@ -48,6 +48,7 @@ body.side-off .side, body.zen .side{display:none}
 body:not([data-dtype="class"]) .only-class{display:none!important}
 body:not([data-dtype="architecture"]) .only-arch{display:none!important}
 body:not([data-dtype="threads"]) .only-threads{display:none!important}
+body[data-dtype="threads"] .not-threads{display:none!important}
 body:not([data-dtype="sequence"]) .only-seq{display:none!important}
 body:not([data-dtype="class"]):not([data-dtype="architecture"]) .only-model{display:none!important}
 body.inst-view .only-model{display:none!important}

@@ -30,6 +30,7 @@ export const hooks = {
   allElements: (): { id: string; name: string; kind: string }[] => [],
   threads: (): { id: string; name: string; color: string }[] => [],
   seqInspector: (): void => {},
+  treeInspector: (): void => {},
   /** Phase 5: the project's model, for placing existing elements, "appears on" lists and links */
   project: (): import('../model/types').Project | null => null,
   openLink: (_diagramId: string, _elementId?: string): void => {},
@@ -121,9 +122,10 @@ export function applyView(): void {
 }
 
 /* ---------- history ---------- */
-export const snap = (): string => { const d = doc(); return JSON.stringify({ nodes: d.nodes, edges: d.edges, groups: d.groups || [], routing: d.routing, seq: d.seq, summary: d.summary ?? null, startHere: d.startHere ?? null, scenarios: d.scenarios ?? null, laneOrder: d.laneOrder ?? null }); };
+export const snap = (): string => { const d = doc(); return JSON.stringify({ nodes: d.nodes, edges: d.edges, groups: d.groups || [], routing: d.routing, seq: d.seq, summary: d.summary ?? null, startHere: d.startHere ?? null, scenarios: d.scenarios ?? null, laneOrder: d.laneOrder ?? null, tree: d.tree ?? null }); };
 export function pushUndo(s?: string): void { S.undo.push(s || snap()); if (S.undo.length > 150) S.undo.shift(); S.redo = []; }
 function restore(s: string): void { const o = JSON.parse(s), d = doc(); d.nodes = o.nodes; d.edges = o.edges; d.groups = o.groups || []; d.routing = o.routing || d.routing; if (o.seq) d.seq = o.seq;
+  if (o.tree) d.tree = o.tree;
   for (const k of ['summary', 'startHere', 'scenarios', 'laneOrder'] as const) { if (o[k] == null) delete d[k]; else (d as unknown as Record<string, unknown>)[k] = o[k]; }
 }
 /** an undo step for a change that reaches beyond the open diagram (merging, showing a box on another diagram, deleting from the project) */
@@ -196,6 +198,7 @@ function newName(base: string, kind: string): string {
 export function addNode(kind: RNode['kind'], at?: [number, number]): RNode | null {
   if (S.inst) { toast('Switch back to the type view to add things'); return null; }
   if (doc().type === 'sequence') { seqAdd(kind as string); return null; }
+  if (doc().type === 'threads') { treeHooks.add(kind as string); return null; }
   pushUndo();
   const p = at || centerWorld();
   if (kind === 'lane' || kind === 'step' || kind === 'shared' || kind === 'tgroup') return addThreadPart(kind, at);
@@ -373,8 +376,11 @@ export function centerOn(id: string): void {
 /** the sequence editor plugs in its own adding and deleting */
 export const seqHooks = { add: (_k: string): void => {}, del: (): void => {} };
 const seqAdd = (k: string) => seqHooks.add(k);
+/** and so does the thread tree editor */
+export const treeHooks = { add: (_k: string): void => {}, del: (): void => {} };
 export function deleteSelection(): void {
   if (doc().type === 'sequence') { seqHooks.del(); return; }
+  if (doc().type === 'threads') { treeHooks.del(); return; }
   const { selN, selE, selG } = S;
   if (!selN.size && !selE.size && !selG.size) return;
   const d = doc();

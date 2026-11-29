@@ -13,7 +13,8 @@ import { initPointer, ui } from './editor/pointer';
 import * as session from './editor/session';
 import { initSidebar } from './editor/sidebar';
 import { addFrame, addNote, addParticipant, deleteSeq, initSeq } from './editor/seq';
-import { seqHooks } from './editor/canvas';
+import { seqHooks, treeHooks } from './editor/canvas';
+import { addBranch, addObject, deleteTree, initThreadEdit } from './editor/threadEdit';
 import { applyType, initLegend } from './editor/legend';
 import { afterRender, guideHooks, initGuide, projectOpened } from './editor/guide';
 import { S, initRefs } from './editor/state';
@@ -47,6 +48,8 @@ initImport();
 initMenus();
 initSidebar();
 initSeq();
+initThreadEdit();
+Object.assign(treeHooks, { add: (k: string) => (k === 'tobject' ? addObject() : k === 'thread' || k === 'lane' ? addBranch() : undefined), del: deleteTree });
 Object.assign(seqHooks, { add: (k: string) => (k === 'participant' ? addParticipant() : k === 'note' ? addNote() : addFrame(k as 'alt')), del: deleteSeq });
 initLegend();
 session.treeHooks.applyType = applyType;
@@ -54,7 +57,6 @@ session.treeHooks.projectOpened = () => { projectOpened(); linking.syncDupBar();
 Object.assign(guideHooks, { project: () => session.currentProject(), openDiagram: (id: string) => void session.openDiagram(id) });
 hooks.afterRender = () => { afterRender(); linking.syncDetails(); };
 initGuide();
-document.getElementById('instBtn')!.addEventListener('click', () => session.setInstanceView(!S.inst));
 // Phase 5: links between diagrams, back and forward
 Object.assign(hooks, { project: () => session.currentProject(), openLink: (did: string, el?: string) => void session.followLink(did, el), projectSnap: session.projectSnap, restoreProject: session.restoreProject });
 // linking: one element wherever it is shown

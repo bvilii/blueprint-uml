@@ -11,7 +11,7 @@ import { spawnText } from './threadView';
 import { barEdgeIds, threadBars, type ThreadBars } from './forkBars';
 import { BADGE_HELP_TEXT, EDGE_HELP, laneHelp } from './help';
 import { TREE_CSS, renderTree, treeLegend } from './renderTree';
-import { layoutTree, type TreeGeom } from './threadTreeLayout';
+import { FOLD_CALL, layoutTree, type TreeGeom } from './threadTreeLayout';
 import type { DocTree } from './doc';
 
 /** numbers going into attributes: a real number, printed exactly as before */
@@ -587,7 +587,8 @@ export function renderWorld(ctx: RenderCtx): string {
   if (doc.type === 'sequence') { ctx.ends = new Map(); ctx.edgeRaw?.clear(); return renderSequence(ctx); }
   if (doc.type === 'threads' && doc.tree) {
     ctx.ends = new Map(); ctx.edgeRaw?.clear();
-    const sel = new Set([...(ctx.selN || []), ...(ctx.selE || [])]);
+    // a folded frame's box shows its object's selection
+    const sel = new Set([...(ctx.selSeq || [])].flatMap(id => [id, FOLD_CALL + id]));
     return renderTree(treeGeom(doc.tree), { interactive: ctx.interactive, sel, dim: ctx.focus, legend: ctx.legend });
   }
   ctx.ends = computeEnds(doc, ctx.geom);
