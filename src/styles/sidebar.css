@@ -127,7 +127,6 @@ body.inst-view #tools [data-add], body.inst-view #groupBtn, body.inst-view #layo
 .chipbtn{height:26px;padding:0 9px;border:1px solid var(--line);border-radius:13px;background:var(--node);font-size:12px;cursor:pointer;color:var(--accent)}
 .chipbtn:hover{background:var(--accent-soft)}
 .linkrow{display:flex;gap:6px}.linkrow select{flex:1;min-width:0}
-@media (max-width:1700px){.tools .lbl{display:none}.tools .btn{padding:0 8px}}
 .insp .offer{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:8px;background:var(--accent-soft)}
 .insp .offer p{margin:0;font-size:13px;line-height:1.45}
 .insp .offer .row{display:flex;gap:8px;flex-wrap:nowrap}

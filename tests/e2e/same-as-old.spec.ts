@@ -13,10 +13,11 @@ async function captureClipboard(page: Page): Promise<void> {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => { (window as any).__clip.push(t); } } });
   });
 }
-async function exportTexts(page: Page): Promise<string[]> {
+/** the old app has an Export button; the new one keeps export in its File menu */
+async function exportTexts(page: Page, button: string): Promise<string[]> {
   await captureClipboard(page);
   for (const a of ['mermaid', 'puml']) {
-    await page.click('#exportBtn');
+    await page.click(button);
     await page.click(`.menu [data-a="${a}"]`);
   }
   await expect.poll(() => page.evaluate(() => (window as any).__clip.length)).toBe(2);
@@ -37,7 +38,7 @@ for (const name of ['Client.json', 'server.json']) {
     await expect(oldPage.locator('#docName')).toHaveValue(raw.name);
     await settle(oldPage);
     const oldSvg = await world(oldPage);
-    const oldText = await exportTexts(oldPage);
+    const oldText = await exportTexts(oldPage, '#exportBtn');
 
     const newPage = await (await browser.newContext({ viewport: { width: 1400, height: 860 } })).newPage();
     const newOutside = await guardNetwork(newPage);
@@ -47,7 +48,7 @@ for (const name of ['Client.json', 'server.json']) {
     await settle(newPage);
     // the one thing the old app could not show: a mark on boxes that are a second element of the same name
     const newSvg = (await world(newPage)).replace(/<g class="nd-dup"[^>]*>.*?<\/text><\/g>/g, '');
-    const newText = await exportTexts(newPage);
+    const newText = await exportTexts(newPage, '#fileBtn');
 
     if (oldSvg !== newSvg) {
       mkdirSync('test-results', { recursive: true });

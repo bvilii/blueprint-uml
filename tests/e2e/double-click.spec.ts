@@ -41,9 +41,9 @@ test('an old exported diagram opens, and a project file round-trips', async ({ p
 
   // export this diagram as a project file, then open that file again
   const { name: fileName, text } = await captureDownload(page, async () => {
-    await page.click('#exportBtn');
+    await page.click('#fileBtn');
     await page.click('.menu [data-a="json"]');
-  }, test.info().project.name === 'edge');
+  });
   expect(fileName).toBe('server.blueprint.json');
   const file = JSON.parse(text);
   expect(file).toMatchObject({ format: 'blueprint-project', schemaVersion: 1 });

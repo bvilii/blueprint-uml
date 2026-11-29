@@ -124,7 +124,7 @@ test('your chat server: instance view, instance arrows, thread tags, Mermaid', a
 
   // Mermaid flowchart
   await page.evaluate(() => { (window as any).__clip = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => { (window as any).__clip.push(t); } } }); });
-  await page.click('#exportBtn'); await page.click('.menu [data-a="mermaid"]');
+  await page.click('#fileBtn'); await page.click('.menu [data-a="mermaid"]');
   const m = await page.evaluate(() => (window as any).__clip[0] as string);
   expect(m).toContain('subgraph G1["client connection · 1 per client"]');
   expect(m).toContain('subgraph L3["client reader<br/>virtual"]');

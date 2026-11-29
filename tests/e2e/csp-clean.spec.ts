@@ -14,9 +14,8 @@ test('the app itself never trips its own Content-Security-Policy', async ({ page
   await settle(page);
   await dropFiles(page, [{ name: 'server.json', text: fixtureText('server.json') }]);
   await expect(page.locator('#docName')).toHaveValue('server');
-  const edge = test.info().project.name === 'edge';
   for (const kind of ['png', 'svg']) {
-    const f = await captureDownload(page, async () => { await page.click('#exportBtn'); await page.click(`.menu [data-a="${kind}"]`); }, edge);
+    const f = await captureDownload(page, async () => { await page.click('#fileBtn'); await page.click(`.menu [data-a="${kind}"]`); });
     expect(f.name.endsWith('.' + kind)).toBe(true);
   }
   await page.click('#themeBtn'); await page.waitForTimeout(100);

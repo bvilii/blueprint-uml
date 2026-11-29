@@ -71,30 +71,10 @@ export async function expectSaved(page: Page): Promise<void> {
 export const maliciousPath = (name: string) => resolve(root, 'tests', 'fixtures', 'malicious', name);
 export const maliciousText = (name: string) => readFileSync(maliciousPath(name), 'utf8');
 
-/**
- * Clicks something that downloads a file and returns the file's name and text.
- * Edge's updater closes Edge after a completed download under test automation, so in Edge the file
- * is read from the blob behind the download link instead (the page's CSP forbids fetch).
- */
-export async function captureDownload(page: Page, click: () => Promise<void>, edge: boolean): Promise<{ name: string; text: string }> {
-  if (!edge) {
-    const [dl] = await Promise.all([page.waitForEvent('download'), click()]);
-    return { name: dl.suggestedFilename(), text: readFileSync((await dl.path())!, 'utf8') };
-  }
-  await page.evaluate(() => {
-    const w = window as any;
-    w.__download = null;
-    if (w.__captureOn) return;
-    w.__captureOn = true;
-    const blobs = new Map<string, Blob>(), make = URL.createObjectURL;
-    URL.createObjectURL = (o: Blob | MediaSource) => { const u = make(o); if (o instanceof Blob) blobs.set(u, o); return u; };
-    const orig = HTMLAnchorElement.prototype.click;
-    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
-      const blob = this.download && blobs.get(this.href);
-      if (blob) { const name = this.download; blob.text().then(t => { w.__download = { name, text: t }; }); return; }
-      orig.call(this);
-    };
-  });
-  await click();
-  return waitInPage(page, () => (window as any).__download as { name: string; text: string });
+/** clicks something that downloads a file and returns the file's name and text */
+export async function captureDownload(page: Page, click: () => Promise<void>): Promise<{ name: string; text: string }> {
+  const [dl] = await Promise.all([page.waitForEvent('download'), click()]);
+  const chunks: Buffer[] = [];
+  for await (const c of await dl.createReadStream()) chunks.push(c as Buffer);   // works over the shared-Chrome connection
+  return { name: dl.suggestedFilename(), text: Buffer.concat(chunks).toString('utf8') };
 }

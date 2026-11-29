@@ -15,7 +15,6 @@ async function arm(page: Page): Promise<void> {
   });
 }
 const pwned = (page: Page) => page.evaluate(() => (window as any).__pwned);
-const edge = () => test.info().project.name === 'edge';
 
 /** the SVG export, parsed as a document: no scripts, no foreign HTML, no event handlers, no javascript: links */
 async function svgProblems(page: Page, svg: string): Promise<string[]> {
@@ -49,7 +48,7 @@ test('a malicious old diagram and project file open as plain text, and nothing i
   await page.click('#docMenuBtn'); await page.waitForTimeout(100); await page.keyboard.press('Escape');
   await page.mouse.click(5, 300);
 
-  const svg = await captureDownload(page, async () => { await page.click('#exportBtn'); await page.click('.menu [data-a="svg"]'); }, edge());
+  const svg = await captureDownload(page, async () => { await page.click('#fileBtn'); await page.click('.menu [data-a="svg"]'); });
   expect(svg.name).toMatch(/\.svg$/);
   expect(svg.name).not.toMatch(/[<>"]/);
   expect(await svgProblems(page, svg.text)).toEqual([]);

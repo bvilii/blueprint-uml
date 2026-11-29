@@ -10,7 +10,7 @@ const EXAMPLES = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '
 const box = (page: Page, sel: string) => page.evaluate(s => { const r = document.querySelector(s)!.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }, sel);
 const clip = async (page: Page) => {
   await page.evaluate(() => { (window as any).__clip = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => { (window as any).__clip.push(t); } } }); });
-  await page.click('#exportBtn'); await page.click('.menu [data-a="mermaid"]');
+  await page.click('#fileBtn'); await page.click('.menu [data-a="mermaid"]');
   return page.evaluate(() => (window as any).__clip[0] as string);
 };
 const row = (page: Page, name: string) => page.locator('#tree .row.diagram').filter({ has: page.locator('.lbl', { hasText: new RegExp('^' + name + '$') }) });

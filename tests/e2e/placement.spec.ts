@@ -92,7 +92,7 @@ test('a callback to a lane offers the called method as a step there', async ({ p
 });
 
 test('Java import with thread hints: a summary with built-in icons and a draft that shows what it found', async ({ page }) => {
-  await page.click('#importBtn');
+  await page.click('#fileBtn'); await page.click('.menu [data-a="import"]');
   await page.fill('#javaSrc', SERVER);
   await page.check('#optThreads');
   await page.click('#doImport');

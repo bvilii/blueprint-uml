@@ -76,7 +76,7 @@ test('place an existing element: its relations come along; paste makes a view el
 });
 
 test('Java import reuses the classes the project already has', async ({ page }) => {
-  await page.click('#importBtn');
+  await page.click('#fileBtn'); await page.click('.menu [data-a="import"]');
   await page.fill('#javaSrc', 'public record SendChat(long roomId, String text, long sentAt) implements ClientMessage {}');
   await page.click('#doImport');
   // SendChat is in the project already: use them (the default)

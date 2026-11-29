@@ -58,18 +58,18 @@ button,input,textarea,select{font:inherit;color:inherit}
 .bar{flex:none;display:flex;align-items:center;gap:10px;height:52px;background:var(--panel);border-bottom:1px solid var(--line);
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));position:relative;z-index:6}
 .grp{display:flex;align-items:center;gap:2px;min-width:0}
-.brand{gap:10px;flex:none}
+.brand{gap:10px;flex:0 1 auto;min-width:0}
 .mark{width:26px;height:26px;flex:none;color:var(--accent)}
 .docsel{display:flex;align-items:center;gap:2px;min-width:0}
-.docname{width:190px;min-width:60px;height:32px;padding:0 8px;border:1px solid transparent;border-radius:7px;background:transparent;font-weight:600;font-size:14px;text-overflow:ellipsis}
+.docname{field-sizing:content;width:auto;min-width:56px;max-width:280px;flex:0 1 auto;height:32px;padding:0 8px;border:1px solid transparent;border-radius:7px;background:transparent;font-weight:600;font-size:14px;text-overflow:ellipsis}
 .docname:hover{border-color:var(--line)}
 .docname:focus{border-color:var(--accent);outline:none;background:var(--node)}
-.save{width:108px;flex:none;font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:6px;padding-left:6px;white-space:nowrap}
+.save{flex:none;font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:6px;padding-left:6px;white-space:nowrap}
 .save::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--v-pub)}
 .save.busy::before{background:var(--v-prot)}
 .save.err::before{background:var(--danger)}
-.tools{flex:1;justify-content:safe center;overflow-x:auto;scrollbar-width:none}
-.tools::-webkit-scrollbar{display:none}
+/* the tools never scroll and never shrink: the names give way first, then every label (see fitBar) */
+.tools{flex:1 0 auto;justify-content:center}
 .right{flex:none}
 .btn{height:32px;padding:0 10px;border-radius:7px;border:1px solid transparent;background:transparent;font-weight:500;font-size:13px;display:inline-flex;align-items:center;gap:7px;cursor:pointer;white-space:nowrap;flex:none}
 .btn:hover{background:var(--panel-2)}
@@ -90,9 +90,12 @@ body.zen .bar{display:none}
 .etype .eicon{width:30px;height:12px}
 #edgeTypeLbl{display:none}
 .etype .chev{width:12px;height:12px;opacity:.6}
-@media (max-width:1480px){.tools .lbl{display:none}.tools .btn{padding:0 8px}}
-@media (max-width:860px){.save{width:auto}.right .lbl{display:none}.right .btn{width:32px;padding:0;justify-content:center}.docname{width:130px}.save span{display:none}}
-@media (max-width:560px){.mark{display:none}.docname{width:96px}.bar{gap:4px}}
+/* below a full-HD width every button is an icon (its name is in the tooltip) */
+@media (max-width:1919.98px){.bar .tools .lbl,.bar .right .lbl{display:none}.bar .tools .btn{padding:0 8px}.bar .right .btn:not(.ib){padding:0 6px;gap:2px}}
+.bar.compact .tools .lbl,.bar.compact .right .lbl,.bar.compact .save span{display:none}.bar.compact .tools .btn{padding:0 8px}.bar.compact .right .btn:not(.ib){padding:0 6px;gap:2px}
+.right .chev{width:12px;height:12px;opacity:.6}
+@media (max-width:860px){.save{width:auto}.right .lbl{display:none}.right .btn{width:32px;padding:0;justify-content:center}.docname{max-width:160px}.save span{display:none}}
+@media (max-width:560px){.mark{display:none}.docname{max-width:110px}.bar{gap:4px}}
 
 #stage{position:relative;flex:1;min-height:0;overflow:hidden}
 #svg{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;cursor:default}

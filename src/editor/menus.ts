@@ -98,16 +98,31 @@ export async function confirmDelete(pid: string, kind: session.ItemKind, id: str
   return yes;
 }
 
-function exportMenu(anchor: HTMLElement): void {
-  showMenu(anchor, `<div class="mh">File</div>
+const CODE_ICON = '<svg viewBox="0 0 16 16"><path d="M5 4L1.5 8 5 12M11 4l3.5 4-3.5 4M9.3 2.5l-2.6 11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+/** the File menu: open a project file, import Java, export this diagram, save the project */
+function fileMenu(anchor: HTMLElement): void {
+  void session.saveNow();
+  const p = session.currentProject(), fm = session.workspace().files[p.id];
+  const fileNote = fm?.savedAt ? `${esc(fm.name || '')} · ${session.fmtTime(fm.savedAt)}` : 'not saved yet';
+  showMenu(anchor, `<button class="mi" data-a="openfile">${I.open}Open project file…<small>.blueprint.json, old .json</small></button>
+    <button class="mi" data-a="import">${CODE_ICON}Java import…<small>.java files or a folder</small></button>
+    <div class="msep"></div><div class="mh">Export this diagram</div>
     <button class="mi" data-a="png">PNG image<small>.png</small></button>
     <button class="mi" data-a="svg">SVG vector image<small>.svg</small></button>
     <button class="mi" data-a="json">This diagram as a file<small>.blueprint.json</small></button>
     <div class="msep"></div><div class="mh">Clipboard</div>
     <button class="mi" data-a="mermaid">${({ architecture: 'Mermaid flowchart', threads: 'Mermaid flowchart', sequence: 'Mermaid sequenceDiagram', state: 'Mermaid stateDiagram' } as Record<string, string>)[doc().type || ''] || 'Mermaid code'}<small>README</small></button>
     ${(doc().type || 'class') === 'class' ? '<button class="mi" data-a="puml">PlantUML code<small>@startuml</small></button>' : ''}
-    ${notExported(doc()).length ? `<p class="mnote" id="expNote">Not in the ${doc().type === 'class' ? 'Mermaid or PlantUML' : 'Mermaid'} code: ${esc(notExported(doc()).join(', '))}. The .blueprint.json file keeps everything.</p>` : ''}`, async a => {
+    ${notExported(doc()).length ? `<p class="mnote" id="expNote">Not in the ${doc().type === 'class' ? 'Mermaid or PlantUML' : 'Mermaid'} code: ${esc(notExported(doc()).join(', '))}. The .blueprint.json file keeps everything.</p>` : ''}
+    <div class="msep"></div><div class="mh">Project file</div>
+    <button class="mi" data-a="save">${I.save}Save project file<small>${fileNote}</small></button>
+    ${canPickFiles() ? `<button class="mi" data-a="saveas">${I.save}Save to a new file…</button>` : ''}`, async a => {
     closeMenus();
+    if (a === 'openfile') { void session.openFromFile(); return; }
+    if (a === 'import') { openImport(); return; }
+    if (a === 'save') { void session.saveToFile(); return; }
+    if (a === 'saveas') { void session.saveToFile(true); return; }
     const name = fileBase(doc().name);
     if (a === 'png') {
       let b: Blob | null = null;
@@ -189,9 +204,10 @@ function existingMenu(anchor: HTMLElement): void {
 
 export function initMenus(): void {
   $('#existingBtn').onclick = ev => { if (openMenu) { closeMenus(); return; } existingMenu(ev.currentTarget as HTMLElement); };
-  document.addEventListener('pointerdown', ev => { if (openMenu && !openMenu.contains(ev.target as Node) && !(ev.target as Element).closest('#docMenuBtn,#exportBtn,#edgeTypeBtn,#existingBtn,#scenBtn')) closeMenus(); });
+  document.addEventListener('pointerdown', ev => { if (openMenu && !openMenu.contains(ev.target as Node) && !(ev.target as Element).closest('#docMenuBtn,#fileBtn,#edgeTypeBtn,#existingBtn,#scenBtn')) closeMenus(); });
   $('#docMenuBtn').onclick = ev => { if (openMenu) { closeMenus(); return; } docMenu(ev.currentTarget as HTMLElement); };
-  $('#exportBtn').onclick = ev => { if (openMenu) { closeMenus(); return; } exportMenu(ev.currentTarget as HTMLElement); };
+  initBarFit();
+  $('#fileBtn').onclick = ev => { if (openMenu) { closeMenus(); return; } fileMenu(ev.currentTarget as HTMLElement); };
   $('#edgeTypeBtn').onclick = ev => {
     if (openMenu) { closeMenus(); return; }
     showMenu(ev.currentTarget as HTMLElement, `<div class="mh">New line type</div>` + EDGE_TYPES_FOR[S.doc?.type || 'class'].map(k => `<button class="mi${k === S.edgeMode ? ' on' : ''}" data-a="${k}">${edgeIcon(k).replace('class="eicon"', 'class="eicon" style="width:34px;height:12px"')}${ETYPES[k].label}<small>${esc(ETYPES[k].hint)}</small></button>`).join(''), a => {
@@ -203,7 +219,7 @@ export function initMenus(): void {
   $('#routeBtn').onclick = () => { pushUndo(); doc().routing = doc().routing === 'straight' ? 'ortho' : 'straight'; changed(); };
   $('#undoBtn').onclick = undo; $('#redoBtn').onclick = redo;
   $('#layoutBtn').onclick = () => { if (!doc().nodes.length) return; pushUndo(); layoutAll(doc()); changed(); fitView(); };
-  $('#importBtn').onclick = openImport; $('#emptyImport').onclick = openImport;
+  $('#emptyImport').onclick = openImport;
   $('#zoomIn').onclick = () => zoomCenter(1.2);
   $('#zoomOut').onclick = () => zoomCenter(1 / 1.2);
   $('#zoomPct').onclick = () => zoomCenter(1 / S.view.k);
@@ -239,4 +255,26 @@ export function initMenus(): void {
   $('#legacyImport').onclick = () => void session.importLegacy();
   $('#legacyDismiss').onclick = () => session.dismissLegacy();
   window.addEventListener('resize', () => applyView());
+}
+
+/**
+ * Keeps every top-bar button visible: when the bar's content is wider than the window (a long name,
+ * a diagram type with many tools, the sidebar open), the labels go and the buttons show their icons.
+ */
+function fitBar(): void {
+  const bar = document.querySelector<HTMLElement>('.bar');
+  if (!bar) return;
+  bar.classList.remove('compact');
+  if (bar.scrollWidth > bar.clientWidth + 1) bar.classList.add('compact');
+}
+function initBarFit(): void {
+  let queued = false;
+  const later = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; fitBar(); }); } };
+  window.addEventListener('resize', later);
+  new MutationObserver(later).observe(document.body, { attributes: true, attributeFilter: ['data-dtype', 'class'] });
+  // a renamed or newly opened project or diagram changes how much room the names need
+  const ro = new ResizeObserver(later);
+  for (const id of ['#projName', '#docName', '#folderCrumb', '#tools']) ro.observe($(id));
+  document.fonts?.ready.then(later);
+  later();
 }

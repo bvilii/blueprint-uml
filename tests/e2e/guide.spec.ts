@@ -235,7 +235,7 @@ test('the legend lists only what the diagram uses; Show all lists everything', a
 test('the export menu says what the Mermaid code leaves out, and the copy starts with "What this shows"', async ({ page }) => {
   await openApp(page);
   await openServer(page);
-  await page.click('#exportBtn');
+  await page.click('#fileBtn');
   const note = page.locator('.menu #expNote');
   await expect(note).toContainText('Not in the Mermaid code');
   await expect(note).toContainText('scenarios');

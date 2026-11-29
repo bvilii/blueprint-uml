@@ -10,9 +10,9 @@
     "check": "node scripts/check-single-file.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "npm run build && playwright test --project=chrome",
-    "typecheck": "tsc --noEmit",
-    "test:e2e:edge": "npm run build && playwright test --project=edge"
+    "test:e2e": "npm run build && playwright test",
+    "test:e2e:nobuild": "playwright test",
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@fontsource/ibm-plex-mono": "^5.1.0",
