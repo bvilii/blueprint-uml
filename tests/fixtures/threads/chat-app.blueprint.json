@@ -315,6 +315,31 @@
         "states": [],
         "frames": [],
         "summary": "Main accepts clients; each client has a reader and a writer thread",
+        "startHere": "c-start",
+        "scenarios": [
+          {
+            "id": "sc-send",
+            "name": "Anna sends a line",
+            "steps": [
+              {
+                "ref": "c-arl",
+                "text": "Anna's reader reads a line"
+              },
+              {
+                "ref": "c-send",
+                "text": "it is put on Béla's queue"
+              },
+              {
+                "ref": "l-q",
+                "text": "Béla's writer takes it"
+              },
+              {
+                "ref": "c-take",
+                "text": "and writes it to the socket"
+              }
+            ]
+          }
+        ],
         "tree": {
           "objects": [
             {

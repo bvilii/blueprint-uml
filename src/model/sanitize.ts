@@ -153,7 +153,7 @@ export function sanitizeProject(p: Project): Project {
     });
     const tree = sanitizeTree(d.tree, ids, els, thr);
     const v = d.view;
-    // scenarios point at boxes, arrows, participants or rows of this diagram (their ids may have been renewed above)
+    // scenarios point at boxes, arrows, tree items, participants or rows of this diagram (their ids may have been renewed above)
     const anyRef = (r: unknown): string | null => ids.ref(r) || edgeIds.ref(r) || pids.ref(r) || rowIds.ref(r);
     const scenarios = (Array.isArray(d.scenarios) ? d.scenarios : []).filter((s: any) => s && typeof s === 'object').slice(0, 200).map((s: any) => ({
       id: SAFE_ID.test(str(s.id)) ? str(s.id) : uid(), name: str(s.name).slice(0, 200) || 'Scenario',
@@ -230,11 +230,10 @@ function sanitizeTree(raw: any, ids: IdMap, els: IdMap, thr: IdMap): ThreadTree 
     });
   });
   const callIds = new Set(calls.map(c => c.id));
-  const lineIds = new IdMap();
   const lines = list(raw.lines).filter(l => (TREE_LINES as string[]).includes(l.type)).flatMap(l => {
     const from = ids.ref(l.from), to = ids.ref(l.to);
     if (!from || !to || !callIds.has(from) || !(l.type === 'handoff' ? callIds.has(to) : brIds.has(to))) return [];
-    return [{ id: lineIds.define(l.id), type: l.type, from, to, ...(l.how != null && str(l.how).trim() ? { how: short(l.how, 200).trim() } : {}) }];
+    return [{ id: ids.define(l.id), type: l.type, from, to, ...(l.how != null && str(l.how).trim() ? { how: short(l.how, 200).trim() } : {}) }];
   });
   const check = strList(raw.check).map(c => c.trim().slice(0, 500)).filter(Boolean).slice(0, 100);
   return {
