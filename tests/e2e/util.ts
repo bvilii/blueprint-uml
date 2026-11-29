@@ -74,7 +74,5 @@ export const maliciousText = (name: string) => readFileSync(maliciousPath(name),
 /** clicks something that downloads a file and returns the file's name and text */
 export async function captureDownload(page: Page, click: () => Promise<void>): Promise<{ name: string; text: string }> {
   const [dl] = await Promise.all([page.waitForEvent('download'), click()]);
-  const chunks: Buffer[] = [];
-  for await (const c of await dl.createReadStream()) chunks.push(c as Buffer);   // works over the shared-Chrome connection
-  return { name: dl.suggestedFilename(), text: Buffer.concat(chunks).toString('utf8') };
+  return { name: dl.suggestedFilename(), text: readFileSync((await dl.path())!, 'utf8') };
 }

@@ -7,14 +7,14 @@ npm install
 npm run dev        # live development server
 npm test           # unit tests (data model, migrations, your fixtures, Java parser, exports)
 npm run build      # type check + single-file build + self-contained check → dist/blueprint.html
-npm run test:e2e   # build, then open dist/blueprint.html from file:// in Chrome
+npm run test:e2e   # build, then open dist/blueprint.html from file:// in Playwright's Chromium
 npm run test:e2e -- threads   # only the test files whose name contains "threads"
 npm run test:e2e:nobuild -- linking   # the same without building first
 ```
 
 `npm run build` fails if `dist/` holds anything but `blueprint.html`, or if that file references anything outside itself (scripts, stylesheets, fonts, web addresses, network calls). The end-to-end tests block and count every network request and expect none.
 
-The end-to-end tests use the Chrome installed on the machine. The comparison with the old app (`tests/e2e/same-as-old.spec.ts`) uses `legacy/index.html`, which is kept out of git; it is skipped when that file is missing.
+The end-to-end tests use Playwright's bundled Chromium (run `npx playwright install chromium` once). The comparison with the old app (`tests/e2e/same-as-old.spec.ts`) uses `legacy/index.html`, which is kept out of git; it is skipped when that file is missing.
 
 ## Project structure
 
