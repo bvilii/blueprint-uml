@@ -265,8 +265,10 @@ function sanitizeTree(raw: any, ids: IdMap, els: IdMap, thr: IdMap): ThreadTree 
     if (!from || !to || !callIds.has(from) || !(l.type === 'handoff' ? callIds.has(to) : brIds.has(to))) return [];
     return [{ id: lineIds.define(l.id), type: l.type, from, to, ...(l.how != null && str(l.how).trim() ? { how: short(l.how, 200).trim() } : {}) }];
   });
+  const check = strList(raw.check).map(c => c.trim().slice(0, 500)).filter(Boolean).slice(0, 100);
   return {
     objects: objects.map(({ _born, ...o }) => { const b = _born != null ? ids.ref(_born) : null; return b && callIds.has(b) ? { ...o, bornAt: b } : o; }),
     branches, calls, lines,
+    ...(check.length ? { check } : {}),
   };
 }

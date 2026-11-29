@@ -258,6 +258,13 @@ export function toCheck(t: DocTree): { text: string; target: string }[] {
   return out;
 }
 
+/** notes kept from a Java import: they stay until dismissed */
+function importNotes(): string {
+  const notes = tree().check || [];
+  if (!notes.length) return '';
+  return `<p class="muted">From the Java import:</p><ul class="tocheck notes">${notes.map((n, i) => `<li><span>${esc(n)}</span><button class="lnk dis" data-n="${i}" title="Dismiss">Done</button></li>`).join('')}</ul>`;
+}
+
 export function treeInspector(): void {
   const el = insp(), t = tree(), ids = [...sel()];
   const head = (chip: string, color = 'var(--ink)') => `<div class="ih"><span class="chip" style="--c:${color}">${chip}</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>`;
@@ -265,10 +272,16 @@ export function treeInspector(): void {
   const done = () => { $('#iClose').onclick = () => { sel().clear(); lifeOf = null; render(); treeInspector(); }; const d = $('#tDel'); if (d) d.onclick = deleteTree; };
   if (!ids.length) {
     const list = toCheck(t);
-    if (!list.length) { el.hidden = true; el.innerHTML = ''; return; }
+    if (!list.length && !t.check?.length) { el.hidden = true; el.innerHTML = ''; return; }
     el.hidden = false;
-    el.innerHTML = `${head('To check')}<ul class="tocheck">${list.map((w, i) => `<li><button class="lnk" data-i="${i}">${esc(w.text)}</button></li>`).join('')}</ul>`;
+    el.innerHTML = `${head('To check')}${list.length ? `<ul class="tocheck">${list.map((w, i) => `<li><button class="lnk" data-i="${i}">${esc(w.text)}</button></li>`).join('')}</ul>` : ''}${importNotes()}`;
     el.querySelectorAll<HTMLElement>('[data-i]').forEach(b => (b.onclick = () => { const w = list[Number(b.dataset.i)]; if (w.target) select([w.target]); }));
+    el.querySelectorAll<HTMLElement>('[data-n]').forEach(b => (b.onclick = () => {
+      pushUndo();
+      t.check!.splice(Number(b.dataset.n), 1);
+      if (!t.check!.length) delete t.check;
+      changed(); treeInspector();
+    }));
     $('#iClose').onclick = () => { el.hidden = true; };
     return;
   }

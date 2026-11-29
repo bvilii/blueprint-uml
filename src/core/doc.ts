@@ -124,7 +124,7 @@ export interface Doc {
 export type DocObject = TreeObject & { cls: string };
 /** a branch with its thread type's current name, kind and colour */
 export type DocBranch = TreeBranch & { name: string; kind: ThreadKind; color: GroupColor };
-export interface DocTree { objects: DocObject[]; branches: DocBranch[]; calls: TreeCall[]; lines: TreeLine[] }
+export interface DocTree { objects: DocObject[]; branches: DocBranch[]; calls: TreeCall[]; lines: TreeLine[]; check?: string[] }
 
 export const isNoteEdgeIn = (doc: Doc, e: REdge): boolean =>
   doc.nodes.find(n => n.id === e.from)?.kind === 'note' || doc.nodes.find(n => n.id === e.to)?.kind === 'note';

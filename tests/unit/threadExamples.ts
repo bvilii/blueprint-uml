@@ -1,116 +1,12 @@
-import type { Doc, REdge, RNode } from '../../src/core/doc';
+import type { Doc, DocTree, REdge, RNode } from '../../src/core/doc';
 import { blankProject, collectGarbage, fromDoc } from '../../src/model/convert';
-import { computeGeom } from '../../src/core/geometry';
-import { layoutThreads } from '../../src/core/forkBars';
+import { chatClientTree, chatServerTree } from '../../src/core/threadSamples';
 import type { Project } from '../../src/model/types';
 
-/* The two thread diagrams from the Phase 3 brief: the chat server and the Swing client. */
+/* The chat app example project: the two thread trees, a sequence, state, class and deployment diagram. */
 
-const W = 300, GAP = 30, H = 560;
-type LaneSpec = { id: string; name: string; tkind: RNode['tkind']; multi: RNode['multi']; of?: string; color: RNode['color']; startedBy: string; endsWhen: string };
-const lane = (i: number, s: LaneSpec, y = 0, h = H): RNode => ({ ...s, kind: 'lane', threadId: 't-' + s.id, of: s.of || '', x: i * (W + GAP), y, w: W, h });
-const step = (id: string, laneIx: number, row: number, cls: string, method: string, top = 0): RNode => ({ id, kind: 'step', elementId: 'e-' + cls, name: cls, member: method, x: laneIx * (W + GAP) + 20, y: top + 110 + row * 80 });
-const shared = (id: string, row: number, cls: string, member: string, badge: RNode['badge'], owner: string | null = null, x = 4 * (W + GAP) + 100): RNode =>
-  ({ id, kind: 'shared', elementId: 'e-' + cls, name: cls, member, badge, owner, x, y: 80 + row * 150 });
 const link = (id: string, type: REdge['type'], from: string, to: string, label = '', instance = false): REdge =>
   ({ id, type, from, to, label, fromMult: '', toMult: '', ...(instance ? { instance: true } : {}) });
-
-/** Example 1: the chat server. A "client connection" group (1 per client) holds the reader and writer
- *  lanes and the objects each connection has for itself; ClientRegistry is shared by all of them. */
-export function chatServerDoc(): Doc {
-  const T = 60, LH = 430;   // lanes start under the group's header
-  return {
-    id: 'chat-threads', name: 'Server threads', type: 'threads', routing: 'ortho', view: null, updated: 2,
-    nodes: [
-      { id: 'conn', kind: 'tgroup', name: 'client connection', multi: 'per', of: 'client', color: 'gray', instances: ['Alice', 'Bob'], x: 2 * (W + GAP) - 20, y: 0, w: 2 * W + GAP + 40, h: 720 },
-      lane(0, { id: 'main', name: 'main', tkind: 'platform', multi: 'app', color: 'gray', startedBy: 'java Main', endsWhen: 'the server shuts down' }, T, LH),
-      lane(1, { id: 'accept', name: 'accept loop', tkind: 'platform', multi: 'app', color: 'blue', startedBy: 'ServerController.startServer()', endsWhen: 'the server socket closes' }, T, LH),
-      lane(2, { id: 'reader', name: 'client reader', tkind: 'virtual', multi: 'app', color: 'green', startedBy: 'the accept loop, per connection', endsWhen: 'the client disconnects' }, T, LH),
-      { ...lane(3, { id: 'writer', name: 'client writer', tkind: 'virtual', multi: 'app', color: 'violet', startedBy: 'the accept loop, per connection', endsWhen: 'interrupted or IOException' }, T, LH), linkTo: 'writer-lifecycle' },
-      step('s-main', 0, 0, 'Main', 'main()', T),
-      step('s-start', 0, 1, 'ServerController', 'startServer()', T),
-      step('s-accept', 1, 0, 'ServerController', 'acceptClientLoop()', T),
-      step('s-run', 2, 0, 'ClientHandler', 'run()', T),
-      step('s-handle', 2, 1, 'MessageController', 'handleMessage()', T),
-      step('s-write', 3, 0, 'SocketWriter', 'run()', T),
-      // disconnect(): in the reader's finally block, and in the writer through the callback it was given
-      step('s-rdisc', 2, 2, 'ClientHandler', 'disconnect()', T),
-      { ...step('s-wdisc', 3, 1, 'ClientHandler', 'disconnect()', T), via: 'callback' },
-      // each connection's own objects, inside the group
-      { ...shared('o-queue', 0, 'SocketWriter', 'messageQueue : BlockingQueue', 'concurrent', null, 2 * (W + GAP) + 10), y: 530 },
-      { ...shared('o-user', 0, 'ClientHandler', 'user : User', 'volatile', null, 3 * (W + GAP) + 30), y: 530 },
-      // shared by every connection
-      shared('o-registry', 0, 'ClientRegistry', 'clients : ConcurrentHashMap', 'concurrent', null, 4 * (W + GAP) + 100),
-    ],
-    edges: [
-      { ...link('h1', 'spawn', 's-start', 'accept', 'new Thread'), how: 'thread' },
-      { ...link('h2', 'spawn', 's-accept', 'reader', 'per connection'), how: 'startVirtual' },
-      { ...link('h3', 'spawn', 's-accept', 'writer', 'and its writer'), how: 'startVirtual' },
-      link('h4', 'signal', 's-rdisc', 's-write', 'interrupt() on disconnect'),
-      // the writer gets an IOException and calls the disconnect callback; closing the socket wakes the reader blocked on readLine()
-      link('h5', 'callback', 's-run', 's-wdisc', 'this::disconnect'),
-      link('h6', 'signal', 's-wdisc', 's-run', 'closes the socket → wakes the blocked reader'),
-      link('a1', 'readwrite', 's-handle', 'o-registry', 'register, look up'),
-      link('a2', 'queue', 's-handle', 'o-queue', 'put(message)'),
-      link('a3', 'reads', 's-write', 'o-queue', 'take()'),
-      link('a4', 'writes', 's-run', 'o-user', 'on login'),
-      link('a5', 'reads', 's-handle', 'o-user', ''),
-      // instance view: Alice's reader puts a chat message into Bob's writer queue
-      link('i1', 'queue', 's-handle~A', 'o-queue~B', 'chat message to Bob', true),
-    ],
-    groups: [],
-    summary: 'Which threads the chat server runs, who starts them, and what they share',
-    startHere: 's-main',
-    scenarios: [
-      { id: 'sc-send', name: 'Alice sends a message to Bob', steps: [
-        { ref: 's-run', text: "Alice's reader thread reads her message from the socket." },
-        { ref: 's-handle', text: 'MessageController.handleMessage() works out who it is for.' },
-        { ref: 'a1', text: 'It looks Bob up in the client registry, which every connection shares.' },
-        { ref: 'a2', text: "It puts the message into Bob's writer queue." },
-        { ref: 'o-queue', text: 'The queue is a BlockingQueue, so two threads can use it safely.' },
-        { ref: 'a3', text: "Bob's writer thread takes the message from the queue..." },
-        { ref: 's-write', text: '...and writes it to his socket.' },
-      ] },
-      { id: 'sc-disc', name: 'The client disconnects', steps: [
-        { ref: 's-rdisc', text: 'The reader sees the socket close and calls disconnect() in its finally block.' },
-        { ref: 'h4', text: 'disconnect() interrupts the writer, which may be waiting on take().' },
-        { ref: 'h5', text: 'If the writer fails first, it calls the disconnect callback it was given.' },
-        { ref: 's-wdisc', text: 'So disconnect() can run on the writer thread too: it must be safe to call twice.' },
-        { ref: 'h6', text: 'Closing the socket wakes a reader blocked on readLine().' },
-      ] },
-    ],
-  };
-}
-
-/** Example 2: the Swing client */
-export function swingClientDoc(): Doc {
-  return {
-    id: 'client-threads', name: 'Client threads', type: 'threads', routing: 'ortho', view: null, updated: 1, summary: 'The Swing client: the UI thread and the two threads that talk to the server',
-    nodes: [
-      lane(0, { id: 'cmain', name: 'main', tkind: 'platform', multi: 'app', color: 'gray', startedBy: 'java Main', endsWhen: 'after starting the UI and the connection' }),
-      lane(1, { id: 'edt', name: 'Swing EDT', tkind: 'edt', multi: 'app', color: 'amber', startedBy: 'the first invokeLater', endsWhen: 'the window closes' }),
-      lane(2, { id: 'creader', name: 'reader', tkind: 'virtual', multi: 'app', color: 'green', startedBy: 'ServerConnection.connect()', endsWhen: 'the connection closes' }),
-      lane(3, { id: 'cwriter', name: 'writer', tkind: 'virtual', multi: 'app', color: 'violet', startedBy: 'ClientController.start()', endsWhen: 'interrupted on disconnect' }),
-      step('c-main', 0, 0, 'Main', 'main()'),
-      step('c-ui', 1, 0, 'MainWindow', 'show()'),
-      step('c-update', 1, 1, 'ChatScreen', 'onMessage()'),
-      step('c-send', 1, 2, 'ChatPanel', 'send()'),
-      step('c-read', 2, 0, 'SocketReader', 'run()'),
-      step('c-observe', 2, 1, 'MessageController', 'handle()'),
-      step('c-write', 3, 0, 'SocketWriter', 'run()'),
-      shared('c-queue', 0, 'SocketWriter', 'messageQueue : BlockingQueue', 'concurrent'),
-    ],
-    edges: [
-      link('ch1', 'invokeLater', 'c-main', 'edt', 'build the UI'),
-      link('ch2', 'spawn', 'c-main', 'creader', 'connect()'),
-      link('ch3', 'spawn', 'c-main', 'cwriter', 'start()'),
-      link('ch4', 'invokeLater', 'c-observe', 'c-update', 'observers update the UI'),
-      link('ch5', 'queue', 'c-send', 'c-queue', 'put(text)'),
-      link('ch6', 'reads', 'c-write', 'c-queue', 'take()'),
-    ],
-    groups: [],
-  };
-}
 
 /** Phase 4: how a client disconnects, from either side */
 export function disconnectDoc(): Doc {
@@ -228,11 +124,26 @@ export function deploymentDoc(): Doc {
   };
 }
 
+/** the two sample thread trees, as diagrams of the example project */
+export function threadTreeDocs(): Doc[] {
+  // fixed ids for classes and thread types, so the other diagrams can name them and the saved file stays the same
+  const ids = (t: DocTree): DocTree => {
+    for (const o of t.objects) o.elementId = 'e-' + o.cls;
+    for (const b of t.branches) b.threadId = 't-' + b.name.toLowerCase();
+    return t;
+  };
+  const doc = (id: string, name: string, summary: string, tree: DocTree): Doc => ({ id, name, type: 'threads', routing: 'ortho', view: null, updated: 1, nodes: [], edges: [], groups: [], summary, tree: ids(tree) });
+  return [
+    doc('chat-threads', 'Server threads', 'Main accepts clients; each client has a reader and a writer thread', chatServerTree()),
+    doc('client-threads', 'Client threads', 'The Swing client: the UI thread and the two threads that talk to the server', chatClientTree()),
+  ];
+}
+
 /** both diagrams in one project, as saved to a file, plus a class diagram that shows ClientHandler (it gets thread tags) */
 export function threadExamplesProject(): Project {
   const p = blankProject('Chat app threads');
   p.id = 'chat-app';
-  for (const d of [chatServerDoc(), swingClientDoc()]) { computeGeom(d); layoutThreads({ ...d, type: 'threads' }); computeGeom(d); fromDoc(p, d); p.diagrams.find(x => x.id === d.id)!.type = 'threads'; }
+  for (const d of threadTreeDocs()) { fromDoc(p, d); p.diagrams.find(x => x.id === d.id)!.type = 'threads'; }
   for (const d of [disconnectDoc(), connectionStateDoc(), writerLifecycleDoc(), deploymentDoc()]) { fromDoc(p, d); p.diagrams.find(x => x.id === d.id)!.type = d.type!; }
   // Phase 5: the messages' sealed hierarchy has its own diagram; ClientMessage on the class diagram links to it
   const msg = (id: string, name: string, x: number, attrs: string[]): RNode => ({ id, kind: 'record', name, attrs, methods: [], x, y: 220, elementId: 'e-' + name });
@@ -260,48 +171,5 @@ export function threadExamplesProject(): Project {
   for (const de of dep.edges) { const r = p.relations.find(x => x.id === de.relationId)!; r.id = 'r-' + de.id; de.relationId = r.id; }
   collectGarbage(p);
   p.created = p.updated = 1;   // fixed times, so the saved example file stays the same
-  return p;
-}
-
-/**
- * A readability fixture: twelve lanes in three thread groups. main starts three services; inside each
- * service a lane starts the next one, and each service has one object its first and last lane share.
- */
-export function twelveLanesDoc(): Doc {
-  const T = 60, LH = 430, LW = 300, STEP = 330, GW = 4 * STEP - 30 + 40;
-  const hows: Partial<REdge>[] = [{ how: 'thread' }, { how: 'virtual' }, { how: 'submit', executor: 'workerPool' }];
-  const nodes: RNode[] = [
-    { id: 'main', kind: 'lane', threadId: 't-main', name: 'main', tkind: 'platform', multi: 'app', of: '', color: 'gray', startedBy: 'java App', endsWhen: 'shutdown', x: 0, y: T, w: LW, h: LH },
-    ...['orders', 'billing', 'mail'].map((svc, k): RNode => ({ id: 's-main-' + svc, kind: 'step', elementId: 'e-App', name: 'App', member: `start${svc[0].toUpperCase() + svc.slice(1)}()`, x: 20, y: T + 110 + k * 80 })),
-  ];
-  const edges: REdge[] = [];
-  const colors: RNode['color'][] = ['blue', 'green', 'violet'];
-  ['orders', 'billing', 'mail'].forEach((svc, k) => {
-    const gx = 400 + k * (GW + 100), g = 'g-' + svc;
-    nodes.push({ id: g, kind: 'tgroup', name: svc + ' service', multi: 'per', of: 'request', color: 'gray', instances: ['A', 'B'], x: gx, y: 0, w: GW, h: 720 });
-    for (let i = 0; i < 4; i++) {
-      const id = `${svc}${i}`, x = gx + 20 + i * STEP, pool = k === 2 && i === 3;
-      nodes.push({ id, kind: 'lane', threadId: 't-' + id, name: pool ? 'worker pool' : `${svc} ${['receiver', 'parser', 'handler', 'sender'][i]}`, tkind: pool ? 'pool' : i ? 'virtual' : 'platform',
-        multi: 'app', of: '', color: colors[k], startedBy: i ? '' : 'main', endsWhen: '', x, y: T, w: LW, h: LH });
-      const cls = svc[0].toUpperCase() + svc.slice(1) + ['Receiver', 'Parser', 'Handler', 'Sender'][i];
-      nodes.push({ id: 's-' + id, kind: 'step', elementId: 'e-' + cls, name: cls, member: 'run()', x: x + 20, y: T + 110 });
-      edges.push(i === 0
-        ? { id: 'sp-' + id, type: 'spawn', from: 's-main-' + svc, to: id, label: '', fromMult: '', toMult: '', how: 'thread' }
-        : { id: 'sp-' + id, type: 'spawn', from: `s-${svc}${i - 1}`, to: id, label: '', fromMult: '', toMult: '', ...hows[k === 2 && i === 3 ? 2 : 1] });
-    }
-    nodes.push({ id: 'o-' + svc, kind: 'shared', elementId: `e-${svc}-state`, name: svc[0].toUpperCase() + svc.slice(1) + 'State', member: 'pending : ConcurrentHashMap', badge: 'concurrent', owner: null, x: gx + 30, y: 530 });
-    edges.push({ id: 'w-' + svc, type: 'writes', from: `s-${svc}0`, to: 'o-' + svc, label: '', fromMult: '', toMult: '' });
-    edges.push({ id: 'r-' + svc, type: 'reads', from: `s-${svc}3`, to: 'o-' + svc, label: '', fromMult: '', toMult: '' });
-  });
-  const d: Doc = { id: 'twelve', name: 'Twelve lanes', type: 'threads', routing: 'ortho', view: null, updated: 1, nodes, edges, groups: [],
-    summary: 'Three services, four threads each, started from main' };
-  computeGeom(d); layoutThreads(d);
-  return d;
-}
-export function twelveLanesProject(): Project {
-  const p = blankProject('Twelve lanes');
-  p.id = 'twelve-lanes';
-  const d = twelveLanesDoc(); computeGeom(d); fromDoc(p, d); p.diagrams.find(x => x.id === d.id)!.type = 'threads';
-  p.created = p.updated = 1;
   return p;
 }

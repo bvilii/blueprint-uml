@@ -113,7 +113,7 @@ function threadDraft(src: string[], name: string): void {
   const lines = hintCounts(hints).map(c => ({ ok: c.ok, text: `${c.count} ${c.label}` }));
   void reportDialog({
     title: `Thread hints found in ${src.length} file${src.length === 1 ? '' : 's'}`, lines,
-    note: `Added "${draft.name}" next to the class diagram. ${hints.toCheck.length ? 'The note in it lists what to check.' : ''} Nothing leaves your computer.`,
+    note: `Added "${draft.name}" next to the class diagram. ${draft.tree?.check?.length ? 'Its "To check" list (in the inspector, when nothing is selected) says what to look at.' : ''} Nothing leaves your computer.`,
     ok: 'Open draft', other: 'Close',
   }).then(v => { if (v === 'ok') importHooks.open(id); });
 }

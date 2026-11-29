@@ -5,7 +5,8 @@
      executor.submit / executor.execute, and a Swing EDT lane from SwingUtilities / EventQueue.invokeLater;
    - hand-offs: spawn (who starts a lane), queue (BlockingQueue put / offer / add, take / poll),
      invokeLater, and callbacks (a method reference handed over and called on another thread);
-   - shared objects with badges from volatile fields, java.util.concurrent types and synchronized code.
+   - shared objects with badges from volatile fields, java.util.concurrent types and synchronized code;
+   - stops: cancel(true) and interrupt() on a kept thread or task, close() on what a thread blocks in.
    It never adds a lane without a thread start in the code; whatever it cannot settle goes to "to check".
    ------------------------------------------------------------------------------------------------ */
 
@@ -16,12 +17,18 @@ export interface JClass { name: string; fields: JField[]; methods: JMethod[]; ma
 export type HintKind = 'platform' | 'virtual' | 'edt' | 'pool';
 export interface HintLane { id: string; name: string; kind: HintKind; per: boolean; evidence: string; step: { cls: string; method: string } | null; startedIn: string;
   /** format 9: how the thread is started (a SPAWN_HOWS key) and, for submit / execute, the executor */
-  how?: string; executor?: string }
+  how?: string; executor?: string;
+  /** the variable the started thread or task is kept in (for cancel / interrupt) */
+  handle?: string }
 export interface HintStep { lane: string; cls: string; method: string; via?: 'callback' }
 export interface HintShared { cls: string; field: string; type: string; badge: 'volatile' | 'concurrent' | 'locked'; inGroup: boolean }
-export interface HintLink { type: 'spawn' | 'queue' | 'reads' | 'invokeLater' | 'callback'; from: { lane: string; cls: string; method: string }; to: { lane?: string; shared?: string; cls?: string; method?: string }; label: string }
+export interface HintLink { type: 'spawn' | 'queue' | 'reads' | 'invokeLater' | 'callback'; from: { lane: string; cls: string; method: string }; to: { lane?: string; shared?: string; cls?: string; method?: string }; label: string;
+  /** the method where it happens (the put, the take, the invokeLater) */
+  at?: { cls: string; method: string } }
+/** a thread stopped from code: cancel(true), interrupt() or close() in a method; lane is the thread it stops */
+export interface HintStop { at: { cls: string; method: string }; how: string; lane: string }
 export interface ThreadHints {
-  lanes: HintLane[]; steps: HintStep[]; shared: HintShared[]; links: HintLink[];
+  lanes: HintLane[]; steps: HintStep[]; shared: HintShared[]; links: HintLink[]; stops: HintStop[];
   group: { name: string; of: string; lanes: string[] } | null;
   toCheck: string[];
   files: number;
@@ -100,7 +107,7 @@ export function analyzeThreads(sources: string[]): ThreadHints {
   const str = (s: string) => { const m = /"S(\d+)"/.exec(s); return m ? strings[+m[1]] : null; };
   const cls = (n: string) => classes.find(c => c.name === n);
   const methodsNamed = (n: string) => classes.flatMap(c => c.methods.filter(m => m.name === n));
-  const hints: ThreadHints = { lanes: [], steps: [], shared: [], links: [], group: null, toCheck: [], files: sources.length };
+  const hints: ThreadHints = { lanes: [], steps: [], shared: [], links: [], stops: [], group: null, toCheck: [], files: sources.length };
 
   /** the type of a name seen in a method: a local, a parameter or a field */
   const typeOf = (m: JMethod, v: string): string | null => {
@@ -141,7 +148,10 @@ export function analyzeThreads(sources: string[]): ThreadHints {
     const t = expr ? target(m, expr) : null;
     const lname = name ? pretty(name) : t ? `${t.cls}${t.method !== 'run' && t.method !== 'call' ? '.' + t.method : ''} thread` : `thread ${n + 1}`;
     if (hints.lanes.some(l => l.name === lname && l.startedIn === `${m.cls}.${m.name}`)) return;
-    hints.lanes.push({ id: 'h' + ++n, name: lname, kind, per: inLoop(m.body, at), evidence: `${how} in ${m.cls}.${m.name}()`, step: t, startedIn: `${m.cls}.${m.name}`, ...start });
+    // "task = executor.submit(…)", "Thread t = new Thread(…)": the variable that can stop it later
+    const stmt = m.body.slice(Math.max(m.body.lastIndexOf(';', at), m.body.lastIndexOf('{', at), m.body.lastIndexOf('}', at)) + 1, at);
+    const handle = /(\w+)\s*=\s*$/.exec(stmt)?.[1];
+    hints.lanes.push({ id: 'h' + ++n, name: lname, kind, per: inLoop(m.body, at), evidence: `${how} in ${m.cls}.${m.name}()`, step: t, startedIn: `${m.cls}.${m.name}`, ...start, ...(handle ? { handle } : {}) });
     if (!t) hints.toCheck.push(`${lname}: what this thread runs is not clear from ${m.cls}.${m.name}().`);
   };
   for (const c of classes) for (const m of c.methods) {
@@ -218,7 +228,7 @@ export function analyzeThreads(sources: string[]): ThreadHints {
       const t = target(m, args(m.body, m.body.indexOf('(', x.index))[0] || '');
       if (t) hints.steps.push({ lane: edt.id, ...t });
       const by = hints.lanes.filter(l => l.id !== edt!.id && l.step && reach(l.step.cls, l.step.method).has(`${c.name}.${m.name}`));
-      if (by.length === 1) hints.links.push({ type: 'invokeLater', from: { lane: by[0].id, ...by[0].step! }, to: { lane: edt.id, ...(t || {}) }, label: t ? `${t.method}()` : '' });
+      if (by.length === 1) hints.links.push({ type: 'invokeLater', from: { lane: by[0].id, ...by[0].step! }, to: { lane: edt.id, ...(t || {}) }, label: t ? `${t.method}()` : '', at: { cls: c.name, method: m.name } });
       else hints.toCheck.push(`invokeLater in ${c.name}.${m.name}(): which thread calls it is ${by.length ? 'one of ' + by.map(l => l.name).join(', ') : 'not visible'}.`);
     }
   }
@@ -243,11 +253,11 @@ export function analyzeThreads(sources: string[]): ThreadHints {
       const put = new RegExp(`\\b${f.name}\\.(put|offer|add)\\s*\\(`).exec(m.body), take = new RegExp(`\\b${f.name}\\.(take|poll)\\s*\\(`).exec(m.body);
       if (take) {
         const ls = hints.lanes.filter(l => l.step && reach(l.step.cls, l.step.method, 1).has(`${c.name}.${m.name}`));
-        for (const l of ls) hints.links.push({ type: 'reads', from: { lane: l.id, ...l.step! }, to: { shared: key }, label: `${take[1]}()` });
+        for (const l of ls) hints.links.push({ type: 'reads', from: { lane: l.id, ...l.step! }, to: { shared: key }, label: `${take[1]}()`, at: { cls: c.name, method: m.name } });
       }
       if (put) {
         const ls = laneReaching(`${c.name}.${m.name}`).filter(l => !(l.step?.cls === c.name));
-        if (ls.length) for (const l of ls) hints.links.push({ type: 'queue', from: { lane: l.id, ...l.step! }, to: { shared: key }, label: `${put[1]}(…)` });
+        if (ls.length) for (const l of ls) hints.links.push({ type: 'queue', from: { lane: l.id, ...l.step! }, to: { shared: key }, label: `${put[1]}(…)`, at: { cls: c.name, method: m.name } });
         else hints.toCheck.push(`${key}: ${c.name}.${m.name}() puts into the queue, but which thread calls it is not visible.`);
       }
     }
@@ -278,10 +288,30 @@ export function analyzeThreads(sources: string[]): ThreadHints {
       const toLanes = [...new Set(targets.flatMap(t => hints.lanes.filter(l => l.step && l.step.cls === t.cls && l.step.method === t.method)))];
       if (fromLane && toLanes.length === 1) {
         hints.steps.push({ lane: toLanes[0].id, ...ref, via: 'callback' });
-        hints.links.push({ type: 'callback', from: { lane: fromLane.id, ...fromLane.step! }, to: { lane: toLanes[0].id, ...ref }, label: `${x[1]}::${x[2]}` });
+        hints.links.push({ type: 'callback', from: { lane: fromLane.id, ...fromLane.step! }, to: { lane: toLanes[0].id, ...ref }, label: `${x[1]}::${x[2]}`, at: { cls: c.name, method: m.name } });
         // called directly as well (e.g. in a finally block): the method runs in the caller's lane too
         if (fromLane.step && new RegExp(`(^|[^\\w.:])${ref.method}\\s*\\(`).test(cls(fromLane.step.cls)?.methods.find(q => q.name === fromLane.step!.method)?.body || '')) hints.steps.push({ lane: fromLane.id, ...ref });
       } else hints.toCheck.push(`${x[1]}::${x[2]} is passed to ${callee}(); which thread calls it is ${toLanes.length ? 'one of ' + toLanes.map(l => l.name).join(', ') : 'not visible'}.`);
+    }
+  }
+
+  // ---- stops: cancel(true) and interrupt() on a kept thread or task; close() on what a thread may block in ----
+  const BLOCKING = /Socket|Stream|Reader|Writer|Channel|Selector/;
+  for (const c of classes) for (const m of c.methods) {
+    const re = /\b(\w+)\.(cancel\s*\(\s*true\s*\)|interrupt\s*\(\s*\)|close\s*\(\s*\))/g; let x: RegExpExecArray | null;
+    while ((x = re.exec(m.body))) {
+      const v = x[1], how = x[2].replace(/\s+/g, '');
+      if (v === 'currentThread' || v === 'Thread') continue;   // re-setting its own interrupt flag
+      const where = `${c.name}.${m.name}()`;
+      const kept = hints.lanes.filter(l => l.handle === v && (l.startedIn.startsWith(c.name + '.') || cls(c.name)?.fields.some(f => f.name === v)));
+      if (how !== 'close()') {
+        if (kept.length === 1) hints.stops.push({ at: { cls: c.name, method: m.name }, how, lane: kept[0].id });
+        else hints.toCheck.push(`${v}.${how} in ${where} stops a thread; which one is not clear.`);
+        continue;
+      }
+      const t = typeOf(m, v);
+      if (kept.length === 1) hints.stops.push({ at: { cls: c.name, method: m.name }, how, lane: kept[0].id });
+      else if (t && BLOCKING.test(t)) hints.toCheck.push(`${v}.close() in ${where}: a thread blocked on this ${t} stops with an exception. Draw a stop line if one does.`);
     }
   }
   return hints;
@@ -294,6 +324,7 @@ export function hintCounts(h: ThreadHints): { label: string; count: number; ok: 
     { label: h.links.filter(l => l.type === 'queue').length === 1 ? 'queue hand-off' : 'queue hand-offs', count: h.links.filter(l => l.type === 'queue').length, ok: true },
     { label: h.links.filter(l => l.type === 'callback').length === 1 ? 'callback' : 'callbacks', count: h.links.filter(l => l.type === 'callback').length, ok: true },
     { label: 'invokeLater', count: h.links.filter(l => l.type === 'invokeLater').length, ok: true },
+    { label: h.stops.length === 1 ? 'stop' : 'stops', count: h.stops.length, ok: true },
     { label: h.shared.length === 1 ? 'shared object, with a badge' : 'shared objects, all with badges', count: h.shared.length, ok: true },
     { label: h.toCheck.length === 1 ? 'thing to check' : 'things to check', count: h.toCheck.length, ok: false },
   ].filter(x => x.count);

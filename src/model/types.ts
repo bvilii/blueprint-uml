@@ -102,7 +102,8 @@ export const TREE_LINES: TreeLineType[] = ['start', 'handoff', 'stop'];
  * stop: from a call to the end of a branch ("cancel(true)", "interrupt()", "close()").
  */
 export interface TreeLine { id: string; type: TreeLineType; from: string; to: string; how?: string }
-export interface ThreadTree { objects: TreeObject[]; branches: TreeBranch[]; calls: TreeCall[]; lines: TreeLine[] }
+/** check: points still to check, in words (from Java import); the user ticks them off */
+export interface ThreadTree { objects: TreeObject[]; branches: TreeBranch[]; calls: TreeCall[]; lines: TreeLine[]; check?: string[] }
 
 /* ---------- Phase 4: sequence and state diagrams ---------- */
 /** a participant is a project element (a class, a component…), a thread type, or an outside party with just a name */

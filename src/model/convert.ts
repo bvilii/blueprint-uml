@@ -103,6 +103,7 @@ export function toDoc(project: Project, diagram: Diagram): Doc {
       branches: t.branches.map(b => { const th = threads.get(b.threadId); return { ...b, name: th?.name ?? '', kind: th?.kind ?? 'platform', color: th?.color ?? 'gray' }; }),
       calls: t.calls.map(c => ({ ...c, ...(c.guard ? { guard: [...c.guard] } : {}) })),
       lines: t.lines.map(l => ({ ...l })),
+      ...(t.check?.length ? { check: [...t.check] } : {}),
     };
   }
   if (diagram.type === 'sequence' || diagram.participants.length || diagram.messages.length) {
@@ -281,12 +282,12 @@ export function fromDoc(project: Project, doc: Doc): void {
       if (!e) {
         // a new object: the class of that name if there is one, else a new class
         e = [...elements.values()].find(x => !isArchKind(x.kind) && x.name === name);
-        if (!e) { e = { id: uid(), kind: 'class', name, attrs: [], methods: [] }; elements.set(e.id, e); }
+        if (!e) { e = { id: o.elementId || uid(), kind: 'class', name, attrs: [], methods: [] }; elements.set(e.id, e); }
         o.elementId = e.id;
       } else if (e.name !== name) e.name = name;
     }
     for (const b of t.branches) {
-      if (!threads.has(b.threadId)) b.threadId = [...threads.values()].find(x => x.name === b.name)?.id || uid();
+      if (!threads.has(b.threadId)) b.threadId = [...threads.values()].find(x => x.name === b.name)?.id || b.threadId || uid();
       const th = threads.get(b.threadId);
       threads.set(b.threadId, { id: b.threadId, name: b.name, kind: b.kind, multiplicity: th?.multiplicity ?? 'app', of: th?.of ?? '', color: b.color, startedBy: th?.startedBy ?? '', endsWhen: th?.endsWhen ?? '' });
     }
@@ -296,6 +297,7 @@ export function fromDoc(project: Project, doc: Doc): void {
       branches: t.branches.map(b => strip(b, ['name', 'kind', 'color'])),
       calls: t.calls.map(c => ({ ...c, ...(c.guard ? { guard: [...c.guard] } : {}) })),
       lines: t.lines.map(l => ({ ...l })),
+      ...(t.check?.length ? { check: [...t.check] } : {}),
     };
     project.elements = [...elements.values()];
   } else delete diagram.tree;
