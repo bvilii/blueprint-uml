@@ -95,6 +95,16 @@ export function toDoc(project: Project, diagram: Diagram): Doc {
   if (diagram.startHere) doc.startHere = diagram.startHere;
   if (diagram.scenarios?.length) doc.scenarios = JSON.parse(JSON.stringify(diagram.scenarios));
   if (diagram.laneOrder) doc.laneOrder = diagram.laneOrder;
+  if (diagram.tree || diagram.type === 'threads') {
+    // objects show their class's current name, branches their thread type's: renames elsewhere show here
+    const t = diagram.tree || { objects: [], branches: [], calls: [], lines: [] };
+    doc.tree = {
+      objects: t.objects.map(o => ({ ...o, cls: el.get(o.elementId)?.name ?? '' })),
+      branches: t.branches.map(b => { const th = threads.get(b.threadId); return { ...b, name: th?.name ?? '', kind: th?.kind ?? 'platform', color: th?.color ?? 'gray' }; }),
+      calls: t.calls.map(c => ({ ...c, ...(c.guard ? { guard: [...c.guard] } : {}) })),
+      lines: t.lines.map(l => ({ ...l })),
+    };
+  }
   if (diagram.type === 'sequence' || diagram.participants.length || diagram.messages.length) {
     // participants show their element's or thread's current name, so renames elsewhere show here
     const KIND_WORD: Record<string, string> = { platform: 'platform thread', virtual: 'virtual thread', edt: 'Swing EDT', pool: 'thread pool' };
@@ -262,6 +272,33 @@ export function fromDoc(project: Project, doc: Doc): void {
     });
     diagram.messages = JSON.parse(JSON.stringify(doc.seq.rows));
   }
+  if (doc.tree) {
+    // an object points at a class (made here if it is new); a branch at a thread type, stored once per project
+    const t = doc.tree;
+    for (const o of t.objects) {
+      const name = o.cls.trim() || 'NewClass';
+      let e = elements.get(o.elementId);
+      if (!e) {
+        // a new object: the class of that name if there is one, else a new class
+        e = [...elements.values()].find(x => !isArchKind(x.kind) && x.name === name);
+        if (!e) { e = { id: uid(), kind: 'class', name, attrs: [], methods: [] }; elements.set(e.id, e); }
+        o.elementId = e.id;
+      } else if (e.name !== name) e.name = name;
+    }
+    for (const b of t.branches) {
+      if (!threads.has(b.threadId)) b.threadId = [...threads.values()].find(x => x.name === b.name)?.id || uid();
+      const th = threads.get(b.threadId);
+      threads.set(b.threadId, { id: b.threadId, name: b.name, kind: b.kind, multiplicity: th?.multiplicity ?? 'app', of: th?.of ?? '', color: b.color, startedBy: th?.startedBy ?? '', endsWhen: th?.endsWhen ?? '' });
+    }
+    const strip = <T extends object>(x: T, keys: string[]): T => { const o: any = { ...x }; for (const k of keys) delete o[k]; return o; };
+    diagram.tree = {
+      objects: t.objects.map(o => strip(o, ['cls'])),
+      branches: t.branches.map(b => strip(b, ['name', 'kind', 'color'])),
+      calls: t.calls.map(c => ({ ...c, ...(c.guard ? { guard: [...c.guard] } : {}) })),
+      lines: t.lines.map(l => ({ ...l })),
+    };
+    project.elements = [...elements.values()];
+  } else delete diagram.tree;
   project.relations = [...relations.values()];
   project.threads = [...threads.values()];
   collectGarbage(project);
@@ -278,7 +315,8 @@ export const isDefaultName = (name: string): boolean => !name.trim() || DEFAULT_
 
 /** Elements that are placed on a diagram (as a box or a sequence participant). */
 export function placedElements(project: Project): Set<string> {
-  return new Set([...project.diagrams.flatMap(d => d.nodes.map(n => n.elementId)), ...project.diagrams.flatMap(d => d.participants.filter(p => p.kind === 'element').map(p => p.ref!))]);
+  return new Set([...project.diagrams.flatMap(d => d.nodes.map(n => n.elementId)), ...project.diagrams.flatMap(d => d.participants.filter(p => p.kind === 'element').map(p => p.ref!)),
+    ...project.diagrams.flatMap(d => (d.tree?.objects || []).map(o => o.elementId))]);
 }
 
 /**
@@ -292,7 +330,8 @@ export function collectGarbage(project: Project): void {
   project.elements = project.elements.filter(e => usedEl.has(e.id) || !blank(e));
   const kept = new Set(project.elements.map(e => e.id));
   project.relations = project.relations.filter(r => kept.has(r.from) && kept.has(r.to));
-  const usedThreads = new Set([...project.diagrams.flatMap(d => d.lanes.map(l => l.threadId)), ...project.diagrams.flatMap(d => d.participants.filter(p => p.kind === 'thread').map(p => p.ref!))]);
+  const usedThreads = new Set([...project.diagrams.flatMap(d => d.lanes.map(l => l.threadId)), ...project.diagrams.flatMap(d => d.participants.filter(p => p.kind === 'thread').map(p => p.ref!)),
+    ...project.diagrams.flatMap(d => (d.tree?.branches || []).map(b => b.threadId))]);
   project.threads = project.threads.filter(t => usedThreads.has(t.id));
 }
 
@@ -312,6 +351,10 @@ function renamedMethods(project: Project, elementId: string, before: string[], a
     for (const d of project.diagrams) for (const n of d.nodes) {
       if (n.elementId === elementId && n.role === 'step' && methodName(n.member || '') === a) n.member = (n.member || '').replace(new RegExp(`\\b${a}\\b`), b);
     }
+    for (const d of project.diagrams) {
+      const objs = new Set((d.tree?.objects || []).filter(o => o.elementId === elementId).map(o => o.id));
+      for (const c of d.tree?.calls || []) if (objs.has(c.objectId) && methodName(c.method) === a) c.method = c.method.replace(new RegExp(`\\b${a}\\b`), b);
+    }
   }
 }
 
@@ -326,6 +369,16 @@ export function threadTags(project: Project): Map<string, ThreadType[]> {
       const list = out.get(n.elementId) || [];
       if (!list.includes(t)) list.push(t);
       out.set(n.elementId, list);
+    }
+    // thread diagrams: a class runs on the branches its objects have calls on
+    const tr = d.tree; if (!tr) continue;
+    const objEl = new Map(tr.objects.map(o => [o.id, o.elementId])), brThread = new Map(tr.branches.map(b => [b.id, b.threadId]));
+    for (const c of tr.calls) {
+      const eid = objEl.get(c.objectId), t = threads.get(brThread.get(c.branchId) || '');
+      if (!eid || !t) continue;
+      const list = out.get(eid) || [];
+      if (!list.includes(t)) list.push(t);
+      out.set(eid, list);
     }
   }
   return out;

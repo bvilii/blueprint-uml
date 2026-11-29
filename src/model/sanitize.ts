@@ -1,5 +1,5 @@
 import { uid } from './ids';
-import { ARCH_ICON_NAMES, FRAME_KINDS, SEQ_MSG_TYPES, BADGES, MULTIPLICITIES, THREAD_KINDS, THREAD_LINKS, type Anchor, type Project } from './types';
+import { ARCH_ICON_NAMES, FRAME_KINDS, SEQ_MSG_TYPES, BADGES, MULTIPLICITIES, THREAD_KINDS, THREAD_LINKS, TREE_LINES, type Anchor, type Project, type ThreadTree, type TreeCall } from './types';
 
 /* ------------------------------------------------------------------------------------------------
    Files come from other people. Before anything is drawn, every value is checked: ids may only use
@@ -179,6 +179,7 @@ export function sanitizeProject(p: Project): Project {
       if (r.kind === 'end') return [{ id, kind: 'end' }];
       return [];
     });
+    const tree = sanitizeTree(d.tree, ids, els, thr);
     const v = d.view;
     // scenarios point at boxes, arrows, participants or rows of this diagram (their ids may have been renewed above)
     const anyRef = (r: unknown): string | null => ids.ref(r) || edgeIds.ref(r) || pids.ref(r) || rowIds.ref(r);
@@ -202,6 +203,7 @@ export function sanitizeProject(p: Project): Project {
       ...(startHere ? { startHere } : {}),
       ...(scenarios.length ? { scenarios } : {}),
       ...(d.laneOrder === 'manual' ? { laneOrder: 'manual' as const } : {}),
+      ...(tree ? { tree } : {}),
     });
   }
   // links to other diagrams: only to diagrams of this project (their ids may have been renewed above)
@@ -213,4 +215,58 @@ export function sanitizeProject(p: Project): Project {
     }
   }
   return project;
+}
+
+const short = (v: unknown, max: number) => str(v).slice(0, max);
+/**
+ * A thread tree (format 11). Objects need a class, branches a thread type, calls a branch and an
+ * object; a line needs both its ends: a start or stop ends at a branch, a hand-off at a call.
+ */
+function sanitizeTree(raw: any, ids: IdMap, els: IdMap, thr: IdMap): ThreadTree | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const list = (x: unknown): any[] => (Array.isArray(x) ? x : []).filter(v => v && typeof v === 'object').slice(0, 5000);
+  // every id first, so a reference to something further down still resolves
+  const rawObjects = list(raw.objects).filter(o => els.ref(o.elementId)), rawBranches = list(raw.branches).filter(b => thr.ref(b.threadId));
+  const oid = rawObjects.map(o => ids.define(o.id)), bid = rawBranches.map(b => ids.define(b.id));
+  const rawCalls = list(raw.calls), cid = rawCalls.map(c => ids.define(c.id));
+  const objects = rawObjects.map((o, i) => ({
+    id: oid[i], elementId: els.ref(o.elementId)!, name: short(o.name, 200),
+    ...(o.count != null && str(o.count).trim() ? { count: short(o.count, 120) } : {}),
+    ...(o.color != null && o.color !== '' ? { color: safeGroupColor(o.color) } : {}),
+    ...(o.helper === true ? { helper: true } : {}),
+    ...(o.collapsed === true ? { collapsed: true } : {}),
+    _born: o.bornAt,
+  }));
+  const objIds = new Set(objects.map(o => o.id));
+  const branches = rawBranches.map((b, i) => {
+    const obj = b.objectId != null ? ids.ref(b.objectId) : null;
+    return {
+      id: bid[i], threadId: thr.ref(b.threadId)!, ...(obj && objIds.has(obj) ? { objectId: obj } : {}),
+      end: b.end === 'end' || b.end === 'exit' ? b.end : null, ...(b.reason != null && str(b.reason).trim() ? { reason: short(b.reason, 300) } : {}),
+    } as ThreadTree['branches'][number];
+  });
+  const brIds = new Set(branches.map(b => b.id));
+  const calls: TreeCall[] = [];
+  rawCalls.forEach((c, i) => {
+    const br = ids.ref(c.branchId), obj = ids.ref(c.objectId);
+    if (!br || !obj || !brIds.has(br) || !objIds.has(obj)) return;
+    const guard = strList(c.guard).map(g => g.trim().slice(0, 120)).filter(Boolean).slice(0, 20);
+    const dx = num(c.dx), dy = num(c.dy);
+    calls.push({
+      id: cid[i], branchId: br, objectId: obj, method: short(c.method, 300),
+      ...(c.via === 'callback' ? { via: 'callback' as const } : {}), ...(guard.length ? { guard } : {}),
+      ...(dx ? { dx: Math.max(-1e5, Math.min(1e5, dx)) } : {}), ...(dy ? { dy: Math.max(-1e5, Math.min(1e5, dy)) } : {}),
+    });
+  });
+  const callIds = new Set(calls.map(c => c.id));
+  const lineIds = new IdMap();
+  const lines = list(raw.lines).filter(l => (TREE_LINES as string[]).includes(l.type)).flatMap(l => {
+    const from = ids.ref(l.from), to = ids.ref(l.to);
+    if (!from || !to || !callIds.has(from) || !(l.type === 'handoff' ? callIds.has(to) : brIds.has(to))) return [];
+    return [{ id: lineIds.define(l.id), type: l.type, from, to, ...(l.how != null && str(l.how).trim() ? { how: short(l.how, 200).trim() } : {}) }];
+  });
+  return {
+    objects: objects.map(({ _born, ...o }) => { const b = _born != null ? ids.ref(_born) : null; return b && callIds.has(b) ? { ...o, bornAt: b } : o; }),
+    branches, calls, lines,
+  };
 }

@@ -46,6 +46,64 @@ export const BADGES: Badge[] = ['immutable', 'volatile', 'concurrent', 'locked',
 export const HANDOFFS: HandoffType[] = ['spawn', 'queue', 'invokeLater', 'signal', 'sharedVar', 'wait', 'callback'];
 export const ACCESSES: AccessType[] = ['reads', 'writes', 'readwrite'];
 export const THREAD_LINKS: ThreadLinkType[] = [...HANDOFFS, ...ACCESSES, 'transition'];
+/* ---------- format 11: thread diagrams as a branching tree ---------- */
+/**
+ * Time runs left to right. Each thread is a branch (a lane); each call is a box on it, in order.
+ * An object (an instance of a class) has a colour, and the threads it starts run inside its
+ * lifetime frame. Three kinds of line join the branches: start, hand-off and stop.
+ */
+/** a ready-made way to keep a shared or foreign call thread-safe; anything else is free text */
+export const PROTECTIONS = ['BlockingQueue', 'AtomicBoolean', 'ConcurrentHashMap', 'synchronized', 'volatile', 'immutable', 'confined'] as const;
+export interface TreeObject {
+  id: string;
+  /** the class (a project element) this is an instance of */
+  elementId: string;
+  /** the instance's name ("Béla"), or empty for the one instance there is */
+  name: string;
+  /** how many there are, e.g. "1 per client" */
+  count?: string;
+  /** null: a colour from the fixed palette, by order */
+  color?: GroupColor | null;
+  /** a helper object: drawn gray */
+  helper?: boolean;
+  /** the call that creates it ("new"); its frame starts there */
+  bornAt?: string | null;
+  /** the frame is drawn as one box */
+  collapsed?: boolean;
+}
+export interface TreeBranch {
+  id: string;
+  /** the thread type (stored once per project) */
+  threadId: string;
+  /** the object whose lifetime frame it runs in */
+  objectId?: string | null;
+  /** 'end': it ends (with a reason), 'exit': it runs until the app exits, null: not said yet */
+  end: 'end' | 'exit' | null;
+  reason?: string;
+}
+export interface TreeCall {
+  id: string;
+  branchId: string;
+  objectId: string;
+  /** "readLoop()", "take() + write" */
+  method: string;
+  /** runs here through a callback another object handed over */
+  via?: 'callback' | null;
+  /** how a shared or foreign call is kept thread-safe (PROTECTIONS or free text) */
+  guard?: string[];
+  /** moved by hand from where the layout puts it ("Tidy up" clears it) */
+  dx?: number; dy?: number;
+}
+export type TreeLineType = 'start' | 'handoff' | 'stop';
+export const TREE_LINES: TreeLineType[] = ['start', 'handoff', 'stop'];
+/**
+ * start: from a call to the start of a branch ("execute", "submit", "new Thread");
+ * handoff: from a call into a call on another branch ("queue", "invokeLater", "signal");
+ * stop: from a call to the end of a branch ("cancel(true)", "interrupt()", "close()").
+ */
+export interface TreeLine { id: string; type: TreeLineType; from: string; to: string; how?: string }
+export interface ThreadTree { objects: TreeObject[]; branches: TreeBranch[]; calls: TreeCall[]; lines: TreeLine[] }
+
 /* ---------- Phase 4: sequence and state diagrams ---------- */
 /** a participant is a project element (a class, a component…), a thread type, or an outside party with just a name */
 export type ParticipantKind = 'element' | 'thread' | 'external';
@@ -189,6 +247,8 @@ export interface Diagram {
   states: DiagramState[];
   /** reserved */
   frames: unknown[];
+  /** format 11, thread diagrams: branches, calls, objects and the lines between them */
+  tree?: ThreadTree;
   /** format 9: one sentence at the top: what this diagram shows */
   summary?: string;
   /** format 9: the box (or participant) a first-time reader should look at first */
@@ -224,8 +284,10 @@ export const FILE_FORMAT = 'blueprint-project';
  *  8: callback hand-offs and steps reached through a callback.
  *  9: how a spawn starts its thread, collapsed thread groups, a diagram's "what this shows" line,
  *     its "start here" box, scenarios, and a manual lane order.
- * 10: elements that no diagram shows (kept in the project, listed under "Existing…"), and element packages. */
-export const SCHEMA_VERSION = 10;
+ * 10: elements that no diagram shows (kept in the project, listed under "Existing…"), and element packages.
+ * 11: thread diagrams as a branching tree (objects, branches, calls, start / hand-off / stop lines).
+ *     Thread diagrams of older files are not read: such a file gives an error. */
+export const SCHEMA_VERSION = 11;
 
 export const CLASS_KINDS: ClassKind[] = ['class', 'interface', 'abstract', 'enum', 'record'];
 export const ARCH_KINDS: ArchKind[] = ['person', 'system', 'external', 'container', 'component', 'database', 'queue', 'machine'];

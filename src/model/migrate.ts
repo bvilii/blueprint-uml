@@ -7,6 +7,7 @@ import { ARCH_RELATIONS, FILE_FORMAT, SCHEMA_VERSION, isArchKind, type Diagram, 
 export const APP_VERSION = '0.3.0';
 
 export class FileFormatError extends Error {}
+export const OLD_THREADS = 'This file uses the old thread diagram format, which is no longer supported.';
 
 /**
  * Migration steps: MIGRATIONS[n] turns a file of schema version n into version n + 1.
@@ -14,6 +15,13 @@ export class FileFormatError extends Error {}
  * (Version 1 is the first version, so there is nothing to migrate yet.)
  */
 export const MIGRATIONS: Record<number, (file: any) => any> = {
+  // 10 → 11 replaces thread diagrams with the branching tree; a file with an old thread diagram is not read
+  10: file => {
+    const old = (file.project?.diagrams || []).some((d: any) => d && (d.type === 'threads' && ((d.lanes || []).length || (d.tgroups || []).length || (d.nodes || []).length)
+      || (d.lanes || []).length || (d.tgroups || []).length || (d.nodes || []).some((n: any) => n && n.role)));
+    if (old) throw new FileFormatError(OLD_THREADS);
+    return file;
+  },
   // 1 → 2 adds architecture elements and arrows; nothing in a version 1 file changes
   1: file => file,
   // 2 → 3 adds thread types, lanes and thread arrows; diagrams get an empty list of arrows
@@ -95,6 +103,7 @@ export function neededSchemaVersion(p: Project): number {
   const v9 = p.diagrams.some(d => d.summary || d.startHere || d.scenarios?.length || d.laneOrder || d.tgroups.some(t => t.collapsed) || d.links.some(l => l.how || l.executor));
   const placed = new Set([...p.diagrams.flatMap(d => d.nodes.map(n => n.elementId)), ...p.diagrams.flatMap(d => d.participants.filter(x => x.kind === 'element').map(x => x.ref))]);
   const v10 = p.elements.some(e => e.package || !placed.has(e.id)) || p.relations.some(r => !p.diagrams.some(d => d.edges.some(e => e.relationId === r.id)));
+  if (p.diagrams.some(d => d.tree && (d.tree.branches.length || d.tree.objects.length))) return 11;
   return v10 ? 10 : v9 ? 9 : cb8 ? 8 : links7 ? 7 : arch6 ? 6 : p.diagrams.some(d => d.tgroups.length) ? 5 : seq ? 4 : threads ? 3 : arch ? 2 : 1;
 }
 

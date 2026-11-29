@@ -1,4 +1,4 @@
-import type { Scenario, SeqParticipant, SeqRow } from '../model/types';
+import type { Scenario, SeqParticipant, SeqRow, TreeBranch, TreeCall, TreeLine, TreeObject } from '../model/types';
 import type { ArchIcon } from '../model/types';
 import type { Align, Anchor, Badge, DiagramGroup, DiagramType, ElementKind, GroupColor, Multiplicity, RelationType, Routing, ThreadKind, ThreadLinkType, View } from '../model/types';
 
@@ -114,9 +114,17 @@ export interface Doc {
   /** the box or participant to look at first */
   startHere?: string | null;
   scenarios?: Scenario[];
+  /** thread diagrams (format 11): the tree, with class and thread names resolved */
+  tree?: DocTree;
   /** thread diagrams: the lanes keep the user's order */
   laneOrder?: 'manual';
 }
+
+/** a tree object with its class's current name */
+export type DocObject = TreeObject & { cls: string };
+/** a branch with its thread type's current name, kind and colour */
+export type DocBranch = TreeBranch & { name: string; kind: ThreadKind; color: GroupColor };
+export interface DocTree { objects: DocObject[]; branches: DocBranch[]; calls: TreeCall[]; lines: TreeLine[] }
 
 export const isNoteEdgeIn = (doc: Doc, e: REdge): boolean =>
   doc.nodes.find(n => n.id === e.from)?.kind === 'note' || doc.nodes.find(n => n.id === e.to)?.kind === 'note';
