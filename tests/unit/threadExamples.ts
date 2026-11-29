@@ -1,6 +1,7 @@
 import type { Doc, REdge, RNode } from '../../src/core/doc';
 import { blankProject, collectGarbage, fromDoc } from '../../src/model/convert';
 import { computeGeom } from '../../src/core/geometry';
+import { layoutThreads } from '../../src/core/forkBars';
 import type { Project } from '../../src/model/types';
 
 /* The two thread diagrams from the Phase 3 brief: the chat server and the Swing client. */
@@ -25,7 +26,7 @@ export function chatServerDoc(): Doc {
       lane(0, { id: 'main', name: 'main', tkind: 'platform', multi: 'app', color: 'gray', startedBy: 'java Main', endsWhen: 'the server shuts down' }, T, LH),
       lane(1, { id: 'accept', name: 'accept loop', tkind: 'platform', multi: 'app', color: 'blue', startedBy: 'ServerController.startServer()', endsWhen: 'the server socket closes' }, T, LH),
       lane(2, { id: 'reader', name: 'client reader', tkind: 'virtual', multi: 'app', color: 'green', startedBy: 'the accept loop, per connection', endsWhen: 'the client disconnects' }, T, LH),
-      { ...lane(3, { id: 'writer', name: 'client writer', tkind: 'virtual', multi: 'app', color: 'violet', startedBy: 'its reader, startWriter()', endsWhen: 'interrupted or IOException' }, T, LH), linkTo: 'writer-lifecycle' },
+      { ...lane(3, { id: 'writer', name: 'client writer', tkind: 'virtual', multi: 'app', color: 'violet', startedBy: 'the accept loop, per connection', endsWhen: 'interrupted or IOException' }, T, LH), linkTo: 'writer-lifecycle' },
       step('s-main', 0, 0, 'Main', 'main()', T),
       step('s-start', 0, 1, 'ServerController', 'startServer()', T),
       step('s-accept', 1, 0, 'ServerController', 'acceptClientLoop()', T),
@@ -44,7 +45,7 @@ export function chatServerDoc(): Doc {
     edges: [
       { ...link('h1', 'spawn', 's-start', 'accept', 'new Thread'), how: 'thread' },
       { ...link('h2', 'spawn', 's-accept', 'reader', 'per connection'), how: 'startVirtual' },
-      { ...link('h3', 'spawn', 's-run', 'writer', 'starts its writer'), how: 'startVirtual' },
+      { ...link('h3', 'spawn', 's-accept', 'writer', 'and its writer'), how: 'startVirtual' },
       link('h4', 'signal', 's-rdisc', 's-write', 'interrupt() on disconnect'),
       // the writer gets an IOException and calls the disconnect callback; closing the socket wakes the reader blocked on readLine()
       link('h5', 'callback', 's-run', 's-wdisc', 'this::disconnect'),
@@ -231,7 +232,7 @@ export function deploymentDoc(): Doc {
 export function threadExamplesProject(): Project {
   const p = blankProject('Chat app threads');
   p.id = 'chat-app';
-  for (const d of [chatServerDoc(), swingClientDoc()]) { computeGeom(d); fromDoc(p, d); p.diagrams.find(x => x.id === d.id)!.type = 'threads'; }
+  for (const d of [chatServerDoc(), swingClientDoc()]) { computeGeom(d); layoutThreads({ ...d, type: 'threads' }); computeGeom(d); fromDoc(p, d); p.diagrams.find(x => x.id === d.id)!.type = 'threads'; }
   for (const d of [disconnectDoc(), connectionStateDoc(), writerLifecycleDoc(), deploymentDoc()]) { fromDoc(p, d); p.diagrams.find(x => x.id === d.id)!.type = d.type!; }
   // Phase 5: the messages' sealed hierarchy has its own diagram; ClientMessage on the class diagram links to it
   const msg = (id: string, name: string, x: number, attrs: string[]): RNode => ({ id, kind: 'record', name, attrs, methods: [], x, y: 220, elementId: 'e-' + name });
@@ -292,8 +293,10 @@ export function twelveLanesDoc(): Doc {
     edges.push({ id: 'w-' + svc, type: 'writes', from: `s-${svc}0`, to: 'o-' + svc, label: '', fromMult: '', toMult: '' });
     edges.push({ id: 'r-' + svc, type: 'reads', from: `s-${svc}3`, to: 'o-' + svc, label: '', fromMult: '', toMult: '' });
   });
-  return { id: 'twelve', name: 'Twelve lanes', type: 'threads', routing: 'ortho', view: null, updated: 1, nodes, edges, groups: [],
+  const d: Doc = { id: 'twelve', name: 'Twelve lanes', type: 'threads', routing: 'ortho', view: null, updated: 1, nodes, edges, groups: [],
     summary: 'Three services, four threads each, started from main' };
+  computeGeom(d); layoutThreads(d);
+  return d;
 }
 export function twelveLanesProject(): Project {
   const p = blankProject('Twelve lanes');

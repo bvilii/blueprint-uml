@@ -10,7 +10,8 @@ import * as tree from '../model/tree';
 import type { Outline } from '../model/tree';
 import { pickProjectFile, projectFileName, saveText, type FileHandle } from '../store/files';
 import { openKV, prefs, type KV } from '../store/kv';
-import { centerOn, fitView, hooks, pushProjectUndo, refreshLinks, renderNow } from './canvas';
+import { centerOn, fitView, hooks, pushProjectUndo, refreshLinks, renderNow, snap } from './canvas';
+import { layoutThreads } from '../core/forkBars';
 import { sampleDoc } from './sample';
 import { $, S, clearSel, toast } from './state';
 
@@ -177,6 +178,8 @@ export function openDiagram(id: string): void {
   S.doc = toDoc(project, d);
   S.treeKey = treeKey(S.doc); S.play = null;
   S.undo = []; S.redo = []; clearSel();
+  // spawn arrows of older files are drawn as fork bars: lay the lanes out along time (undo puts them back)
+  if (S.doc.type === 'threads') { const before = snap(); if (layoutThreads(S.doc)) S.undo.push(before); }
   ws.lastDiagram[project.id] = id;
   $<HTMLInputElement>('#docName').value = S.doc.name;
   if (S.doc.view) Object.assign(S.view, S.doc.view); else setTimeout(fitView, 0);

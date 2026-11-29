@@ -8,6 +8,7 @@ import { computeEnds, edgePoints, MARK_LEN, unit, type EndRec, type Pt } from '.
 import { ARCH, ETYPES, GCOLORS, arrowText, esc, safeColor } from './vocab';
 import { ELEMENT_ICONS } from './elementIcons';
 import { spawnText } from './threadView';
+import { barEdgeIds, threadBars, type ThreadBars } from './forkBars';
 import { BADGE_HELP_TEXT, EDGE_HELP, laneHelp } from './help';
 
 /** numbers going into attributes: a real number, printed exactly as before */
@@ -120,6 +121,10 @@ ${laneCss}
 .ed-label{font:500 12px var(--f-ui);fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
 .ed-mult{font:400 11.5px var(--f-mono);fill:var(--muted);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
 .dim{opacity:.16}
+.tbar .tb-bar{stroke:var(--ink);stroke-width:5;stroke-linecap:round}.tbar .tb-drop{stroke:var(--ink);stroke-width:1.6;fill:none}.tbar .tb-hit{stroke:transparent;stroke-width:14;fill:none}
+.tbar.end-bar .tb-bar{stroke:var(--muted);stroke-width:4}.tbar.join-bar .tb-bar{stroke-dasharray:none}.tbar.join-bar .tb-drop{stroke-dasharray:5 3}
+.tbar .tb-label{font:600 12px var(--f-ui);fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}.tbar.end-bar .tb-label{font-weight:500;fill:var(--muted);font-size:11.5px}
+.tbar.sel .tb-bar,.tbar.sel .tb-drop,.tbar.hl .tb-bar{stroke:var(--accent)}
 .hl-ring{fill:none;stroke:var(--accent);stroke-width:3;stroke-opacity:.85}
 .ed.hl .ed-line,.ed.hl .ed-open,.ed.hl .ed-hollow{stroke:var(--accent);stroke-width:2.6}.ed.hl .ed-solid{fill:var(--accent);stroke:var(--accent)}
 .sq .hl .sq-head,.sq .hl .nt-box{stroke:var(--accent);stroke-width:2.6}.sq .hl .ed-line{stroke:var(--accent);stroke-width:2.6}.sq .hl .ed-solid{fill:var(--accent);stroke:var(--accent)}.sq .hl .ed-open{stroke:var(--accent)}
@@ -578,7 +583,9 @@ export function renderWorld(ctx: RenderCtx): string {
     // folded access arrows stay hidden unless their shared object is hovered or selected (or the arrow itself is selected)
     const folded = (id: string) => { const n = doc.nodes.find(x => x.id === id); return n?.kind === 'shared' && !!n.collapsed && !ctx.peek?.has(id); };
     const shown = doc.edges.filter(e => !(ETYPES[e.type]?.access && (folded(e.from) || folded(e.to)) && !ctx.selE?.has(e.id)));
-    ctx.routes = routeThreads(doc, ctx.geom, shown);
+    const bars = doc.type === 'threads' ? threadBars(doc, ctx.geom) : null, asBar = bars ? barEdgeIds(bars) : new Set<string>();
+    ctx.routes = routeThreads(doc, ctx.geom, shown.filter(e => !asBar.has(e.id)));
+    if (bars) s += renderBars(ctx, bars);
   }
   for (const e of doc.edges) s += renderEdge(ctx, e);
   for (const n of doc.nodes) s += renderNode(ctx, n, ctx.geom.get(n.id)!);
@@ -590,4 +597,28 @@ export function renderWorld(ctx: RenderCtx): string {
     }
   }
   return s;
+}
+
+/** fork, end and join bars: thread diagrams read top to bottom, starting threads hang from a bar */
+function renderBars(ctx: RenderCtx, b: ThreadBars): string {
+  const n1 = (v: number) => v.toFixed(1);
+  const st = (edges: string[], anchor: string) => (edges.some(id => ctx.selE?.has(id)) ? ' sel' : '') + (ctx.hl?.has(edges[0]) ? ' hl' : '') + (ctx.focus && !ctx.focus.has(anchor) ? ' dim' : '');
+  let s = '<g class="tbars">';
+  for (const e of b.ends) {
+    s += `<g class="tbar end-bar${ctx.focus && !ctx.focus.has(e.lane) ? ' dim' : ''}" data-endbar="${esc(e.lane)}" pointer-events="none"><line class="tb-bar" x1="${n1(e.x1)}" y1="${n1(e.y)}" x2="${n1(e.x2)}" y2="${n1(e.y)}"/>`;
+    if (e.label) s += `<text class="tb-label" x="${n1((e.x1 + e.x2) / 2)}" y="${n1(e.y + 17)}" text-anchor="middle">${esc(e.label)}</text>`;
+    s += '</g>';
+  }
+  for (const f of b.forks) {
+    const d = `M${n1(f.x1)},${n1(f.y)} H${n1(f.x2)}`, drops = f.drops.map(p => `M${n1(p.x)},${n1(f.y)} V${n1(p.y2)}`).join(' ');
+    s += `<g class="tbar fork-bar${st(f.edges, f.from)}" data-edge="${esc(f.edges[0])}" data-fork="${esc(f.from)}"><path class="tb-hit" d="${d} ${drops}"/><path class="tb-drop" d="${drops}"/><path class="tb-bar" d="${d}"/>`;
+    if (f.label) s += `<text class="tb-label" x="${n1(f.x2 - 4)}" y="${n1(f.y - 8)}" text-anchor="end">${esc(f.label)}</text>`;
+    s += '</g>';
+  }
+  for (const j of b.joins) {
+    const d = `M${n1(j.x1)},${n1(j.y)} H${n1(j.x2)}`, rises = j.rises.map(r => `M${n1(r.x)},${n1(r.y1)} V${n1(j.y)}`).join(' ');
+    s += `<g class="tbar join-bar${st(j.edges, j.step)}" data-edge="${esc(j.edges[0])}" data-join="${esc(j.step)}"><path class="tb-hit" d="${d} ${rises}"/><path class="tb-drop" d="${rises}"/><path class="tb-bar" d="${d}"/>`;
+    s += `<text class="tb-label" x="${n1(j.x2 - 4)}" y="${n1(j.y + 18)}" text-anchor="end">${esc(j.label)}</text></g>`;
+  }
+  return s + '</g>';
 }

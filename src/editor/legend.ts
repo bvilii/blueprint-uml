@@ -38,6 +38,9 @@ export function usedKeys(): Set<string> {
     if (n.kind === 'shared' && !n.badge) u.add('b:none');
   }
   for (const e of d.edges) u.add('e:' + e.type);
+  if (u.has('e:spawn')) u.add('f:fork');
+  if (u.has('e:wait')) u.add('f:join');
+  if (u.has('k:lane')) u.add('f:end');
   if ((d.groups || []).length) u.add('k:group');
   if (d.seq?.participants.length) u.add('k:participant');
   for (const r of d.seq?.rows || []) {
@@ -107,7 +110,11 @@ function legendHtml(type: DiagramType): string {
       chip('immutable', 'safe', 'immutable', 'never changes'), chip('volatile', 'safe', 'volatile', 'writes are seen by other threads'),
       chip('concurrent', 'safe', 'concurrent collection', 'ConcurrentHashMap, BlockingQueue…'), chip('locked', 'safe', 'synchronized / locked', 'guarded by a lock'),
       chip('confined', 'confined', 'confined', 'only one thread uses it'), chip('warn', 'warn', '⚠ no thread-safety', 'several threads, no badge')])}
-      ${sec('Hand-offs', [...(['spawn', 'queue', 'invokeLater', 'signal', 'sharedVar', 'wait', 'callback'] as EdgeType[]).map(t => lineItem(t)),
+      ${sec('Starting and ending', [
+      it('f:fork', '<div class="li arch"><svg class="lg-bar" viewBox="0 0 40 16" width="40" height="16"><path d="M4,5 H36" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M14,5 V15 M30,5 V15" stroke="currentColor" stroke-width="1.6"/></svg><span>Fork bar<span class="meaning">fork bar: these threads start here</span></span></div>'),
+      it('f:end', '<div class="li arch"><svg class="lg-bar" viewBox="0 0 40 16" width="40" height="16"><path d="M20,0 V8" stroke="currentColor" stroke-width="1.6"/><path d="M8,9 H32" stroke="currentColor" stroke-width="4" stroke-linecap="round" opacity=".6"/></svg><span>End bar<span class="meaning">end bar: the thread ends here</span></span></div>'),
+      it('f:join', '<div class="li arch"><svg class="lg-bar" viewBox="0 0 40 16" width="40" height="16"><path d="M14,0 V11 M30,0 V11" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2"/><path d="M4,11 H36" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg><span>Join bar<span class="meaning">join bar: waits here until they end</span></span></div>')])}
+      ${sec('Hand-offs', [...(['queue', 'invokeLater', 'signal', 'sharedVar', 'wait', 'callback'] as EdgeType[]).map(t => lineItem(t)),
         has('e:callback') ? '<p style="margin-top:4px">Callback: the code runs on the thread that calls it, not on the thread of the object it belongs to. Its step shows “via callback” in the lane that calls it.</p>' : ''])}
       ${sec('Access', [lineItem('reads'), lineItem('writes'), lineItem('readwrite')])}
       <p>Objects inside a group belong to one instance of it; the shared zone holds the rest. Instances shows each “1 per X” group or lane twice, with the names you give it. Arrows drawn there (in blue) join single instances and are kept with the diagram.</p>`;

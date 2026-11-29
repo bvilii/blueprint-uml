@@ -73,7 +73,10 @@ export function startTree(doc: Doc): StartNode[] {
 /** the lanes in tree order: a parent, then its children (and theirs), then the next root */
 export function treeOrder(doc: Doc): string[] {
   const out: string[] = [];
-  const walk = (n: StartNode) => { out.push(n.lane.id); n.children.forEach(walk); };
+  // time runs down: the child started last sits nearest its parent, so no fork bar crosses a sibling
+  const startY = new Map<string, number>();
+  for (const p of spawnPairs(doc)) if (!startY.has(p.child.id)) startY.set(p.child.id, doc.nodes.find(n => n.id === p.edge.from)?.y ?? 0);
+  const walk = (n: StartNode) => { out.push(n.lane.id); n.children.slice().sort((a, b) => (startY.get(b.lane.id) ?? 0) - (startY.get(a.lane.id) ?? 0) || a.lane.x - b.lane.x).forEach(walk); };
   startTree(doc).forEach(walk);
   return out;
 }

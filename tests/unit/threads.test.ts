@@ -114,7 +114,7 @@ describe('instance view', () => {
   it('repeats type-view arrows per instance and keeps the instance arrows', () => {
     const { v } = view();
     const copies = (id: string) => v.edges.filter(e => e.id.startsWith(id + '~')).map(e => `${e.from}>${e.to}`);
-    expect(copies('h3')).toEqual(['s-run~A>writer~A', 's-run~B>writer~B']);          // each reader starts its own writer
+    expect(copies('h3')).toEqual(['s-accept>writer~A', 's-accept>writer~B']);          // each reader starts its own writer
     expect(copies('h2')).toEqual(['s-accept>reader~A', 's-accept>reader~B']);        // the accept loop starts every reader
     expect(v.edges.find(e => e.id === 'i1')).toMatchObject({ from: 's-handle~A', to: 'o-queue~B', instance: true });
     expect(v.edges.filter(e => !e.derived).map(e => e.id)).toEqual(['i1']);

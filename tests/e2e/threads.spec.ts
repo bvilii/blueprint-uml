@@ -108,9 +108,16 @@ test('your chat server: instance view, instance arrows, thread tags, Mermaid', a
   await page.mouse.move(b0.x + 30, b0.y + 20); await page.mouse.down(); await page.mouse.move(b0.x + 30, b0.y + 120, { steps: 5 }); await page.mouse.up();
   expect((await nodeBox(page, step)).y).toBe(b0.y);
   // draw another instance arrow: reader B signals writer A
-  await connect(page, '#world [data-node="s-handle~B"]', '#world [data-node="s-write~A"]');
+  // time runs down, so the diagram is tall and drawn smaller: drag from the step's left port itself
+  {
+    const a = await nodeBox(page, '#world [data-node="s-handle~B"]'), b = await nodeBox(page, '#world [data-node="s-write~A"]');
+    await page.mouse.move(a.x + a.w / 2, a.y + a.h / 2);
+    const p = await page.evaluate(() => { const r = document.querySelectorAll('#world [data-node="s-handle~B"] .port')[3].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    await page.mouse.move(p.x, p.y); await page.mouse.down();
+    await page.mouse.move(b.x + b.w / 2, b.y + b.h / 2, { steps: 12 }); await page.mouse.up();
+  }
+  await page.click('#iType [data-t="signal"]');   // (as a spawn it was a fork bar)
   await expect(page.locator('#world g.ed.inst')).toHaveCount(2);
-  await page.click('#iType [data-t="signal"]');
   await page.fill('#iLabel', 'kick A');
   await page.keyboard.press('Escape');
 
@@ -151,4 +158,46 @@ test('your chat server: instance view, instance arrows, thread tags, Mermaid', a
   await page.reload(); await waitReady(page);
   await page.click('#instBtn');
   await expect(page.locator('#world g.ed.inst')).toHaveCount(2);
+});
+
+test('starting a thread by hand draws a fork bar, not an arrow; the started lane moves below it; undo puts it back', async ({ page }) => {
+  await page.locator('#tree .row.proj .more').first().click();
+  await page.click('.menu [data-a="new:threads"]');
+  await page.locator('#tree input.ren').fill('Fork'); await page.locator('#tree input.ren').press('Enter');
+  await page.click('#tools [data-add="lane"]');
+  await page.fill('#iName', 'main');
+  await page.click('#tools [data-add="step"]');
+  await page.fill('#iCls', 'Server'); await page.press('#iCls', 'Enter');
+  await page.fill('#iMember', 'start()');
+  await page.click('#iClose');
+  await page.click('#tools [data-add="lane"]');
+  await page.fill('#iName', 'worker');
+  await page.click('#iClose');
+  const lanes = page.locator('#world .k-lane');
+  await expect(lanes).toHaveCount(2);
+  const laneTop = () => page.evaluate(() => [...document.querySelectorAll<SVGGElement>('#world .k-lane')].find(g => g.textContent!.includes('worker'))!.getBoundingClientRect().y);
+  const before = await laneTop();
+
+  await page.evaluate(() => [...document.querySelectorAll('#world .k-lane')].find(g => g.textContent!.includes('worker'))!.classList.add('t-worker'));
+  await connect(page, '#world .k-step', '#world .t-worker');
+  await page.click('#iType [data-t="spawn"]');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#world .fork-bar')).toHaveCount(1);
+  await expect(page.locator('#world g.ed')).toHaveCount(0);   // no arrow for the start
+  const bar = (await page.locator('#world .fork-bar .tb-bar').boundingBox())!;
+  const after = await laneTop();
+  expect(after).toBeGreaterThan(bar.y);   // the worker begins under the bar
+  expect(after).not.toBe(before);
+  await expect(page.locator('#world .end-bar')).toHaveCount(2);
+
+  // the bar selects its spawn link, which says how the thread starts
+  await page.mouse.click(bar.x + bar.width - 4, bar.y + bar.height / 2);
+  await expect(page.locator('#world .fork-bar.sel')).toHaveCount(1);
+  await page.selectOption('#iHow', 'virtual');
+  await expect(page.locator('#world .fork-bar .tb-label')).toHaveText('Thread.ofVirtual()');
+  await page.keyboard.press('Escape');
+
+  for (let i = 0; i < 4 && await page.locator('#world .fork-bar').count(); i++) { await page.locator('#world .bg, #world').first().click({ position: { x: 5, y: 5 } }).catch(() => {}); await page.keyboard.press('Control+z'); }
+  await expect(page.locator('#world .fork-bar')).toHaveCount(0);
+  expect(await laneTop()).toBeCloseTo(before, 0);
 });

@@ -10,8 +10,9 @@ import { freshDefaultName, nameKey, uniqueName } from '../model/merge';
 import { $, S, doc, refs, nodeById, edgeById, groupById, clearSel, toast } from './state';
 import type { EdgeType } from '../core/doc';
 import type { RGroup, REdge } from '../core/doc';
-import { collapsedView, focusSet, orderLanes, treeKey } from '../core/threadView';
+import { collapsedView, focusSet, treeKey } from '../core/threadView';
 import { stepFocus } from '../core/scenario';
+import { layoutThreads } from '../core/forkBars';
 
 /* Drawing, view, history and the basic editing operations, ported from the single-file version. */
 
@@ -146,9 +147,10 @@ export function changed(): void {
   delete d.sample;
   d.updated = Date.now();
   // thread diagrams follow the start tree until the user orders the lanes by hand
-  if (d.type === 'threads' && d.laneOrder !== 'manual' && !S.inst) {
+  // (time runs down: a started lane begins under the fork bar that starts it)
+  if (d.type === 'threads' && !S.inst) {
     const key = treeKey(d);
-    if (key !== S.treeKey) { if (S.treeKey !== null) orderLanes(d, computeGeom(d)); S.treeKey = key; }
+    if (key !== S.treeKey) { if (S.treeKey !== null) layoutThreads(d); S.treeKey = key; }
   }
   render();
   hooks.scheduleSave();

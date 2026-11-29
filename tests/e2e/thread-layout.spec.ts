@@ -131,7 +131,7 @@ test('twelve lanes in three groups: readable, in start-tree order, each group fo
   // lanes left to right in that same order
   const order = await page.evaluate(() => [...document.querySelectorAll<SVGGElement>('#world [data-lanebody]')]
     .map(g => [g.dataset.lanebody!, g.transform.baseVal.consolidate()!.matrix.e] as const).sort((a, b) => a[1] - b[1]).map(a => a[0]));
-  expect(order).toEqual(['main', ...['orders', 'billing', 'mail'].flatMap(s => [0, 1, 2, 3].map(i => s + i))]);
+  expect(order).toEqual(['main', ...['mail', 'billing', 'orders'].flatMap(s => [0, 1, 2, 3].map(i => s + i))]);
   // the executor arrow goes into the worker pool lane
   await expect(tree).toContainText('workerPool.submit()');
   // fold all three: three small boxes, no lane of theirs left, still nothing overlapping

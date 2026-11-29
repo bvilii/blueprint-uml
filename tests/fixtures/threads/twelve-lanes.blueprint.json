@@ -302,8 +302,8 @@
           {
             "id": "s-orders0",
             "elementId": "e-OrdersReceiver",
-            "x": 440,
-            "y": 170,
+            "x": 3300,
+            "y": 387,
             "z": 6,
             "role": "step",
             "member": "run()",
@@ -312,8 +312,8 @@
           {
             "id": "s-orders1",
             "elementId": "e-OrdersParser",
-            "x": 770,
-            "y": 170,
+            "x": 3630,
+            "y": 544,
             "z": 8,
             "role": "step",
             "member": "run()",
@@ -322,8 +322,8 @@
           {
             "id": "s-orders2",
             "elementId": "e-OrdersHandler",
-            "x": 1100,
-            "y": 170,
+            "x": 3960,
+            "y": 701,
             "z": 10,
             "role": "step",
             "member": "run()",
@@ -332,8 +332,8 @@
           {
             "id": "s-orders3",
             "elementId": "e-OrdersSender",
-            "x": 1430,
-            "y": 170,
+            "x": 4290,
+            "y": 858,
             "z": 12,
             "role": "step",
             "member": "run()",
@@ -342,8 +342,8 @@
           {
             "id": "o-orders",
             "elementId": "e-orders-state",
-            "x": 430,
-            "y": 530,
+            "x": 3290,
+            "y": 747,
             "z": 13,
             "role": "shared",
             "member": "pending : ConcurrentHashMap",
@@ -354,7 +354,7 @@
             "id": "s-billing0",
             "elementId": "e-BillingReceiver",
             "x": 1870,
-            "y": 170,
+            "y": 467,
             "z": 16,
             "role": "step",
             "member": "run()",
@@ -364,7 +364,7 @@
             "id": "s-billing1",
             "elementId": "e-BillingParser",
             "x": 2200,
-            "y": 170,
+            "y": 624,
             "z": 18,
             "role": "step",
             "member": "run()",
@@ -374,7 +374,7 @@
             "id": "s-billing2",
             "elementId": "e-BillingHandler",
             "x": 2530,
-            "y": 170,
+            "y": 781,
             "z": 20,
             "role": "step",
             "member": "run()",
@@ -384,7 +384,7 @@
             "id": "s-billing3",
             "elementId": "e-BillingSender",
             "x": 2860,
-            "y": 170,
+            "y": 938,
             "z": 22,
             "role": "step",
             "member": "run()",
@@ -394,7 +394,7 @@
             "id": "o-billing",
             "elementId": "e-billing-state",
             "x": 1860,
-            "y": 530,
+            "y": 827,
             "z": 23,
             "role": "shared",
             "member": "pending : ConcurrentHashMap",
@@ -404,8 +404,8 @@
           {
             "id": "s-mail0",
             "elementId": "e-MailReceiver",
-            "x": 3300,
-            "y": 170,
+            "x": 440,
+            "y": 547,
             "z": 26,
             "role": "step",
             "member": "run()",
@@ -414,8 +414,8 @@
           {
             "id": "s-mail1",
             "elementId": "e-MailParser",
-            "x": 3630,
-            "y": 170,
+            "x": 770,
+            "y": 704,
             "z": 28,
             "role": "step",
             "member": "run()",
@@ -424,8 +424,8 @@
           {
             "id": "s-mail2",
             "elementId": "e-MailHandler",
-            "x": 3960,
-            "y": 170,
+            "x": 1100,
+            "y": 861,
             "z": 30,
             "role": "step",
             "member": "run()",
@@ -434,8 +434,8 @@
           {
             "id": "s-mail3",
             "elementId": "e-MailSender",
-            "x": 4290,
-            "y": 170,
+            "x": 1430,
+            "y": 1018,
             "z": 32,
             "role": "step",
             "member": "run()",
@@ -444,8 +444,8 @@
           {
             "id": "o-mail",
             "elementId": "e-mail-state",
-            "x": 3290,
-            "y": 530,
+            "x": 430,
+            "y": 907,
             "z": 33,
             "role": "shared",
             "member": "pending : ConcurrentHashMap",
@@ -470,8 +470,8 @@
           {
             "id": "orders0",
             "threadId": "t-orders0",
-            "x": 420,
-            "y": 60,
+            "x": 3280,
+            "y": 277,
             "w": 300,
             "h": 430,
             "z": 5
@@ -479,8 +479,8 @@
           {
             "id": "orders1",
             "threadId": "t-orders1",
-            "x": 750,
-            "y": 60,
+            "x": 3610,
+            "y": 434,
             "w": 300,
             "h": 430,
             "z": 7
@@ -488,8 +488,8 @@
           {
             "id": "orders2",
             "threadId": "t-orders2",
-            "x": 1080,
-            "y": 60,
+            "x": 3940,
+            "y": 591,
             "w": 300,
             "h": 430,
             "z": 9
@@ -497,8 +497,8 @@
           {
             "id": "orders3",
             "threadId": "t-orders3",
-            "x": 1410,
-            "y": 60,
+            "x": 4270,
+            "y": 748,
             "w": 300,
             "h": 430,
             "z": 11
@@ -507,7 +507,7 @@
             "id": "billing0",
             "threadId": "t-billing0",
             "x": 1850,
-            "y": 60,
+            "y": 357,
             "w": 300,
             "h": 430,
             "z": 15
@@ -516,7 +516,7 @@
             "id": "billing1",
             "threadId": "t-billing1",
             "x": 2180,
-            "y": 60,
+            "y": 514,
             "w": 300,
             "h": 430,
             "z": 17
@@ -525,7 +525,7 @@
             "id": "billing2",
             "threadId": "t-billing2",
             "x": 2510,
-            "y": 60,
+            "y": 671,
             "w": 300,
             "h": 430,
             "z": 19
@@ -534,7 +534,7 @@
             "id": "billing3",
             "threadId": "t-billing3",
             "x": 2840,
-            "y": 60,
+            "y": 828,
             "w": 300,
             "h": 430,
             "z": 21
@@ -542,8 +542,8 @@
           {
             "id": "mail0",
             "threadId": "t-mail0",
-            "x": 3280,
-            "y": 60,
+            "x": 420,
+            "y": 437,
             "w": 300,
             "h": 430,
             "z": 25
@@ -551,8 +551,8 @@
           {
             "id": "mail1",
             "threadId": "t-mail1",
-            "x": 3610,
-            "y": 60,
+            "x": 750,
+            "y": 594,
             "w": 300,
             "h": 430,
             "z": 27
@@ -560,8 +560,8 @@
           {
             "id": "mail2",
             "threadId": "t-mail2",
-            "x": 3940,
-            "y": 60,
+            "x": 1080,
+            "y": 751,
             "w": 300,
             "h": 430,
             "z": 29
@@ -569,8 +569,8 @@
           {
             "id": "mail3",
             "threadId": "t-mail3",
-            "x": 4270,
-            "y": 60,
+            "x": 1410,
+            "y": 908,
             "w": 300,
             "h": 430,
             "z": 31
@@ -587,10 +587,10 @@
               "A",
               "B"
             ],
-            "x": 400,
-            "y": 0,
+            "x": 3260,
+            "y": 217,
             "w": 1330,
-            "h": 720,
+            "h": 1001,
             "z": 4
           },
           {
@@ -604,9 +604,9 @@
               "B"
             ],
             "x": 1830,
-            "y": 0,
+            "y": 297,
             "w": 1330,
-            "h": 720,
+            "h": 1001,
             "z": 14
           },
           {
@@ -619,10 +619,10 @@
               "A",
               "B"
             ],
-            "x": 3260,
-            "y": 0,
+            "x": 400,
+            "y": 377,
             "w": 1330,
-            "h": 720,
+            "h": 1001,
             "z": 24
           }
         ],

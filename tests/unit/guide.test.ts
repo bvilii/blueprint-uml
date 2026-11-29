@@ -31,7 +31,7 @@ describe('start tree', () => {
     const walk = (n: (typeof t)[number], d: number) => { flat.push([n.lane.id, d, n.how]); n.children.forEach(c => walk(c, d + 1)); };
     t.forEach(n => walk(n, 0));
     expect(flat).toEqual([
-      ['main', 0, ''], ['accept', 1, 'new Thread · new Thread'], ['reader', 2, 'per connection · startVirtualThread()'], ['writer', 3, 'starts its writer · startVirtualThread()'],
+      ['main', 0, ''], ['accept', 1, 'new Thread · new Thread'], ['reader', 2, 'per connection · startVirtualThread()'], ['writer', 2, 'and its writer · startVirtualThread()'],
     ]);
     expect(t[0].unknown).toBe(false);
   });

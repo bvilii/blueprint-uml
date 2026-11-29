@@ -14,8 +14,9 @@ const laneXs = (page: Page) => page.evaluate(() => Object.fromEntries([...docume
 /** clicks an arrow halfway along its line */
 async function clickEdge(page: Page, id: string): Promise<void> {
   const p = await page.evaluate(i => {
-    const path = document.querySelector<SVGPathElement>(`#world [data-edge="${i}"] .ed-line`)!;
-    const pt = path.getPointAtLength(path.getTotalLength() / 2).matrixTransform(path.getScreenCTM()!);
+    // an arrow, or the fork bar a spawn is drawn as (clicked near its far end, clear of the step)
+    const line = document.querySelector<SVGPathElement>(`#world [data-edge="${i}"] .ed-line`), path = line || document.querySelector<SVGPathElement>(`#world [data-edge="${i}"] .tb-bar`)!;
+    const pt = path.getPointAtLength(line ? path.getTotalLength() / 2 : path.getTotalLength() - 6).matrixTransform(path.getScreenCTM()!);
     return { x: pt.x, y: pt.y };
   }, id);
   await page.mouse.click(p.x, p.y);
@@ -35,11 +36,11 @@ test('start tree: who starts whom, how, and a click shows the lane', async ({ pa
   await openServer(page);
   const tree = page.locator('#startTree');
   await expect(tree).toBeVisible();
-  // main → accept loop → client reader → client writer, each one level deeper
+  // main → accept loop → client reader and client writer
   const names = await tree.locator('.st-node .st-name').allTextContents();
   expect(names).toEqual(['main', 'accept loop', 'client reader', 'client writer']);
   const depth = await tree.locator('.st-node').evaluateAll(bs => bs.map(b => getComputedStyle(b).getPropertyValue('--d').trim()));
-  expect(depth).toEqual(['0', '1', '2', '3']);
+  expect(depth).toEqual(['0', '1', '2', '2']);   // the accept loop starts both the reader and the writer
   await expect(tree).toContainText('started by new Thread');
   await expect(tree).toContainText('startVirtualThread()');
   // a click selects the lane and the other lanes fade (focus)
@@ -217,7 +218,8 @@ test('the legend lists only what the diagram uses; Show all lists everything', a
   await openServer(page);
   await page.click('#legendBtn');
   const lg = page.locator('#legend');
-  await expect(lg).toContainText('Spawn');
+  await expect(lg).toContainText('fork bar: these threads start here');
+  await expect(lg).toContainText('end bar: the thread ends here');
   await expect(lg).toContainText('Callback');
   await expect(lg).not.toContainText('invokeLater');   // the server has no Swing thread
   await expect(lg).not.toContainText('immutable');
