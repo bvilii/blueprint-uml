@@ -28,7 +28,7 @@ src/
   editor/             canvas interaction, inspector, menus, Java import dialog, projects and saving,
                       sidebar (projects / folders / diagrams), legend and diagram types, confirmation dialog
   java/               Java source reader and .zip reader; threads.ts finds thread hints, threadDraft.ts turns them into a draft diagram
-  export/             PNG/SVG and Mermaid/PlantUML
+  export/             PNG/SVG (Mermaid/PlantUML text is not in the menu any more)
   store/              browser storage and files
   styles/             design tokens and styles (unchanged from the single-file version), fonts
 scripts/add-csp.mjs     adds the Content-Security-Policy to the built file
@@ -44,7 +44,7 @@ A `.blueprint.json` file:
 ```jsonc
 {
   "format": "blueprint-project",
-  "schemaVersion": 11,                   // 1 = class diagrams only; 2 adds architecture; 3 adds threads; 4 adds sequence and state diagrams; 5 adds thread groups; 6 adds architecture kinds, icons, protocol and port; 7 adds links on notes, lanes, states, thread groups and participants; 8 adds callback hand-offs; 9 adds reader help (summary, start here, scenarios); 10 adds unplaced elements and packages; 11 draws thread diagrams as a tree
+  "schemaVersion": 12,                   // 1 = class diagrams only; 2 adds architecture; 3 adds threads; 4 adds sequence and state diagrams; 5 adds thread groups; 6 adds architecture kinds, icons, protocol and port; 7 adds links on notes, lanes, states, thread groups and participants; 8 adds callback hand-offs; 9 adds reader help (summary, start here, scenarios); 10 adds unplaced elements and packages; 11 draws thread diagrams as a tree; 12 lets a thread sit above the thread that starts it
   "savedAt": "2026-11-28T14:00:00.000Z",
   "app": "0.1.0",
   "project": {
@@ -55,30 +55,31 @@ A `.blueprint.json` file:
     "relations": [ { "id": "…", "type": "dep", "from": "<element>", "to": "<element>", "label": "", "fromMult": "", "toMult": "" } ],
     "threads": [],                       // thread types: { id, name, kind, color }
     "diagrams": [ {
-      "id": "…", "name": "Overview", "type": "class", "folderId": "<folder or null>",   // class | architecture | threads | sequence
+      "id": "…", "name": "Overview", "type": "class", "folderId": "<folder or null>",   // class | architecture | threads
       "view": { "x": 0, "y": 0, "k": 1 }, "settings": { "routing": "ortho", "showGroups": true },
       "nodes": [ { "id": "…", "elementId": "…", "x": 40, "y": 40, "z": 0 } ],
       "notes": [], "edges": [ { "id": "…", "relationId": "…", "z": 0 } ], "noteLinks": [], "groups": [],
-      "messages": [], "frames": [],        // sequence diagrams
       "tree": { "objects": [], "branches": [], "calls": [], "lines": [], "check": [] }   // thread diagrams (format 11)
     } ]
   }
 }
 ```
 
-Thread diagrams (format 11): `project.threads` holds thread types once per project (`name`, `kind`: platform / virtual / edt / pool, `color`). A thread diagram keeps a `tree`. Time runs left to right. `objects` are instances of project classes (`elementId`, `name`, `count` such as "1 per client", `color`, `helper`, `bornAt`: the call that creates it, `collapsed`). Each `branch` is one thread (`threadId`, `objectId`: the object whose lifetime frame it runs in, `end`: "end" with a `reason`, "exit", or null). Branches of one thread type share its name, kind and colour. `calls` are the boxes on a branch, in order (`branchId`, `objectId`, `method`, `via: "callback"`, `guard`: how a shared call is kept thread-safe, and `dx` / `dy` when moved by hand). `lines` join them: `start` (call to branch), `handoff` (call to call) and `stop` (call to branch), each with an optional `how`. `check` is the "To check" list from the Java import. Older thread diagrams (lanes, steps, thread groups) are not read: a file that has them gives a short error. An empty thread diagram from format 10 still opens.
+Thread diagrams (format 11): `project.threads` holds thread types once per project (`name`, `kind`: platform / virtual / edt / pool, `color`). A thread diagram keeps a `tree`. Time runs left to right. `objects` are instances of project classes (`elementId`, `name`, `count` such as "1 per client", `color`, `helper`, `bornAt`: the call that creates it, `collapsed`). Each `branch` is one thread (`threadId`, `objectId`: the object whose lifetime frame it runs in, `end`: "end" with a `reason`, "exit", or null). Branches of one thread type share its name, kind and colour. `calls` are the boxes on a branch, in order (`branchId`, `objectId`, `method`, `via: "callback"`, `guard`: how a shared call is kept thread-safe, and `dx` when moved by hand along its line; an old `dy` is ignored). `lines` join them: `start` (call to branch), `handoff` (call to call) and `stop` (call to branch), each with an optional `how`. `check` is the "To check" list from the Java import. Older thread diagrams (lanes, steps, thread groups) are not read: a file that has them gives a short error. An empty thread diagram from format 10 still opens.
 
-Sequence and state diagrams (format 4): a sequence diagram has `participants` (`kind`: element / thread / external, `ref` to a project element or thread type, so renames show everywhere) and `messages`, its rows from top to bottom: `msg` (`sync` / `async` / `return`, `from`, `to`, `label`), `note` (`over` one or two participants), and frame markers `begin` (`alt` / `loop` / `opt` with a `guard`), `else` and `end`. Activation bars are worked out when drawing (`src/core/sequence.ts`). A state diagram has `states` (`state`, `initial`, `final`) and `transition` links.
+Format 12: a branch may have `side: "above"`. That thread, with what it starts, sits over the thread that starts it; without it, it sits below. A file is saved as 12 only when a branch uses it. In the lane order (`startTreeOrder`) each subtree stays one block, and two lanes of different families (neither parent and child nor siblings) get extra room (`TL.SEP`), so threads above one lane never touch threads below the next. A hand-off or stop line may also have `fromSide: "right"` (it leaves the right side of its box) and a hand-off `toSide: "top" | "bottom"` (it comes into the top or bottom of its target), and `fromAt` / `toAt` (0..1, where along that side); a file is saved as 12 when one does.
+
+Sequence and state diagrams (format 4) were removed. When a file is read, diagrams of those types are left out, and links that pointed at them are dropped. Older copies of the app still open the files we write.
 
 Thread trees are laid out by `src/core/threadTreeLayout.ts`: lanes follow the start tree (Main first, each object's frame one block, frames nest), calls sit on a shared column grid, and lines run in their own tracks between lanes and columns. The layout is deterministic. `src/core/threadTreeCheck.ts` checks the result for overlaps (the unit tests require none on the examples), `src/core/threadTreeInfo.ts` answers questions about the tree (order, frames, warnings) and `src/core/renderTree.ts` draws it. `src/core/threadRoute.ts` holds the shared track and label helpers.
 
 Format 6: architecture elements may have `icon` (one of the built-in names in `src/core/elementIcons.ts`) and the kinds `system` and `queue`; architecture relations may have `protocol` and `port`. Architecture diagrams are routed like thread diagrams (around boxes, labels placed without overlap).
 
-One model, many views (Phase 5): a diagram node points at a project element (`elementId`) and an arrow at a relation (`relationId`); several diagrams may point at the same ones, so a rename or an edit shows everywhere. In the editor, boxes and arrows carry these ids; pasting into another diagram keeps them (another view), pasting or duplicating within one diagram makes a copy. `src/model/usage.ts` answers where an element appears and what can be placed. Boxes, notes, states and participants may have `linkTo`, a diagram of the same project (links to missing diagrams are dropped when a file is opened).
+One model, many views (Phase 5): a diagram node points at a project element (`elementId`) and an arrow at a relation (`relationId`); several diagrams may point at the same ones, so a rename or an edit shows everywhere. In the editor, boxes and arrows carry these ids; pasting into another diagram keeps them (another view), pasting or duplicating within one diagram makes a copy. `src/model/usage.ts` answers where an element appears and what can be placed. Boxes and notes may have `linkTo`, a diagram of the same project (links to missing diagrams are dropped when a file is opened).
 
-Format 9 (help for a first-time reader): a diagram may have `summary` (the "What this shows" line above the canvas, also written as a comment on top of Mermaid and PlantUML exports), `startHere` (the id of one box or call, drawn with a "Start here" pill) and `scenarios` (`id`, `name`, `steps`: `ref` to a box, arrow, call, thread line or sequence message, and `text`); the player steps through them and skips steps whose item is gone (`src/core/scenario.ts`). Mermaid and PlantUML leave out scenarios, lifetime frames, where each object is born and the Start here marker; the export menu says so.
+Format 9 (help for a first-time reader): a diagram may have `summary` (the "What this shows" line above the canvas), `startHere` (the id of one box or call, drawn with a "Start here" pill) and `scenarios` (`id`, `name`, `steps`: `ref` to a box, arrow, call or thread line, and `text`); the player steps through them and skips steps whose item is gone (`src/core/scenario.ts`).
 
-The guide (`src/editor/guide.ts`): the summary input, the Scenarios menu, the scenario editor and player (arrow keys, Escape), the project overview (a card per diagram with its summary and the diagrams it opens and is opened from; shown when a project opens unless turned off) and hover help on `[data-help]` items. The legend lists only what the current diagram uses, with "Show all" for everything.
+The guide (`src/editor/guide.ts`): the summary input, the Scenarios menu, the scenario editor and player (arrow keys, Escape) and hover help on `[data-help]` items. The legend lists only what the current diagram uses, with "Show all" for everything.
 
 Thread hints (Java import option, off by default): `src/java/threads.ts` reads the imported sources for thread starts (`new Thread`, `Thread.ofVirtual()`/`ofPlatform()`, `startVirtualThread`, executor `submit`/`execute`, `main`, `SwingUtilities.invokeLater`), queues, `volatile` / concurrent / `synchronized` fields, callbacks and stops (`interrupt()`, `cancel`, `close()`), and `src/java/threadDraft.ts` turns them into a draft thread tree. It only adds threads for thread starts it finds in the code; everything it is unsure of goes into the diagram's "To check" list, shown in the inspector. It runs in the page like the rest of the import.
 
