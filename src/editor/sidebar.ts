@@ -1,5 +1,5 @@
 import { esc } from '../core/vocab';
-import { CREATABLE_TYPES, TYPE_INFO, folderAndDescendants, folderPath, type Outline } from '../model/tree';
+import { TYPE_INFO, folderAndDescendants, folderPath, type Outline } from '../model/tree';
 import type { DiagramType, Project } from '../model/types';
 import { prefs } from '../store/kv';
 import { applyView, hooks } from './canvas';
@@ -61,6 +61,24 @@ function children(pid: string, o: Outline, folderId: string | null, level: numbe
     e.style.paddingLeft = indent(level) + 22 + 'px'; out.push(e);
   }
   return out;
+}
+
+/** the open project's diagrams in sidebar order (folders first, by name), folded folders included */
+function diagramOrder(o: Outline, folderId: string | null): string[] {
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  const out: string[] = [];
+  for (const f of o.folders.filter(x => x.parentId === folderId).sort(byName)) out.push(...diagramOrder(o, f.id));
+  out.push(...o.diagrams.filter(d => d.folderId === folderId).sort(byName).map(d => d.id));
+  return out;
+}
+
+/** opens the previous (-1) or next (1) diagram of the open project; it stops at the ends */
+export function stepDiagram(dir: number): void {
+  const p = session.currentProject(), o = session.outlineFor(p.id);
+  if (!o || !S.doc) return;
+  const ids = diagramOrder(o, null), i = ids.indexOf(S.doc.id), next = ids[i + dir];
+  if (i < 0 || !next) return;
+  void session.openDiagramAt(p.id, next);
 }
 
 const indent = (level: number) => 4 + (level - 1) * 14;
@@ -205,13 +223,11 @@ function rowMenu(row: HTMLElement, at?: { x: number; y: number }): void {
       <button class="mi" data-a="rename">${ICONS.rename}Rename<small>F2</small></button>
       <button class="mi" data-a="dup">${I.dup}Duplicate</button>
       <button class="mi" data-a="move">${ICONS.move}Move to…</button>
-      <button class="mi" data-a="type">${ICONS.type}Change type…</button>
       <div class="msep"></div>
       <button class="mi danger" data-a="del">${I.del}<span>Delete diagram…</span></button>`;
   }
   showMenu(anchor, html, a => {
     if (a === 'move') { moveMenu(info, anchor); return; }
-    if (a === 'type') { void typeMenu(info, anchor); return; }
     closeMenus();
     if (a.startsWith('new:')) void newDiagramIn(info.pid, where, a.slice(4) as DiagramType);
     else if (a === 'folder') void newFolderIn(info.pid, where);
@@ -245,17 +261,6 @@ function moveMenu(info: RowInfo, anchor: HTMLElement | { x: number; y: number })
     closeMenus();
     const to = a.slice(3) || null;
     void move(info, to);
-  });
-}
-
-async function typeMenu(info: RowInfo, anchor: HTMLElement | { x: number; y: number }): Promise<void> {
-  const d = await session.diagramInfo(info.pid, info.id); if (!d) return;
-  showMenu(anchor, `<div class="mh">Diagram type</div>${CREATABLE_TYPES.map(t => {
-    const on = t === d.type, off = !on && !d.canChange;
-    return `<button class="mi${on ? ' on' : ''}" data-a="t:${t}"${off || on ? ' disabled' : ''}>${TYPE_ICONS[t]}<span class="nm">${TYPE_INFO[t].label}</span></button>`;
-  }).join('')}${d.canChange ? '' : `<p class="mh" style="text-transform:none;letter-spacing:0;max-width:240px;line-height:1.4">The type can change while the diagram holds only notes and groups.</p>`}`, async a => {
-    closeMenus();
-    if (await session.setType(info.pid, info.id, a.slice(2) as DiagramType)) renderTree();
   });
 }
 
@@ -342,8 +347,13 @@ export function initSidebar(): void {
     const parentRow = () => info.kind === 'project' ? null : rowEl(info.parent ? keyOf('folder', info.pid, info.parent) : keyOf('project', info.pid, info.pid));
     let handled = true;
     switch (ev.key) {
-      case 'ArrowDown': setFocus(all[i + 1] || row); break;
-      case 'ArrowUp': setFocus(all[i - 1] || row); break;
+      case 'ArrowDown': case 'ArrowUp': {
+        // moving onto a diagram of the open project opens it
+        const to = all[i + (ev.key === 'ArrowDown' ? 1 : -1)] || row, toInfo = infoOf(to);
+        setFocus(to);
+        if (to !== row && toInfo?.kind === 'diagram' && toInfo.pid === session.currentProject().id) void session.openDiagramAt(toInfo.pid, toInfo.id);
+        break;
+      }
       case 'Home': setFocus(all[0]); break;
       case 'End': setFocus(all[all.length - 1]); break;
       case 'ArrowRight': if (expanded === 'false') toggle(info, true); else if (expanded === 'true') setFocus(all[i + 1]); break;

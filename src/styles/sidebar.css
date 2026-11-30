@@ -48,16 +48,12 @@ body.side-off .side, body.zen .side{display:none}
 body:not([data-dtype="class"]) .only-class{display:none!important}
 body:not([data-dtype="architecture"]) .only-arch{display:none!important}
 body:not([data-dtype="threads"]) .only-threads{display:none!important}
-body[data-dtype="threads"] .not-threads{display:none!important}
-body:not([data-dtype="sequence"]) .only-seq{display:none!important}
+body[data-dtype="threads"] .not-threads, body[data-dtype="threads"] .only-lines, body[data-dtype="threads"] #groupToggle{display:none!important}
 body:not([data-dtype="class"]):not([data-dtype="architecture"]) .only-model{display:none!important}
 .menu .mfilter{width:100%;height:30px;margin:2px 0 4px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--node);color:var(--ink);font-size:13px;outline:none}
 .menu .mfilter:focus{border-color:var(--accent)}
-body:not([data-dtype="state"]) .only-state{display:none!important}
-body[data-dtype="sequence"] #routeBtn, body[data-dtype="sequence"] #groupBtn, body[data-dtype="sequence"] #groupToggle{display:none!important}
-body:not([data-dtype="class"]):not([data-dtype="architecture"]):not([data-dtype="state"]):not([data-dtype="threads"]) .only-layout{display:none!important}
+body:not([data-dtype="class"]):not([data-dtype="architecture"]):not([data-dtype="threads"]) .only-layout{display:none!important}
 body[data-dtype] .only-later{display:none!important}
-#tools .fk{font:600 12px var(--f-mono);padding:1px 6px;border:1.2px solid var(--muted);border-radius:4px;color:var(--ink)}
 .tic{color:var(--muted)}
 .aic{width:16px;height:16px;display:inline-flex;flex:none}
 .aic svg{width:16px;height:16px}
@@ -109,7 +105,6 @@ body[data-dtype] .only-later{display:none!important}
 .legend .lg-dot{width:9px;height:9px;border-radius:50%;display:inline-block}
 .legend .li.arch > span:last-child{min-width:0;flex:1}
 .legend .li small{white-space:normal;text-align:right}
-.legend .lg-fk{font:600 11px var(--f-mono);padding:0 5px;border:1.2px solid var(--muted);border-radius:4px;margin:0 8px 0 4px;flex:none}
 .seg.seg-arch{grid-template-columns:repeat(4,1fr)}
 .icons{display:grid;grid-template-columns:repeat(6,1fr);gap:3px;background:var(--panel-2);padding:3px;border-radius:8px}
 .icons button{height:30px;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;font-size:11.5px;display:grid;place-items:center}
@@ -120,14 +115,12 @@ body[data-dtype] .only-later{display:none!important}
 @media (max-width:2200px){body[data-dtype="architecture"] .tools .only-arch .lbl{display:none}body[data-dtype="architecture"] .tools .only-arch{padding:0 8px}}
 .nav{display:inline-flex;gap:0}.nav .btn{width:28px;padding:0;justify-content:center}@media (max-width:560px){.nav{display:none}}
 .insp .model{display:flex;flex-direction:column;gap:12px;padding-top:4px;border-top:1px solid var(--line)}
-.usage{display:flex;flex-wrap:wrap;gap:5px}
-.chipbtn{height:26px;padding:0 9px;border:1px solid var(--line);border-radius:13px;background:var(--node);font-size:12px;cursor:pointer;color:var(--accent)}
-.chipbtn:hover{background:var(--accent-soft)}
-.linkrow{display:flex;gap:6px}.linkrow select{flex:1;min-width:0}
 .insp .offer{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:8px;background:var(--accent-soft)}
 .insp .offer p{margin:0;font-size:13px;line-height:1.45}
 .insp .offer .row{display:flex;gap:8px;flex-wrap:nowrap}
 .insp .offer .btn,.insp .row .btn{white-space:nowrap;flex:none}
+.insp .row{flex:none;height:auto;min-height:30px;cursor:default;padding-right:0;border-radius:0}
+.insp .row:hover{background:none}
 .sheet.report .rlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13.5px}
 .sheet.report .rlist li{display:flex;align-items:center;gap:8px}
 .sheet.report .rlist li.ok svg{color:var(--v-pub)}
@@ -144,4 +137,3 @@ body[data-dtype] .only-later{display:none!important}
 .sheet.choice .pickrow.head span{font-weight:600;font-size:12px;color:var(--muted)}
 .sheet.choice .pick{display:flex;gap:6px;align-items:center;min-width:0}
 .sheet.choice .pick code{font:12px var(--f-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.shared-mark{font-weight:400;color:var(--muted);margin-left:4px}

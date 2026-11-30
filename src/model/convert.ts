@@ -14,7 +14,6 @@ export function toDoc(project: Project, diagram: Diagram): Doc {
   const placed: [number, RNode][] = [];
   const threads = new Map(project.threads.map(t => [t.id, t]));
   const tags = diagram.type === 'class' ? threadTags(project) : null;
-  diagram.states.forEach((st, i) => placed.push([st.z ?? i, { id: st.id, kind: st.kind, name: st.name, x: st.x, y: st.y, ...(st.linkTo ? { linkTo: st.linkTo } : {}) }]));
   for (const n of diagram.nodes) {
     const e = el.get(n.elementId);
     if (!e) continue;
@@ -54,12 +53,6 @@ export function toDoc(project: Project, diagram: Diagram): Doc {
     if (l.toAnchor) e.toAnchor = { ...l.toAnchor };
     drawn.push([l.z ?? drawn.length, e]);
   }
-  for (const l of diagram.links) {
-    const e: REdge = { id: l.id, type: l.type, from: l.from, to: l.to, label: l.label, fromMult: '', toMult: '' };
-    if (l.fromAnchor) e.fromAnchor = { ...l.fromAnchor };
-    if (l.toAnchor) e.toAnchor = { ...l.toAnchor };
-    drawn.push([l.z ?? drawn.length, e]);
-  }
   const edges = byZ(drawn);
   const doc: Doc = {
     id: diagram.id, name: diagram.name, nodes, edges,
@@ -80,18 +73,6 @@ export function toDoc(project: Project, diagram: Diagram): Doc {
       calls: t.calls.map(c => ({ ...c, ...(c.guard ? { guard: [...c.guard] } : {}) })),
       lines: t.lines.map(l => ({ ...l })),
       ...(t.check?.length ? { check: [...t.check] } : {}),
-    };
-  }
-  if (diagram.type === 'sequence' || diagram.participants.length || diagram.messages.length) {
-    // participants show their element's or thread's current name, so renames elsewhere show here
-    const KIND_WORD: Record<string, string> = { platform: 'platform thread', virtual: 'virtual thread', edt: 'Swing EDT', pool: 'thread pool' };
-    doc.seq = {
-      participants: diagram.participants.map(p => {
-        if (p.kind === 'element') { const e = el.get(p.ref || ''); return { ...p, name: e?.name ?? p.name, sub: e ? e.kind : 'class', color: null }; }
-        if (p.kind === 'thread') { const t = threads.get(p.ref || ''); return { ...p, name: t?.name ?? p.name, sub: t ? KIND_WORD[t.kind] : 'thread', color: t?.color ?? null }; }
-        return { ...p, sub: 'external', color: null };
-      }),
-      rows: JSON.parse(JSON.stringify(diagram.messages)),
     };
   }
   return doc;
@@ -119,14 +100,10 @@ export function fromDoc(project: Project, doc: Doc): void {
   if (doc.startHere) diagram.startHere = doc.startHere; else delete diagram.startHere;
   if (doc.scenarios?.length) diagram.scenarios = JSON.parse(JSON.stringify(doc.scenarios)); else delete diagram.scenarios;
 
-  diagram.nodes = []; diagram.notes = []; diagram.edges = []; diagram.noteLinks = []; diagram.links = []; diagram.states = [];
+  diagram.nodes = []; diagram.notes = []; diagram.edges = []; diagram.noteLinks = [];
   const elementOfNode = new Map<string, string>();
   const threads = new Map(project.threads.map(t => [t.id, t]));
   doc.nodes.forEach((n, z) => {
-    if (n.kind === 'state' || n.kind === 'initial' || n.kind === 'final') {
-      diagram.states.push({ id: n.id, kind: n.kind, name: n.name || '', x: n.x, y: n.y, z, ...(n.linkTo ? { linkTo: n.linkTo } : {}) });
-      return;
-    }
     if (n.kind === 'note') {
       const t: Diagram['notes'][number] = { id: n.id, text: n.text || '', x: n.x, y: n.y, z };
       if (n.w != null) t.w = n.w;
@@ -160,13 +137,6 @@ export function fromDoc(project: Project, doc: Doc): void {
     diagram.nodes.push(dn);
   });
   doc.edges.forEach((e, z) => {
-    if (e.type === 'transition') {
-      const l: Diagram['links'][number] = { id: e.id, type: 'transition', from: e.from, to: e.to, label: e.label || '', z };
-      if (e.fromAnchor) l.fromAnchor = { ...e.fromAnchor };
-      if (e.toAnchor) l.toAnchor = { ...e.toAnchor };
-      diagram.links.push(l);
-      return;
-    }
     if (e.type === 'note') {
       const l: Diagram['noteLinks'][number] = { id: e.id, from: e.from, to: e.to, z };
       if (e.fromAnchor) l.fromAnchor = { ...e.fromAnchor };
@@ -205,20 +175,6 @@ export function fromDoc(project: Project, doc: Doc): void {
   const i = project.diagrams.findIndex(d => d.id === doc.id);
   if (i >= 0) project.diagrams[i] = diagram; else project.diagrams.push(diagram);
   project.elements = [...elements.values()];
-  if (doc.seq) {
-    // a participant points at an element (made here if it is new) or a thread type; otherwise it is just a name
-    diagram.participants = doc.seq.participants.map(p => {
-      if (p.kind === 'element') {
-        let e = p.ref ? elements.get(p.ref) : undefined;
-        if (!e) { e = { id: p.ref || uid(), kind: 'class', name: p.name || 'Participant', attrs: [], methods: [] }; elements.set(e.id, e); }
-        return { id: p.id, kind: 'element' as const, ref: e.id, name: '' };
-      }
-      if (p.kind === 'thread' && p.ref && threads.has(p.ref)) return { id: p.id, kind: 'thread' as const, ref: p.ref, name: '' };
-      return { id: p.id, kind: 'external' as const, ref: null, name: p.name || 'Participant' };
-    });
-    diagram.messages = JSON.parse(JSON.stringify(doc.seq.rows));
-    project.elements = [...elements.values()];   // participants may have made new elements
-  }
   if (doc.tree) {
     // an object points at a class (made here if it is new); a branch at a thread type, stored once per project
     const t = doc.tree;
@@ -256,13 +212,13 @@ const byZ = <T>(list: [number, T][]): T[] => list.map((p, i) => [p[0], i, p[1]] 
 
 /** The names new boxes get: an element with one of these, nothing in it and no relation is just a blank box. */
 export const DEFAULT_NAMES = new Set(['NewClass', 'NewInterface', 'AbstractClass', 'NewEnum', 'NewRecord', 'Component', 'Service', 'Database', 'External system',
-  'User', 'Server', 'My system', 'Queue', 'MyClass', 'SharedObject', 'Participant', 'Container', 'Person', 'System', 'Node', 'Machine']);
+  'User', 'Server', 'My system', 'Queue', 'MyClass', 'SharedObject', 'Container', 'Person', 'System', 'Node', 'Machine']);
 const baseName = (name: string) => name.trim().replace(/\s*\d+$/, '');
 export const isDefaultName = (name: string): boolean => !name.trim() || DEFAULT_NAMES.has(baseName(name));
 
-/** Elements that are placed on a diagram (as a box or a sequence participant). */
+/** Elements that are placed on a diagram (as a box or a thread tree object). */
 export function placedElements(project: Project): Set<string> {
-  return new Set([...project.diagrams.flatMap(d => d.nodes.map(n => n.elementId)), ...project.diagrams.flatMap(d => d.participants.filter(p => p.kind === 'element').map(p => p.ref!)),
+  return new Set([...project.diagrams.flatMap(d => d.nodes.map(n => n.elementId)),
     ...project.diagrams.flatMap(d => (d.tree?.objects || []).map(o => o.elementId))]);
 }
 
@@ -277,8 +233,7 @@ export function collectGarbage(project: Project): void {
   project.elements = project.elements.filter(e => usedEl.has(e.id) || !blank(e));
   const kept = new Set(project.elements.map(e => e.id));
   project.relations = project.relations.filter(r => kept.has(r.from) && kept.has(r.to));
-  const usedThreads = new Set([...project.diagrams.flatMap(d => d.participants.filter(p => p.kind === 'thread').map(p => p.ref!)),
-    ...project.diagrams.flatMap(d => (d.tree?.branches || []).map(b => b.threadId))]);
+  const usedThreads = new Set(project.diagrams.flatMap(d => (d.tree?.branches || []).map(b => b.threadId)));
   project.threads = project.threads.filter(t => usedThreads.has(t.id));
 }
 
@@ -324,7 +279,7 @@ export function blankDiagram(id: string, name: string): Diagram {
   return {
     id, name, type: 'class', folderId: null, updated: Date.now(), view: null,
     settings: { routing: 'ortho', showGroups: true },
-    nodes: [], notes: [], edges: [], noteLinks: [], groups: [], links: [], participants: [], messages: [], states: [], frames: [],
+    nodes: [], notes: [], edges: [], noteLinks: [], groups: [],
   };
 }
 

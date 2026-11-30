@@ -11,12 +11,11 @@ import { closeImport, importHooks, importOpen, initImport } from './editor/impor
 import { closeMenus, initMenus, toggleZen, updateEdgeBtn, updateGroupToggle, updateRouteBtn } from './editor/menus';
 import { initPointer, ui } from './editor/pointer';
 import * as session from './editor/session';
-import { initSidebar } from './editor/sidebar';
-import { addFrame, addNote, addParticipant, deleteSeq, initSeq } from './editor/seq';
-import { seqHooks, treeHooks } from './editor/canvas';
-import { addBranch, addObject, deleteTree, initThreadEdit } from './editor/threadEdit';
+import { initSidebar, stepDiagram } from './editor/sidebar';
+import { treeHooks } from './editor/canvas';
+import { dropTree, deleteTree, initThreadEdit } from './editor/threadEdit';
 import { applyType, initLegend } from './editor/legend';
-import { afterRender, guideHooks, initGuide, projectOpened } from './editor/guide';
+import { afterRender, initGuide } from './editor/guide';
 import { S, initRefs } from './editor/state';
 import * as linking from './editor/linking';
 import { SVG_CSS } from './core/render';
@@ -34,12 +33,10 @@ const em = prefs.get('edge'); if (em && em in ETYPES && em !== 'note') S.edgeMod
 
 initRefs();
 Object.assign(hooks, {
-  allElements: () => session.currentProject().elements.map(e => ({ id: e.id, name: e.name, kind: e.kind })),
-  threads: () => session.currentProject().threads.map(t => ({ id: t.id, name: t.name, color: t.color })),
   elements: () => session.currentProject().elements.filter(e => (CLASS_KINDS as string[]).includes(e.kind)).map(e => ({ id: e.id, name: e.name })),
   buildInspector, scheduleSave: session.scheduleSave, updateRouteBtn, updateEdgeBtn, updateGroupToggle, persistView: session.persistViewSoon,
 });
-Object.assign(ui, { closeMenus, closeImport, importOpen, toggleZen, saveToFile: () => void session.saveToFile() });
+Object.assign(ui, { closeMenus, closeImport, importOpen, toggleZen, saveToFile: () => void session.saveToFile(), stepDiagram });
 Object.assign(importHooks, { openNewDiagram: session.addDiagramFromDoc, openJsonFile: session.openJsonFile, addDraft: session.addDraftDiagram, open: (id: string) => session.openDiagram(id) });
 
 initPointer();
@@ -47,14 +44,11 @@ initInspector();
 initImport();
 initMenus();
 initSidebar();
-initSeq();
 initThreadEdit();
-Object.assign(treeHooks, { add: (k: string) => (k === 'tobject' ? addObject() : k === 'thread' || k === 'lane' ? addBranch() : undefined), del: deleteTree });
-Object.assign(seqHooks, { add: (k: string) => (k === 'participant' ? addParticipant() : k === 'note' ? addNote() : addFrame(k as 'alt')), del: deleteSeq });
+Object.assign(treeHooks, { add: (k: string, at?: { x: number; y: number }) => dropTree(k, at), del: deleteTree });
 initLegend();
 session.treeHooks.applyType = applyType;
-session.treeHooks.projectOpened = () => { projectOpened(); linking.syncDupBar(); };
-Object.assign(guideHooks, { project: () => session.currentProject(), openDiagram: (id: string) => void session.openDiagram(id) });
+session.treeHooks.projectOpened = () => { linking.syncDupBar(); };
 hooks.afterRender = () => { afterRender(); linking.syncDetails(); };
 initGuide();
 // Phase 5: links between diagrams, back and forward

@@ -23,10 +23,6 @@ export const hooks = {
   persistView: (): void => {},
   /** the project's classes, for picking the class of a step or shared object */
   elements: (): { id: string; name: string }[] => [],
-  /** every element (classes and architecture boxes) and the thread types, for sequence participants */
-  allElements: (): { id: string; name: string; kind: string }[] => [],
-  threads: (): { id: string; name: string; color: string }[] => [],
-  seqInspector: (): void => {},
   treeInspector: (): void => {},
   /** Phase 5: the project's model, for placing existing elements, "appears on" lists and links */
   project: (): import('../model/types').Project | null => null,
@@ -73,7 +69,7 @@ export function renderNow(): void {
   S.ends = ctx.ends!;
   applyView();
   hooks.afterRender();
-  $('#empty').hidden = d.nodes.length > 0 || visibleGroups(d).length > 0 || !!d.seq?.participants.length || !!d.tree?.calls.length;
+  $('#empty').hidden = d.nodes.length > 0 || visibleGroups(d).length > 0 || !!d.tree?.calls.length;
   hooks.updateGroupToggle();
   ($('#undoBtn') as HTMLButtonElement).disabled = !S.undo.length;
   ($('#redoBtn') as HTMLButtonElement).disabled = !S.redo.length;
@@ -89,7 +85,7 @@ export function boxLinks(): Map<string, BoxLinks> {
   for (const n of d.nodes) if (n.elementId && n.name?.trim()) { const k = nameKey({ kind: n.kind, name: n.name, package: n.package }); keys.set(k, (keys.get(k) || new Set()).add(n.elementId)); }
   for (const e of p.elements) { if (!e.name.trim() || d.nodes.some(n => n.elementId === e.id)) continue; const k = nameKey(e); if (keys.has(k)) keys.get(k)!.add(e.id); }
   for (const n of d.nodes) {
-    if (!n.elementId || n.kind === 'note' || n.kind === 'state' || n.kind === 'initial' || n.kind === 'final') continue;
+    if (!n.elementId || n.kind === 'note') continue;
     const c = linkCounts(p, n.elementId, d.id);
     const shared = elementUsage(p, n.elementId).some(u => u.diagramId !== d.id);
     const dup = !!n.name?.trim() && (keys.get(nameKey({ kind: n.kind, name: n.name, package: n.package }))?.size || 0) > 1;
@@ -111,9 +107,9 @@ export function applyView(): void {
 }
 
 /* ---------- history ---------- */
-export const snap = (): string => { const d = doc(); return JSON.stringify({ nodes: d.nodes, edges: d.edges, groups: d.groups || [], routing: d.routing, seq: d.seq, summary: d.summary ?? null, startHere: d.startHere ?? null, scenarios: d.scenarios ?? null, tree: d.tree ?? null }); };
+export const snap = (): string => { const d = doc(); return JSON.stringify({ nodes: d.nodes, edges: d.edges, groups: d.groups || [], routing: d.routing, summary: d.summary ?? null, startHere: d.startHere ?? null, scenarios: d.scenarios ?? null, tree: d.tree ?? null }); };
 export function pushUndo(s?: string): void { S.undo.push(s || snap()); if (S.undo.length > 150) S.undo.shift(); S.redo = []; }
-function restore(s: string): void { const o = JSON.parse(s), d = doc(); d.nodes = o.nodes; d.edges = o.edges; d.groups = o.groups || []; d.routing = o.routing || d.routing; if (o.seq) d.seq = o.seq;
+function restore(s: string): void { const o = JSON.parse(s), d = doc(); d.nodes = o.nodes; d.edges = o.edges; d.groups = o.groups || []; d.routing = o.routing || d.routing;
   if (o.tree) d.tree = o.tree;
   for (const k of ['summary', 'startHere', 'scenarios'] as const) { if (o[k] == null) delete d[k]; else (d as unknown as Record<string, unknown>)[k] = o[k]; }
 }
@@ -177,7 +173,6 @@ function newName(base: string, kind: string): string {
   return p ? freshDefaultName(p, base, kind, doc().nodes.filter(o => o.name).map(o => o.name!)) : base;
 }
 export function addNode(kind: RNode['kind'], at?: [number, number]): RNode | null {
-  if (doc().type === 'sequence') { seqAdd(kind as string); return null; }
   if (doc().type === 'threads') { treeHooks.add(kind as string); return null; }
   pushUndo();
   const p = at || centerWorld();
@@ -186,7 +181,6 @@ export function addNode(kind: RNode['kind'], at?: [number, number]): RNode | nul
     component: 'Component', container: 'Service', database: 'Database', external: 'External system', person: 'User', machine: 'Server', system: 'My system', queue: 'Queue',
   };
   const n: RNode = kind === 'note' ? { id: uid(), kind, text: 'Note', w: 180, x: 0, y: 0 } :
-    kind === 'state' || kind === 'initial' || kind === 'final' ? { id: uid(), kind, name: kind === 'state' ? 'State' : '', x: 0, y: 0 } :
     isArchKind(kind) ? { id: uid(), kind, name: newName(names[kind], kind), tech: '', description: '', x: 0, y: 0 } :
     { id: uid(), kind, name: newName(names[kind], kind), attrs: kind === 'enum' ? ['FIRST', 'SECOND'] : kind === 'record' ? ['- id: long'] : [], methods: [], x: 0, y: 0 };
   const g = nodeGeom(n);
@@ -270,13 +264,9 @@ export function centerOn(id: string): void {
   applyView(); hooks.persistView();
 }
 
-/** the sequence editor plugs in its own adding and deleting */
-export const seqHooks = { add: (_k: string): void => {}, del: (): void => {} };
-const seqAdd = (k: string) => seqHooks.add(k);
-/** and so does the thread tree editor */
-export const treeHooks = { add: (_k: string): void => {}, del: (): void => {} };
+/** the thread tree editor plugs in its own adding and deleting */
+export const treeHooks = { add: (_k: string, _at?: { x: number; y: number }): void => {}, del: (): void => {} };
 export function deleteSelection(): void {
-  if (doc().type === 'sequence') { seqHooks.del(); return; }
   if (doc().type === 'threads') { treeHooks.del(); return; }
   const { selN, selE, selG } = S;
   if (!selN.size && !selE.size && !selG.size) return;

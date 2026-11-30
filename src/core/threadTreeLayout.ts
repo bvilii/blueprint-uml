@@ -20,7 +20,8 @@ export const TL = {
   PX: 10,           // inside a box, left and right
   BOX_MIN: 96,
   COLGAP: 52,       // between columns
-  GAP_MIN: 34,      // between lanes
+  GAP_MIN: 60,      // between lanes
+  SEP: 26,          // more between lanes of two different families (neither parent and child nor siblings)
   TRACK: 10,        // a track for a line without a label
   TRACK_L: 22,      // a track whose line has a label
   HEAD_H: 24,       // a frame's header row
@@ -42,7 +43,8 @@ export const SWING_TEXT = 'started by Swing';
 export interface TText extends LabelRect { text: string; font: string; cls: string; /** what it belongs to, for the checker */ owner: string }
 export interface TChip { text: string; x: number; w: number; cls: string }
 export interface TBox { id: string; branchId: string; objectId: string; x: number; y: number; w: number; h: number; color: GroupColor;
-  method: string; obj: string; chips: TChip[]; foreign: boolean; shared: boolean; callback: boolean; guarded: boolean }
+  method: string; obj: string; chips: TChip[]; foreign: boolean;
+  /** its column's x, and the leftmost x it may move to */ gx: number; minX: number }
 export interface TLane { branchId: string; index: number; y: number; top: number; bottom: number; x1: number; x2: number; color: GroupColor;
   end: 'bar' | 'exit' | 'open' | 'close'; barX: number | null }
 export interface TFrame { objectId: string; x: number; y: number; w: number; h: number; color: GroupColor; title: string; closeX: number;
@@ -69,7 +71,7 @@ const ownFrame = (ix: TreeIndex, branchId: string): string | null => { const o =
  * - a frame's close bar after everything inside it; a frame's calls after the call that creates the object;
  * - nothing sits in the column of a start arc on the lanes the arc goes past (it would be crossed).
  */
-export function solveColumns(t: DocTree, ix: TreeIndex, lanes: string[]): Columns {
+export function solveColumns(t: DocTree, ix: TreeIndex, lanes: string[], lines = t.lines): Columns {
   const call = new Map(t.calls.map(c => [c.id, 0]));
   const end = new Map<string, number>(), close = new Map<string, number>();
   for (const b of t.branches) if (b.end === 'end' && !ownFrame(ix, b.id)) end.set(b.id, 0);
@@ -108,7 +110,7 @@ export function solveColumns(t: DocTree, ix: TreeIndex, lanes: string[]): Column
       const ek = endKey(b.id);
       if (ek) atLeast(ek[0], ek[1], prev + 1);
     }
-    for (const l of t.lines) {
+    for (const l of lines) {
       const s = call.get(l.from); if (s == null) continue;
       if (l.type === 'handoff' && call.has(l.to)) atLeast(call, l.to, s + 1);
       if (l.type === 'stop') { const ek = endKey(l.to); if (ek) atLeast(ek[0], ek[1], s + 1); }
@@ -139,6 +141,8 @@ export function solveColumns(t: DocTree, ix: TreeIndex, lanes: string[]): Column
       }
     }
   }
+  // hand-offs that go round in a loop (one points back in time): lay out without them rather than stretch
+  if (changed && lines.length) return solveColumns(t, ix, lanes, []);
   let exit = 0;
   for (const v of [...call.values(), ...end.values(), ...close.values()]) exit = Math.max(exit, v + 1);
   return { call, end, close, exit };
@@ -215,7 +219,6 @@ export function layoutTree(t0: DocTree): TreeGeom {
   for (const c of t.calls) {
     const f = flags.get(c.id)!, chips: TChip[] = [];
     if (f.foreign) chips.push({ text: 'foreign thread', x: 0, w: chipW('foreign thread'), cls: 'foreign' });
-    if (f.shared) chips.push({ text: 'shared', x: 0, w: chipW('shared'), cls: 'shared' });
     if (c.via === 'callback') chips.push({ text: 'via callback', x: 0, w: chipW('via callback'), cls: 'callback' });
     const o = ix.objects.get(c.objectId);
     const chipsW = chips.reduce((s, ch) => s + ch.w + 4, 0);
@@ -291,6 +294,7 @@ export function layoutTree(t0: DocTree): TreeGeom {
   const lead = TL.LEAD + (swingRoots.length ? Math.ceil(tw(SWING_TEXT, F_AKIND)) + 10 : 0);
   const nCols = cols.exit + 1;
   const colW = new Array<number>(nCols).fill(0);
+  // a box moved right does not widen its column: only its own thread (and what it starts or hands work to) makes room, below
   for (const c of t.calls) { const k = cols.call.get(c.id)!; colW[k] = Math.max(colW[k], boxSize.get(c.id)!.w); }
   const reasonW = (bId: string) => { const r = ix.branches.get(bId)!.reason?.trim(); return r ? Math.ceil(tw(r, F_LIFE)) : 0; };
   for (const [bId, k] of cols.end) colW[k] = Math.max(colW[k], 16 + reasonW(bId));
@@ -346,7 +350,13 @@ export function layoutTree(t0: DocTree): TreeGeom {
     if (g < lanes.length) {
       const op = opens(g);
       for (const o of op) { frameTop.set(o, y + (g === 0 && !th ? 0 : 4)); y = frameTop.get(o)! + TL.HEAD_H; }
-      if (g > 0 && y - before < TL.GAP_MIN) y = before + TL.GAP_MIN;
+      if (g > 0) {
+        // threads above one lane and below the next never touch: two families get extra room
+        const a = lanes[g - 1], b = lanes[g], pa = ix.parent.get(a), pb = ix.parent.get(b);
+        const kin = pa === b || pb === a || (pa != null && pa === pb);
+        const min = TL.GAP_MIN + (kin ? 0 : TL.SEP);
+        if (y - before < min) y = before + min;
+      }
       if (op.length) y += 4;
       laneTop.push(y);
       y += TL.BOX_H;
@@ -356,16 +366,58 @@ export function layoutTree(t0: DocTree): TreeGeom {
   const lineY = (i: number) => laneTop[i] + TL.BOX_H / 2;
 
   /* boxes */
-  const boxes: TBox[] = t.calls.map(c => {
+  // at their column, moved by dx; never left of the box before them on their thread, or of where their thread starts
+  const boxes: TBox[] = [];
+  const boxOf = new Map<string, TBox>();
+  const makeBox = (c: DocTree['calls'][number], min: number): TBox => {
     const sz = boxSize.get(c.id)!, li = laneIx.get(c.branchId)!, o = ix.objects.get(c.objectId), f = flags.get(c.id)!;
-    const bx = colX[cols.call.get(c.id)!] + (c.dx || 0), by = laneTop[li] + (c.dy || 0);
+    const gx = colX[cols.call.get(c.id)!], bx = Math.max(min, gx + (c.dx || 0)), by = laneTop[li];
     let cx = bx + sz.w - TL.PX;
     const chips = sz.chips.map(ch => { cx -= ch.w; const r = { ...ch, x: cx }; cx -= 4; return r; }).reverse();
     return { id: c.id, branchId: c.branchId, objectId: c.objectId, x: bx, y: by, w: sz.w, h: TL.BOX_H, color: colors.get(c.objectId) || 'gray',
-      method: c.method || '?', obj: o ? objectLabel(o) : '?', chips, foreign: f.foreign, shared: f.shared, callback: c.via === 'callback',
-      guarded: (c.guard || []).some(g => g.trim()) };
-  });
-  const boxOf = new Map(boxes.map(b => [b.id, b]));
+      method: c.method || '?', obj: o ? objectLabel(o) : '?', chips, foreign: f.foreign,
+      gx, minX: min };
+  };
+  const placeLane = (bId: string) => {
+    const st = ix.startOf.get(bId), sb = st && boxOf.get(st.from);
+    let min = gutter + 12;
+    if (st && sb) {
+      const how = st.how?.trim();
+      min = sb.x + slotX(st.from, 'arc:' + st.id) + TL.R + 8 + (how ? Math.ceil(tw(how, F_AKIND)) + 10 : 0);
+    }
+    for (const c of ix.callsOf.get(bId) || []) {
+      // a hand-off comes in from the left: its box stays right of the box it comes from
+      for (const r of routes) if (r.target === 'call' && r.line.to === c.id) {
+        const s = prev.get(r.line.from);
+        if (s) min = Math.max(min, s.x + s.w + Math.max(TL.COLGAP, r.label ? Math.ceil(tw(r.label, F_AKIND)) + 24 + TL.CH_IN : 0));
+      }
+      const b = makeBox(c, min); boxes.push(b); boxOf.set(c.id, b); min = b.x + b.w + 16;
+    }
+    placed.add(bId);
+  };
+  // a thread after the one that starts it; again while a moved box still pushes a hand-off's target
+  let prev = new Map<string, TBox>();
+  const placed = new Set<string>();
+  for (let pass = 0; pass < 4; pass++) {
+    boxes.length = 0; boxOf.clear(); placed.clear();
+    for (let round = 0; placed.size < lanes.length && round <= lanes.length; round++)
+      for (const bId of lanes) {
+        if (placed.has(bId)) continue;
+        const st = ix.startOf.get(bId), src = st && ix.calls.get(st.from);
+        if (!src || placed.has(src.branchId) || round === lanes.length) placeLane(bId);
+      }
+    const same = boxes.every(b => prev.get(b.id)?.x === b.x);
+    prev = new Map(boxOf);
+    if (same) break;
+  }
+  // a thread's end stays right of its last box, and of every box that stops it
+  const laneEnd = new Map<string, number>();
+  for (const bId of lanes) {
+    let e = Math.max(0, ...(ix.callsOf.get(bId) || []).map(c => { const b = boxOf.get(c.id)!; return b.x + b.w + 16; }));
+    for (const r of routes) if (r.target === 'bar' && r.line.to === bId) { const s = boxOf.get(r.line.from); if (s) e = Math.max(e, s.x + s.w + 30); }
+    laneEnd.set(bId, e);
+  }
+  const exitX = Math.max(colX[cols.exit], ...lanes.filter(b => ix.branches.get(b)!.end === 'exit').map(b => laneEnd.get(b)! + 8));
 
   /* start arcs, birth marks */
   const paths: TPath[] = [];
@@ -404,7 +456,7 @@ export function layoutTree(t0: DocTree): TreeGeom {
     const inner = frames.filter(q => q !== o && frameChain(ix, q).includes(o)).map(q => frameGeom.get(q)!).filter(Boolean);
     const firstX = Math.min(...fl.map(b => begin.get(b) ?? gutter), ...inner.map(f => f.x)) - 12;
     const fx = mk ? Math.min(mk[0], firstX) : firstX;
-    const closeX = colX[cols.close.get(o)!] + 2;
+    const closeX = Math.max(colX[cols.close.get(o)!] + 2, ...fl.filter(b => ix.branches.get(b)!.end === 'end').map(b => laneEnd.get(b)!), ...inner.map(f => f.closeX + 12));
     const ft = frameTop.get(o)!, fb = frameBottom.get(o)!;
     frameGeom.set(o, { objectId: o, x: fx, y: ft, w: closeX - fx, h: fb - ft, color: colors.get(o) || 'gray', title: frameTitle(ix.objects.get(o)!), closeX,
       depth: framesDepth(o), lanes: fl, mark: mk || null });
@@ -424,8 +476,8 @@ export function layoutTree(t0: DocTree): TreeGeom {
     const f = ownFrame(ix, bId);
     let end: TLane['end'], x2: number, barX: number | null = null;
     const lastRight = list.length ? Math.max(...list.map(c => { const bx = boxOf.get(c.id)!; return bx.x + bx.w; })) : x1 + 20;
-    if (b.end === 'exit') { end = 'exit'; x2 = colX[cols.exit] + 18; }
-    else if (b.end === 'end') { barX = f ? colX[cols.close.get(f)!] + 2 : colX[cols.end.get(bId)!] + 2; end = f ? 'close' : 'bar'; x2 = barX; }
+    if (b.end === 'exit') { end = 'exit'; x2 = exitX + 18; }
+    else if (b.end === 'end') { barX = f ? frameGeom.get(f)!.closeX : Math.max(colX[cols.end.get(bId)!] + 2, laneEnd.get(bId)!); end = f ? 'close' : 'bar'; x2 = barX; }
     else { end = 'open'; x2 = lastRight + 24; }
     if (end === 'bar') bars.push({ x: barX!, y1: ly - TL.BAR_H, y2: ly + TL.BAR_H, color: null, owner: 'end:' + bId });
     if (end === 'exit') texts.push({ text: EXIT_TEXT, font: F_LIFE, cls: 'tt-exit', owner: 'lane:' + bId, x: x2 + 8, y: ly - 8, w: Math.ceil(tw(EXIT_TEXT, F_LIFE)) + 2, h: 15 });
@@ -452,24 +504,66 @@ export function layoutTree(t0: DocTree): TreeGeom {
     && !laneGeom.some(l => l.y > r.y - 2 && l.y < r.y + r.h + 2 && l.x2 > r.x && l.x1 < r.x + r.w)
     && !bars.some(b => b.x > r.x - 2 && b.x < r.x + r.w + 2 && b.y2 > r.y && b.y1 < r.y + r.h);
   const pending: { id: string; y: number; x1: number; x2: number; how: string }[] = [];
+  // a route may not run through a box, except where it leaves its source and comes into its target
+  const clear = (pts: Pt[], sb: TBox, tb: TBox | null) => !pts.some((q, i) => i > 0 && boxes.some(b => {
+    if ((b === sb && i === 1) || (b === tb && i === pts.length - 1)) return false;
+    return segHitsRect(pts[i - 1], q, b, 2);
+  }));
   for (const r of routes) {
-    const sb = boxOf.get(r.line.from)!;
-    const sx = sb.x + sb.w - TL.PX - 4 - r.exitSlot * TL.SLOT, sy = r.down ? sb.y + sb.h : sb.y;
+    const sb = boxOf.get(r.line.from)!, tb = r.target === 'call' ? boxOf.get(r.line.to)! : null;
     const ty0 = trackY.get(`${r.gap}:${r.hTrack}`)!;
-    const cx = channelX(r.ct, r.cTrack);
     const ly = lineY(r.lt), sg = r.down ? -1 : 1;
-    const ey = ly + sg * (TL.ENTRY + r.entry * 6);
-    let ex: number;
-    if (r.target === 'call') ex = boxOf.get(r.line.to)!.x;
-    else ex = laneGeom[r.lt].barX ?? colX[r.ct];
-    const pts: Pt[] = [[sx, sy], [sx, ty0], [cx, ty0], [cx, ey], [ex, ey]];
+    // where it leaves: the top or bottom (facing the target), or the right side
+    const right = r.line.fromSide === 'right';
+    const S: Pt = right
+      ? [sb.x + sb.w, r.line.fromAt != null ? sb.y + r.line.fromAt * sb.h : sb.y + sb.h / 2 - sg * (TL.ENTRY + r.exitSlot * 6)]
+      : [r.line.fromAt != null ? sb.x + r.line.fromAt * sb.w : sb.x + sb.w - TL.PX - 4 - r.exitSlot * TL.SLOT, r.down ? sb.y + sb.h : sb.y];
+    // where it comes in: the left side (or the end bar), or the top or bottom of the target box
+    const vert = tb && r.line.toSide ? r.line.toSide : null;
+    const T: Pt = tb && vert
+      ? [tb.x + (r.line.toAt != null ? r.line.toAt * tb.w : Math.min(tb.w / 2 + r.entry * TL.SLOT, tb.w - 8)), vert === 'top' ? tb.y : tb.y + tb.h]
+      : [tb ? tb.x : laneGeom[r.lt].barX ?? (r.ct === cols.exit ? exitX : colX[r.ct]), tb && r.line.toAt != null ? tb.y + r.line.toAt * tb.h : ly + sg * (TL.ENTRY + r.entry * 6)];
+    // the plain shapes first (a straight line, an L, a Z); each must leave and arrive the right way and miss the other boxes
+    const leaves = (p: Pt) => (right ? p[0] > S[0] + 4 : r.down ? p[1] > S[1] + 4 : p[1] < S[1] - 4);
+    const arrives = (p: Pt) => (vert === 'top' ? p[1] < T[1] - 4 : vert === 'bottom' ? p[1] > T[1] + 4 : p[0] < T[0] - 8);
+    const tries: Pt[][] = [];
+    if (!right && vert) {
+      if (Math.abs(S[0] - T[0]) < 1) tries.push([S, T]);
+      for (const ym of [ty0, (S[1] + T[1]) / 2]) tries.push([S, [S[0], ym], [T[0], ym], T]);
+    }
+    if (!right && !vert) { tries.push([S, [S[0], T[1]], T]); tries.push([S, [S[0], ty0], [T[0] - 16, ty0], [T[0] - 16, T[1]], T]); }
+    if (right && vert) tries.push([S, [T[0], S[1]], T]);
+    if (right && !vert) {
+      if (Math.abs(S[1] - T[1]) < 1) tries.push([S, T]);
+      const xm = Math.round((S[0] + T[0]) / 2);
+      tries.push([S, [xm, S[1]], [xm, T[1]], T]);
+    }
+    let pts = tries.find(p => leaves(p[1]) && arrives(p[p.length - 2]) && clear(p, sb, tb));
+    if (!pts) {
+      // otherwise: along the track under (or over) the source lane, then down (or up) a channel before the target
+      // right of the source box, and of the boxes on the target's thread before where it comes in
+      const before = boxes.filter(b => b.branchId === lanes[r.lt] && b.x < T[0] - 1 && b !== tb).map(b => b.x + b.w + 10);
+      const cx = Math.min(Math.max(channelX(r.ct, r.cTrack), sb.x + sb.w + 12 + r.cTrack * TL.CH, ...before), vert ? Infinity : T[0] - 14);
+      pts = right ? [S, [Math.min(S[0] + 10 + r.exitSlot * 6, cx - 6), S[1]]] : [S];
+      const sx = pts[pts.length - 1][0];
+      pts.push([sx, ty0], [cx, ty0]);
+      if (vert) { const ya = vert === 'top' ? T[1] - 12 - r.entry * 6 : T[1] + 12 + r.entry * 6; pts.push([cx, ya], [T[0], ya], T); }
+      else pts.push([cx, T[1]], T);
+    }
     paths.push({ id: r.line.id, type: r.line.type as 'handoff' | 'stop', d: 'M' + pts.map(p => `${p[0]},${p[1]}`).join(' L'), pts,
       from: r.line.from, to: r.line.to, ends: [r.line.from, r.line.to] });
-    if (r.label) pending.push({ id: r.line.id, y: ty0, x1: sx, x2: cx, how: r.label });
+    if (r.label) {
+      // on its longest level stretch; on a straight drop, beside it
+      let best = -1, at = 0;
+      for (let i = 1; i < pts.length; i++) if (Math.abs(pts[i][1] - pts[i - 1][1]) < 1 && Math.abs(pts[i][0] - pts[i - 1][0]) > best) { best = Math.abs(pts[i][0] - pts[i - 1][0]); at = i; }
+      const w = Math.ceil(tw(r.label, F_AKIND)) + 2;
+      if (best > w / 2) pending.push({ id: r.line.id, y: pts[at][1], x1: pts[at - 1][0], x2: pts[at][0], how: r.label });
+      else { const my = (pts[0][1] + pts[pts.length - 1][1]) / 2 + 8, x = pts[Math.max(0, pts.length - 2)][0]; pending.push({ id: r.line.id, y: my, x1: x, x2: x + w + 16, how: r.label }); }
+    }
   }
   for (const p of pending) {
     const w = Math.ceil(tw(p.how, F_AKIND)) + 2, h = 13;
-    const at = placeOnStretch(p.y, p.x1, p.x2, w, h, free(p.id), ['above']);
+    const at = placeOnStretch(p.y, p.x1, p.x2, w, h, free(p.id), ['above', 'below']);
     texts.push({ text: p.how, font: F_AKIND, cls: 'tt-how', owner: p.id, ...at });
   }
 
@@ -482,7 +576,7 @@ export function layoutTree(t0: DocTree): TreeGeom {
     for (let k = 0; k < 200 && hit(r); k++) r = { ...r, x: r.x + 6 };
     texts.push({ text: f.title, font: F_GLABEL, cls: 'tt-ftitle', owner: 'frame:' + f.objectId, ...r });
   }
-  const width = Math.max(colX[nCols - 1] + colW[nCols - 1], ...texts.map(q => q.x + q.w)) + TL.PAD;
+  const width = Math.max(colX[nCols - 1] + colW[nCols - 1], ...texts.map(q => q.x + q.w), ...boxes.map(b => b.x + b.w), ...laneGeom.map(l => l.x2), ...[...frameGeom.values()].map(f => f.x + f.w)) + TL.PAD;
   return { lanes: laneGeom, boxes, frames: [...frameGeom.values()].sort((a, b) => a.depth - b.depth), paths, texts, bars, width, height,
     cols: colX.map((cx2, k) => ({ x: cx2, w: colW[k] })), gutter };
 }

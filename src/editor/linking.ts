@@ -223,11 +223,8 @@ async function deleteFromProject(elementId: string): Promise<void> {
       d.nodes = d.nodes.filter(n => !gone.has(n.id));
       d.edges = d.edges.filter(x => !relIds.has(x.relationId));
       d.noteLinks = d.noteLinks.filter(x => !gone.has(x.from) && !gone.has(x.to));
-      d.links = d.links.filter(x => !gone.has(x.from) && !gone.has(x.to));
       if (d.startHere && gone.has(d.startHere)) delete d.startHere;
       for (const s of d.scenarios || []) s.steps = s.steps.filter(st => !gone.has(st.ref));
-      // a sequence participant keeps its messages: it becomes a participant from outside the model
-      for (const x of d.participants) if (x.kind === 'element' && x.ref === elementId) { x.kind = 'external'; x.ref = null; x.name = e.name; }
     }
   });
   toast(`${e.name} deleted from the project (Ctrl+Z undoes it)`);
@@ -362,4 +359,3 @@ export function syncDetails(): void {
   bar.hidden = !from.length;
   bar.innerHTML = from.length ? '<span>Details of:</span>' + from.slice(0, 4).map(f => `<button class="detlink" data-from="${esc(f.diagramId)}"${f.elementId ? ` data-el="${esc(f.elementId)}"` : ` data-part="${esc(f.partId)}"`} title="Back to ${esc(f.diagramName)}">${esc(f.name)} <em>(${esc(f.diagramName)})</em></button>`).join('') : '';
 }
-export const resetDetails = (): void => { detKey = ''; };

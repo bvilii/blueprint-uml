@@ -20,7 +20,7 @@ export const S = {
   ends: new Map<string, EndRec>(),
   edgeRaw: new Map<string, Pt[]>(),
   view: { x: 0, y: 0, k: 1 },
-  /** sequence diagrams: selected participants and rows */
+  /** thread trees: the selected calls, branches, objects and lines (the name is historical) */
   seqSel: new Set<string>(),
   /** the scenario player: which scenario and which step (null when it is closed) */
   play: null as { id: string; step: number } | null,

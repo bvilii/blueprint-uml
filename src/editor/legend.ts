@@ -36,12 +36,6 @@ export function usedKeys(): Set<string> {
   }
   for (const e of d.edges) u.add('e:' + e.type);
   if ((d.groups || []).length) u.add('k:group');
-  if (d.seq?.participants.length) u.add('k:participant');
-  for (const r of d.seq?.rows || []) {
-    if (r.kind === 'msg') { u.add('e:' + (r.type === 'sync' ? 'msgSync' : r.type === 'async' ? 'msgAsync' : 'msgReturn')); if (r.type === 'sync') u.add('f:activation'); }
-    else if (r.kind === 'begin') u.add('f:' + r.frame);
-    else if (r.kind === 'note') u.add('k:note');
-  }
   const t = d.tree;
   if (t) {
     if (t.branches.length) u.add('t:branch');
@@ -53,7 +47,6 @@ export function usedKeys(): Set<string> {
     if (t.calls.some(c => c.guard?.length)) u.add('t:guard');
     if (t.check?.length) u.add('t:check');
   }
-  if (refs.world?.querySelector('.tt-chip.shared')) u.add('t:shared');
   if (refs.world?.querySelector('.tt-chip.foreign')) u.add('t:foreign');
   return u;
 }
@@ -84,26 +77,6 @@ function legendHtml(type: DiagramType): string {
       <h3>Members</h3>
       <div class="li vis"><span class="vi"><b style="color:var(--v-pub)">+</b>public</span><span class="vi"><b style="color:var(--v-priv)">-</b>private</span><span class="vi"><b style="color:var(--v-prot)">#</b>protected</span><span class="vi"><b style="color:var(--v-pkg)">~</b>package</span></div>`;
   }
-  if (type === 'sequence') {
-    return `${title}${sec('Participants', [
-      it('k:participant', `<div class="li arch"><span class="aic tic">${THREAD_ICONS.participant}</span><span>Participant<span class="meaning">a class or component, a thread (in its lane colour), or anything outside; time runs down its dashed lifeline</span></span></div>`),
-      it('f:activation', `<div class="li arch"><span class="aic tic"><svg viewBox="0 0 16 16"><rect x="6" y="1.5" width="4" height="13" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></span><span>Activation bar<span class="meaning">busy: from a call until its return</span></span></div>`)])}
-      ${sec('Messages', [lineItem('msgSync'), lineItem('msgAsync'), lineItem('msgReturn')])}
-      ${sec('Frames', [
-      it('f:alt', '<div class="li"><span class="lg-fk">alt</span>one of several branches, split by dashed lines</div>'),
-      it('f:loop', '<div class="li"><span class="lg-fk">loop</span>repeats while the condition holds</div>'),
-      it('f:opt', '<div class="li"><span class="lg-fk">opt</span>happens only if the condition holds</div>'),
-      kindItem('Note', 'kdot note', '', 'k:note')])}
-      <p>Drag from one lifeline to another to send a message; drag a message up or down to move it; select messages and pick a frame to wrap them.</p>`;
-  }
-  if (type === 'state') {
-    return `${title}${sec('States', [
-      it('k:state', `<div class="li arch"><span class="aic tic">${THREAD_ICONS.state}</span><span>State<span class="meaning">a stage in the lifecycle</span></span></div>`),
-      it('k:initial', `<div class="li arch"><span class="aic tic">${THREAD_ICONS.initial}</span><span>Start<span class="meaning">where the lifecycle begins</span></span></div>`),
-      it('k:final', `<div class="li arch"><span class="aic tic">${THREAD_ICONS.final}</span><span>End<span class="meaning">where it is over</span></span></div>`),
-      kindItem('Note', 'kdot note', '', 'k:note')])}
-      ${sec('Lines', [lineItem('transition'), lineItem('note', 'to a note')])}`;
-  }
   if (type === 'threads') {
     const row = (key: string, pic: string, name: string, tip: string) => it(key, `<div class="li arch"><svg class="lg-bar" viewBox="0 0 40 16" width="40" height="16">${pic}</svg><span>${name}<span class="meaning">${tip}</span></span></div>`);
     const chip = (key: string, cls: string, text: string, tip: string) => it(key, `<div class="li arch"><span class="lg-chip ${cls}">${text}</span><span class="meaning" style="margin-top:2px">${tip}</span></div>`);
@@ -119,7 +92,6 @@ function legendHtml(type: DiagramType): string {
       row('t:handoff', `<path d="M2,8 H32" ${L} stroke-dasharray="4 3"/><path d="M31,4 L37,8 L31,12" ${L}/>`, 'Hand-off', 'a call hands work to a call on another thread: a queue, invokeLater'),
       row('t:stop', `<path d="M2,8 H30" ${L} style="stroke:var(--danger)"/><path d="M34,1 V15" ${L} stroke-width="3"/>`, 'Stop', 'a call stops a thread: cancel(true), interrupt(), close()')])}
       ${sec('Safety', [
-      chip('t:shared', 'warn', 'shared', 'several threads call this object'),
       chip('t:foreign', 'warn', 'foreign', 'a thread outside the object’s frame calls it'),
       chip('t:guard', 'safe', 'BlockingQueue', 'how a call is kept thread-safe'),
       it('t:via', '<div class="li arch"><span class="lg-chip">via callback</span><span class="meaning" style="margin-top:2px">runs on the thread that calls it, not on its object’s own thread</span></div>'),
@@ -139,24 +111,15 @@ function legendHtml(type: DiagramType): string {
     <p>Coming in a later version: ${COMING[type] || ''}.</p>`;
 }
 
-let shownKey = '';
 export function renderLegend(): void {
   const all = showAll();
   U = all ? null : usedKeys();
-  shownKey = current + '|' + (U ? [...U].sort().join(',') : '*');
   let body = legendHtml(current);
   const empty = !all && !/<h3>/.test(body);
   if (empty) body += '<p>Nothing on this diagram yet. Show all lists every shape and line.</p>';
   $('#legend').innerHTML = body + `<label class="chk lg-all"><input type="checkbox" id="legendAll"${all ? ' checked' : ''}>Show all, not only what this diagram uses</label>`;
   U = null;
 }
-/** after each redraw: the legend follows what the diagram uses */
-export function refreshLegend(): void {
-  if ($('#legend').hidden) return;
-  const key = current + '|' + (showAll() ? '*' : [...usedKeys()].sort().join(','));
-  if (key !== shownKey) renderLegend();
-}
-
 export function setLegend(on: boolean): void {
   $('#legend').hidden = !on;
   $('#legendBtn').classList.toggle('on', on);

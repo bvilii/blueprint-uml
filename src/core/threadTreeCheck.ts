@@ -1,7 +1,6 @@
 /* ------------------------------------------------------------------------------------------------
    Geometric checks for a laid-out thread tree. Pure: it looks only at the geometry.
-   Used by the tests (the automatic layout must give no issues) and by the "To check" list
-   (after a manual drag, overlaps show up there).
+   Used by the tests: the automatic layout must give no issues.
    ------------------------------------------------------------------------------------------------ */
 import type { Pt } from './routing';
 import { rectsOverlap, segHitsRect, type LabelRect } from './threadRoute';

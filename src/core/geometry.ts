@@ -1,6 +1,6 @@
 import type { Doc, RNode, RGroup } from './doc';
 import { ARCH, KINDS } from './vocab';
-import { F_ADESC, F_AKIND, F_MEM, F_NAME, F_NAME_I, F_NOTE, F_SNAME, F_STEREO, tw } from './measure';
+import { F_ADESC, F_AKIND, F_MEM, F_NAME, F_NAME_I, F_NOTE, F_STEREO, tw } from './measure';
 import { isArchKind, type ArchKind } from '../model/types';
 
 /* Sizes of boxes, member lines and notes. Ported unchanged from the single-file version. */
@@ -55,9 +55,6 @@ function archGeom(n: RNode & { kind: ArchKind }): Geom {
 }
 
 export function nodeGeom(n: RNode): Geom {
-  if (n.kind === 'state') return { x: n.x, y: n.y, w: Math.ceil(Math.max(120, tw(n.name || 'State', F_SNAME) + 44) / 10) * 10, h: 46 };
-  if (n.kind === 'initial') return { x: n.x, y: n.y, w: 22, h: 22 };
-  if (n.kind === 'final') return { x: n.x, y: n.y, w: 28, h: 28 };
   if (isArchKind(n.kind)) return archGeom(n as RNode & { kind: ArchKind });
   if (n.kind === 'note') {
     // a note keeps the width the user gave it (n.w) and wraps its text to fit; without one it grows to its longest line

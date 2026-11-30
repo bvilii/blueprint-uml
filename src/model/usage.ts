@@ -8,10 +8,10 @@ import { ARCH_KINDS, CLASS_KINDS } from './types';
 
 export interface Usage { diagramId: string; name: string; type: DiagramType }
 
-/** every diagram that shows an element: as a box, a thread tree object or a participant */
+/** every diagram that shows an element: as a box or a thread tree object */
 export function elementUsage(p: Project, elementId: string): Usage[] {
   return p.diagrams
-    .filter(d => d.nodes.some(n => n.elementId === elementId) || !!d.tree?.objects.some(o => o.elementId === elementId) || d.participants.some(x => x.kind === 'element' && x.ref === elementId))
+    .filter(d => d.nodes.some(n => n.elementId === elementId) || !!d.tree?.objects.some(o => o.elementId === elementId))
     .map(d => ({ diagramId: d.id, name: d.name, type: d.type }));
 }
 
@@ -34,7 +34,7 @@ export function alsoOn(p: Project, elementId: string, hereId: string | null): Us
     .map(d => ({ diagramId: d.id, name: d.name, type: d.type }));
 }
 
-/** one place to go from the go-to menu: a related element, or a box (a call, a participant) on a given diagram */
+/** one place to go from the go-to menu: a related element, or a box (a call) on a given diagram */
 export interface RelatedItem { elementId: string; name: string; diagramId?: string; nodeId?: string; detail?: string }
 export interface RelatedGroup { key: string; label: string; items: RelatedItem[] }
 
@@ -43,8 +43,7 @@ const USES = new Set(['assoc', 'directed', 'aggr', 'comp', 'dep', 'flow', 'async
 /**
  * What an element is connected to, grouped the way a reader asks: who implements it and what it
  * implements, what it extends and who extends it, what it uses and who uses it, and (for classes
- * in thread and sequence diagrams) the steps that run it, the shared objects it is and the
- * sequence participants that show it. Empty groups are left out; every item counts once.
+ * in thread diagrams) the calls made on it. Empty groups are left out; every item counts once.
  */
 export function relatedGroups(p: Project, elementId: string): RelatedGroup[] {
   const el = new Map(p.elements.map(e => [e.id, e]));
@@ -64,7 +63,7 @@ export function relatedGroups(p: Project, elementId: string): RelatedGroup[] {
   add('uses', 'Uses', other(out.filter(r => USES.has(r.type)), 'to'));
   add('usedBy', 'Used by', other(inc.filter(r => USES.has(r.type)), 'from'));
   const name = el.get(elementId)?.name || '';
-  const calls: RelatedItem[] = [], parts: RelatedItem[] = [];
+  const calls: RelatedItem[] = [];
   for (const d of p.diagrams) {
     const t = d.tree;
     const objs = new Set((t?.objects || []).filter(o => o.elementId === elementId).map(o => o.id));
@@ -73,10 +72,8 @@ export function relatedGroups(p: Project, elementId: string): RelatedGroup[] {
       const th = p.threads.find(x => x.id === t!.branches.find(b => b.id === c.branchId)?.threadId);
       calls.push({ elementId, name: `${name}.${c.method}`, diagramId: d.id, nodeId: c.id, detail: `${th?.name || 'thread'} · ${d.name}` });
     }
-    for (const x of d.participants) if (x.kind === 'element' && x.ref === elementId) parts.push({ elementId, name, diagramId: d.id, nodeId: x.id, detail: d.name });
   }
   add('calls', 'Calls on threads', calls);
-  add('participants', 'Sequence participant', parts);
   return groups;
 }
 
@@ -104,8 +101,6 @@ export function detailsOf(p: Project, diagramId: string): { diagramId: string; d
     const at = (partId: string, name: string, elementId?: string) => out.push({ diagramId: d.id, diagramName: d.name, name: name || 'a box', partId, ...(elementId ? { elementId } : {}) });
     for (const n of d.nodes) if (n.linkTo === diagramId) at(n.id, el.get(n.elementId)?.name || '', n.elementId);
     for (const n of d.notes) if (n.linkTo === diagramId) at(n.id, (n.text || '').split('\n')[0].slice(0, 40) || 'a note');
-    for (const s of d.states) if (s.linkTo === diagramId) at(s.id, s.name || 'a state');
-    for (const x of d.participants) if (x.linkTo === diagramId) at(x.id, x.kind === 'element' ? el.get(x.ref!)?.name || '' : x.kind === 'thread' ? p.threads.find(t => t.id === x.ref)?.name || '' : x.name, x.kind === 'element' ? x.ref! : undefined);
   }
   return out;
 }

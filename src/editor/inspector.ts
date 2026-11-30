@@ -2,7 +2,6 @@ import type { REdge, RGroup, RNode } from '../core/doc';
 import { F_MEM, tw } from '../core/measure';
 import { ALIGN_ICONS, ARCH, EDGE_TYPES_FOR, ETYPES, GCOLORS, KINDS, clamp, esc, safeColor } from '../core/vocab';
 import { ARCH_KINDS, isArchKind } from '../model/types';
-import { elementUsage } from '../model/usage';
 import { familyOf } from '../model/merge';
 import { ARCH_ICONS, ELEMENT_ICONS } from './icons';
 import { normalizeLine } from '../java/parser';
@@ -38,7 +37,6 @@ function bindText(el: HTMLInputElement | HTMLTextAreaElement, apply: (v: string)
 }
 
 export function buildInspector(focusName?: boolean): void {
-  if (doc().type === 'sequence') { hooks.seqInspector(); return; }
   if (doc().type === 'threads') { hooks.treeInspector(); return; }
   const el = insp();
   const nodes = [...S.selN].map(nodeById).filter((x): x is RNode => !!x), edges = [...S.selE].map(id => doc().edges.find(e => e.id === id)).filter((x): x is REdge => !!x), groups = [...S.selG].map(groupById).filter((x): x is RGroup => !!x);
@@ -73,15 +71,6 @@ function groupInspector(gp: RGroup, focusName?: boolean): void {
 
 function nodeInspector(n: RNode, focusName?: boolean): void {
   const kc = `var(--k-${n.kind})`;
-  if (n.kind === 'state' || n.kind === 'initial' || n.kind === 'final') {
-    insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--k-record)">${n.kind === 'state' ? 'state' : n.kind === 'initial' ? 'start' : 'end'}</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
-      ${n.kind === 'state' ? `<label class="fld"><span>Name</span><input class="in" id="iName" spellcheck="false" value="${esc(n.name || '')}"></label>` : ''}
-      <div class="row"><button class="btn ghost" id="iDup">Duplicate</button><button class="btn ghost danger" id="iDel">Delete</button></div>`;
-    const nm = $<HTMLInputElement>('#iName'); if (nm) { bindText(nm, v => { n.name = v; }); if (focusName) setTimeout(() => { nm.focus(); nm.select(); }, 0); }
-    $('#iClose').onclick = () => { S.selN.clear(); render(); buildInspector(); };
-    $('#iDel').onclick = deleteSelection; $('#iDup').onclick = duplicate;
-    return;
-  }
   if (isArchKind(n.kind)) {
     const k = n.kind;
     insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--${ARCH[k].color})">${KINDS[k].label.toLowerCase()}</span><h3></h3>${MORE_BTN}<button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
@@ -119,7 +108,7 @@ function nodeInspector(n: RNode, focusName?: boolean): void {
     if (focusName) setTimeout(() => { ta.focus(); ta.select(); }, 0);
   } else {
     const isEnum = n.kind === 'enum';
-    insp().innerHTML = `<div class="ih"><span class="chip" style="--c:${kc}">${KINDS[n.kind].label.toLowerCase()}</span><h3></h3>${MORE_BTN}<button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
+    insp().innerHTML = `<div class="ih"><span class="chip" style="--c:${kc}">${KINDS[n.kind].label.toLowerCase()}</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
       <label class="fld"><span>Name</span><input class="in" id="iName" spellcheck="false" value="${esc(n.name || '')}"></label>
       <div class="seg" id="iKind">${(['class', 'interface', 'abstract', 'enum', 'record'] as const).map(k => `<button data-k="${k}" class="${k === n.kind ? 'on' : ''}" style="--c:var(--k-${k})">${KINDS[k].label}</button>`).join('')}</div>
       <label class="fld"><span>${isEnum ? 'Constants' : 'Fields'}<em>${(n.attrs || []).filter(Boolean).length || ''}</em></span><textarea class="ta" id="iAttrs" spellcheck="false" placeholder="${isEnum ? 'ACTIVE&#10;CLOSED' : '- name: String&#10;- items: List&lt;Item&gt;'}">${esc((n.attrs || []).join('\n'))}</textarea></label>
@@ -155,31 +144,19 @@ function watchName(el: HTMLInputElement, n: RNode): void {
 }
 
 /* ---------- Phase 5: one model, many views ---------- */
-/** where a change to this element shows, a name another element has too, and the diagram this box zooms into */
+/** a name another element has too: offer to merge them */
 function modelSection(n: RNode): void {
   const p = hooks.project(), el = insp(); if (!p) return;
-  const usage = n.elementId ? elementUsage(p, n.elementId).filter(u => u.diagramId !== doc().id) : [];
-  const isBox = ['class', 'interface', 'abstract', 'enum', 'record'].includes(n.kind) || isArchKind(n.kind);
-  // a class box details into a diagram that does not show it already (that one is reached with "Go to")
-  const showing = new Set(n.elementId && isBox ? elementUsage(p, n.elementId).map(u => u.diagramId) : []);
-  const ds = p.diagrams.filter(d => d.id !== doc().id && (!showing.has(d.id) || d.id === n.linkTo));
-  const box = document.createElement('div');
-  box.className = 'model';
-  // boxes that show a project element (a new one gets its element when the diagram is saved)
-  const isElement = !!n.elementId || ['class', 'interface', 'abstract', 'enum', 'record'].includes(n.kind) || isArchKind(n.kind);
   const e = n.elementId ? p.elements.find(x => x.id === n.elementId) : undefined;
   const dups = e && e.name.trim() ? p.elements.filter(x => x.id !== e.id && x.name.trim() === e.name.trim() && familyOf(x.kind) === familyOf(e.kind) && (x.package || '') === (e.package || '')) : [];
-  box.innerHTML = `${dups.length ? `<div class="offer" id="iDupName"><p></p><div class="row"><button class="btn primary" id="iMerge">Merge…</button></div></div>` : ''}
-    ${isElement ? `<div class="fld"><span>Changes show on${usage.length ? ' <b class="shared-mark" title="Shared: one element on several diagrams">⧉</b>' : ''}</span><div class="usage" id="iUsage"><em class="muted">this diagram</em>${usage.map(u => `<button class="chipbtn" data-d="${esc(u.diagramId)}">${esc(u.name)}</button>`).join('')}</div></div>` : ''}
-    <div class="fld"><span>Details diagram<em>zoom into it from this box</em></span><div class="linkrow"><select class="in" id="iLink"><option value="">none</option>${ds.map(d => `<option value="${esc(d.id)}"${d.id === n.linkTo ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select>${n.linkTo ? '<button class="btn ghost" id="iLinkGo">Open ↗</button>' : ''}</div></div>`;
-  if (dups.length) box.querySelector('#iDupName p')!.textContent = `Another element is also named ${e!.name}. A change here does not show on it.`;
+  if (!dups.length) return;
+  const box = document.createElement('div');
+  box.className = 'model';
+  box.innerHTML = `<div class="offer" id="iDupName"><p></p><div class="row"><button class="btn primary" id="iMerge">Merge…</button></div></div>`;
+  box.querySelector('#iDupName p')!.textContent = `Another element is also named ${e!.name}. A change here does not show on it.`;
   const actions = el.querySelector(':scope > .row:last-of-type');
   if (actions) el.insertBefore(box, actions); else el.append(box);
-  box.querySelectorAll<HTMLElement>('[data-d]').forEach(b => { b.onclick = () => hooks.openLink(b.dataset.d!, n.elementId); });
-  const mg = document.getElementById('iMerge'); if (mg) mg.onclick = () => hooks.mergeDuplicate(n.id);
-  const sel = $<HTMLSelectElement>('#iLink');
-  sel.onchange = () => { pushUndo(); n.linkTo = sel.value || null; if (!n.linkTo) delete n.linkTo; changed(); buildInspector(); };
-  const go = $('#iLinkGo'); if (go) go.onclick = () => hooks.openLink(n.linkTo!, n.elementId);
+  $('#iMerge').onclick = () => hooks.mergeDuplicate(n.id);
 }
 
 function edgeInspector(e: REdge): void {
@@ -193,11 +170,11 @@ function edgeInspector(e: REdge): void {
     $('#iDel').onclick = deleteSelection;
     return;
   }
-  const threads = doc().type === 'threads' || doc().type === 'state', arch = doc().type === 'architecture' || threads, types = EDGE_TYPES_FOR[doc().type || 'class'];
-  insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--edge)">${doc().type === 'state' ? 'transition' : arch ? 'arrow' : 'relationship'}</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
+  const threads = doc().type === 'threads', arch = doc().type === 'architecture' || threads, types = EDGE_TYPES_FOR[doc().type || 'class'];
+  insp().innerHTML = `<div class="ih"><span class="chip" style="--c:var(--edge)">${arch ? 'arrow' : 'relationship'}</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
     <div class="ends"><b>${nm(a)}</b><span class="muted">→</span><b>${nm(b)}</b><button class="btn ib" id="iRev" title="Reverse direction" aria-label="Reverse direction"><svg viewBox="0 0 16 16"><path d="M3 5.5h9.5L10 3M13 10.5H3.5L6 13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
     <div class="elist" id="iType">${(types.length ? types : (Object.keys(ETYPES) as EdgeType[]).filter(k => k !== 'note')).map(k => `<button class="eopt${k === e.type ? ' on' : ''}" data-t="${k}">${edgeIcon(k)}${ETYPES[k].label}<small>${esc(ETYPES[k].hint)}</small></button>`).join('')}</div>
-    <label class="fld"><span>Label</span><input class="in" id="iLabel" spellcheck="false" placeholder="${doc().type === 'state' ? 'login ok, logout…' : threads ? 'put(message), interrupt()…' : arch ? 'HTTPS, JDBC, publishes…' : ''}" value="${esc(e.label || '')}"></label>
+    <label class="fld"><span>Label</span><input class="in" id="iLabel" spellcheck="false" placeholder="${threads ? 'put(message), interrupt()…' : arch ? 'HTTPS, JDBC, publishes…' : ''}" value="${esc(e.label || '')}"></label>
     ${doc().type === 'architecture' ? `<div class="two"><label class="fld"><span>Protocol</span><input class="in" id="iProto" spellcheck="false" placeholder="TLS 1.3, HTTPS, JDBC…" value="${esc(e.protocol || '')}"></label><label class="fld"><span>Port</span><input class="in" id="iPort" spellcheck="false" placeholder="TCP 9099" value="${esc(e.port || '')}"></label></div>` : ''}
     <div class="two"${arch ? ' hidden' : ''}><label class="fld"><span>Source end</span><input class="in" id="iFM" list="multList" spellcheck="false" placeholder="1" value="${esc(e.fromMult || '')}"></label>
     <label class="fld"><span>Target end</span><input class="in" id="iTM" list="multList" spellcheck="false" placeholder="0..*" value="${esc(e.toMult || '')}"></label></div>

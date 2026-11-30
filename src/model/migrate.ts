@@ -22,6 +22,8 @@ export const MIGRATIONS: Record<number, (file: any) => any> = {
     if (old) throw new FileFormatError(OLD_THREADS);
     return file;
   },
+  // 11 → 12 lets a thread sit above the thread that starts it; nothing in a version 11 file changes
+  11: file => file,
   // 1 → 2 adds architecture elements and arrows; nothing in a version 1 file changes
   1: file => file,
   // 2 → 3 adds thread types, lanes and thread arrows; diagrams get an empty list of arrows
@@ -75,13 +77,13 @@ export function normalizeProject(p: any): Project {
     id: p.id, name: typeof p.name === 'string' && p.name ? p.name : 'Untitled project',
     created: Number(p.created) || Date.now(), updated: Number(p.updated) || Date.now(),
     folders: arr(p.folders), elements: arr(p.elements), relations: arr(p.relations), threads: arr(p.threads),
-    diagrams: arr(p.diagrams).map((d: any): Diagram => {
+    // sequence and state diagrams were removed: a file that has them opens without them
+    diagrams: arr(p.diagrams).filter((d: any) => d && d.type !== 'sequence' && d.type !== 'state').map((d: any): Diagram => {
       const base = blankDiagram(String(d.id), String(d.name || 'Untitled diagram'));
       return {
         ...base, ...d,
         settings: { routing: d.settings?.routing === 'straight' ? 'straight' : 'ortho', showGroups: d.settings?.showGroups !== false },
         nodes: arr(d.nodes), notes: arr(d.notes), edges: arr(d.edges), noteLinks: arr(d.noteLinks), groups: arr(d.groups),
-        lanes: arr(d.lanes), messages: arr(d.messages), frames: arr(d.frames),
       };
     }),
   };
@@ -95,15 +97,15 @@ export function normalizeProject(p: any): Project {
  */
 export function neededSchemaVersion(p: Project): number {
   const arch = p.elements.some(e => isArchKind(e.kind)) || p.relations.some(r => (ARCH_RELATIONS as string[]).includes(r.type));
-  const seq = p.diagrams.some(d => d.participants.length || d.messages.length || d.states.length);
   const arch6 = p.elements.some(e => e.kind === 'system' || e.kind === 'queue' || e.icon) || p.relations.some(r => r.protocol || r.port);
-  const links7 = p.diagrams.some(d => [...d.notes, ...d.states, ...d.participants].some((x: { linkTo?: string | null }) => x.linkTo));
+  const links7 = p.diagrams.some(d => d.notes.some(x => x.linkTo));
   const v9 = p.diagrams.some(d => d.summary || d.startHere || d.scenarios?.length);
-  const placed = new Set([...p.diagrams.flatMap(d => d.nodes.map(n => n.elementId)), ...p.diagrams.flatMap(d => d.participants.filter(x => x.kind === 'element').map(x => x.ref))]);
+  const placed = new Set(p.diagrams.flatMap(d => d.nodes.map(n => n.elementId)));
   const v10 = p.elements.some(e => e.package || !placed.has(e.id)) || p.relations.some(r => !p.diagrams.some(d => d.edges.some(e => e.relationId === r.id)));
   // thread types and thread diagrams changed shape in 11
+  if (p.diagrams.some(d => d.tree && (d.tree.branches.some(b => b.side === 'above') || d.tree.lines.some(l => l.fromSide || l.toSide || l.fromAt != null || l.toAt != null)))) return 12;
   if (p.threads.length || p.diagrams.some(d => d.type === 'threads' || d.tree)) return 11;
-  return v10 ? 10 : v9 ? 9 : links7 ? 7 : arch6 ? 6 : seq ? 4 : arch ? 2 : 1;
+  return v10 ? 10 : v9 ? 9 : links7 ? 7 : arch6 ? 6 : arch ? 2 : 1;
 }
 
 export function toProjectFile(project: Project): ProjectFile {

@@ -1,11 +1,10 @@
 import type { DocBranch, DocObject, DocTree } from '../core/doc';
-import { treeGeom } from '../core/render';
-import { checkTreeGeom } from '../core/threadTreeCheck';
-import { branchLabel, indexTree, lifetimeText, objectColors, objectLabel, objectSummary, treeWarnings, callFlags } from '../core/threadTreeInfo';
+import { branchLabel, indexTree, objectColors, objectLabel, orderLoops } from '../core/threadTreeInfo';
 import { FOLD_CALL } from '../core/threadTreeLayout';
+import { treeGeom } from '../core/render';
 import { GCOLORS, esc, safeColor } from '../core/vocab';
 import { uid } from '../model/ids';
-import { PROTECTIONS, type GroupColor, type ThreadKind, type TreeCall, type TreeLine, type TreeLineType } from '../model/types';
+import { type GroupColor, type ThreadKind, type TreeCall, type TreeLine, type TreeLineType } from '../model/types';
 import { applyView, beginEdit, changed, hooks, pushUndo, render, renderNow, toWorld, touchEdit } from './canvas';
 import { ICON_CLOSE, startHereField } from './inspector';
 import { showMenu } from './menus';
@@ -15,7 +14,9 @@ import { $, S, doc, refs, toast } from './state';
    Editing thread trees (format 11). Click a box, a branch, a frame or a line to select it and edit
    it in the inspector. Drag a box to move it by hand ("Tidy up" puts it back). A box's menu (right
    click, or the inspector) starts a thread there, hands work over or stops a thread: the next click
-   picks the target. With nothing selected the inspector shows the "To check" list.
+   picks the target. Or drag from the dot on a box's right edge: onto a box on another thread for a
+   hand-off, onto a thread to stop it, onto empty space to start a new thread. With nothing selected
+   the inspector shows only the notes from a Java import, if any.
    ------------------------------------------------------------------------------------------------ */
 
 const isTree = () => doc().type === 'threads' && !!doc().tree;
@@ -55,29 +56,32 @@ function newObject(): DocObject {
   return o;
 }
 /** a new thread: started from the selected box when there is one */
-export function addBranch(from?: string): void {
+export function addBranch(from?: string, above = false): void {
   const t = tree();
   pushUndo();
   const src = t.calls.find(c => c.id === (from ?? [...sel()].find(id => t.calls.some(c => c.id === id))));
   const objectId = src?.objectId || t.objects[0]?.id || newObject().id;
   const b: DocBranch = { id: uid(), threadId: '', name: nextName(t.branches.length ? 'Thread' : 'Main', t.branches.map(x => x.name)), kind: 'platform', color: GCOLORS[t.branches.length % GCOLORS.length] as GroupColor, objectId: null, end: null, reason: '' };
+  if (src && above) b.side = 'above';
   t.branches.push(b);
   t.calls.push({ id: uid(), branchId: b.id, objectId, method: src ? 'run()' : 'main()' });
   if (src) t.lines.push({ id: uid(), type: 'start', from: src.id, to: b.id, how: 'start()' });
   changed(); select([b.id]); reveal(t.calls[t.calls.length - 1].id);
   focusFirst();
 }
-/** a new object, with a first call on the selected branch (or on a new branch) */
-export function addObject(): void {
+/** a new object with a thread running inside it, so its dashed frame shows. With a box selected, that
+    box creates the object and starts the thread ("acceptLoop() → new ClientHandler → run()"). */
+export function addObject(from?: string): void {
   const t = tree();
   pushUndo();
   const o = newObject();
-  const at = [...sel()].map(id => t.calls.find(c => c.id === id)?.branchId || (t.branches.some(b => b.id === id) ? id : null)).find(Boolean);
-  if (at) {
-    const c: TreeCall = { id: uid(), branchId: at, objectId: o.id, method: 'call()' };
-    insertAfter(c, [...sel()].find(id => t.calls.some(x => x.id === id)) || null);
-  }
-  changed(); select([o.id]); focusFirst();
+  const src = t.calls.find(c => c.id === (from ?? [...sel()].find(id => t.calls.some(x => x.id === id))));
+  const b: DocBranch = { id: uid(), threadId: '', name: nextName('Thread', t.branches.map(x => x.name)), kind: 'platform', color: GCOLORS[t.branches.length % GCOLORS.length] as GroupColor, objectId: o.id, end: null, reason: '' };
+  t.branches.push(b);
+  const c: TreeCall = { id: uid(), branchId: b.id, objectId: o.id, method: 'run()' };
+  t.calls.push(c);
+  if (src) { t.lines.push({ id: uid(), type: 'start', from: src.id, to: b.id, how: 'start()' }); o.bornAt = src.id; }
+  changed(); select([o.id]); reveal(c.id); focusFirst();
 }
 /** puts a call on its branch, after `after` (or at the end of the branch) */
 function insertAfter(c: TreeCall, after: string | null): void {
@@ -98,6 +102,52 @@ function addCallOn(branchId: string): void {
   pushUndo();
   const c: TreeCall = { id: uid(), branchId, objectId: last?.objectId || t.objects[0]?.id || newObject().id, method: 'call()' };
   insertAfter(c, last?.id || null);
+  changed(); select([c.id]); reveal(c.id); focusFirst();
+}
+
+/** what lies under a screen point: a box, or the box on that thread nearest to the left of the point */
+function dropAt(at: { x: number; y: number }): { branch: string; call: string | null; before: boolean } | null {
+  const el = document.elementFromPoint(at.x, at.y)?.closest<HTMLElement>('[data-tcall],[data-tbranch]');
+  if (!el || !refs.svg.contains(el)) return null;
+  const t = tree();
+  if (el.dataset.tcall) {
+    if (el.dataset.tcall.startsWith(FOLD_CALL)) return null;
+    const c = t.calls.find(x => x.id === el.dataset.tcall);
+    return c ? { branch: c.branchId, call: c.id, before: false } : null;
+  }
+  const branch = el.dataset.tbranch!;
+  if (branch.includes(':') || !t.branches.some(b => b.id === branch)) return null;
+  const boxes = t.calls.filter(c => c.branchId === branch).map(c => {
+    const r = refs.svg.querySelector(`[data-tcall="${CSS.escape(c.id)}"]`)?.getBoundingClientRect();
+    return { id: c.id, mid: r ? r.left + r.width / 2 : 0 };
+  });
+  const left = boxes.filter(b => b.mid <= at.x);
+  if (left.length) return { branch, call: left[left.length - 1].id, before: false };
+  return { branch, call: boxes[0]?.id || null, before: true };
+}
+/** a toolbar button dropped on the canvas (or clicked, with no point) */
+export function dropTree(kind: string, at?: { x: number; y: number }): void {
+  const d = at ? dropAt(at) : null;
+  if (kind === 'tcall') {
+    if (d) { addCallAt(d.branch, d.call, d.before); return; }
+    if (at) { toast('Drop the call on a thread'); return; }
+    const t = tree(), s = [...sel()];
+    const c = t.calls.find(x => s.includes(x.id)), b = t.branches.find(x => s.includes(x.id));
+    if (c) addCallAfter(c.id);
+    else if (b || t.branches[0]) addCallOn((b || t.branches[0]).id);
+    else addBranch();
+    return;
+  }
+  // a thread or object dropped on a thread starts from the box there
+  const from = d?.call ?? undefined;
+  if (kind === 'tobject') addObject(at ? from ?? '' : undefined);
+  else if (kind === 'thread' || kind === 'lane') addBranch(at ? from ?? '' : undefined);
+}
+function addCallAt(branchId: string, near: string | null, before: boolean): void {
+  const t = tree(), ref = t.calls.find(x => x.id === near);
+  pushUndo();
+  const c: TreeCall = { id: uid(), branchId, objectId: ref?.objectId || t.objects[0]?.id || newObject().id, method: 'call()' };
+  if (ref && before) t.calls.splice(t.calls.indexOf(ref), 0, c); else insertAfter(c, ref?.id || null);
   changed(); select([c.id]); reveal(c.id); focusFirst();
 }
 
@@ -148,19 +198,127 @@ function finishPick(target: { call?: string; branch?: string }): void {
 }
 
 /* ---------- mouse ---------- */
-let drag: { id: string; start: [number, number]; dx0: number; dy0: number; moved: boolean } | null = null;
+/** dragging a box (left and right along its line) or a thread's label or line; either one, pulled over or
+    under the thread that starts it, moves the thread to that side */
+let drag: { id: string; branch: string; start: [number, number]; dx0: number; moved: boolean; undo: boolean; warned?: boolean } | null = null;
+/** dragging one end of a selected hand-off or stop line to a side of its box */
+let endDrag: { line: string; which: 'from' | 'to'; undo: boolean } | null = null;
+/** the end follows the pointer along the sides of its box it may use, like an arrow end in a class diagram */
+function moveEnd(ev: PointerEvent): void {
+  const e = endDrag!, t = tree(), l = t.lines.find(x => x.id === e.line); if (!l) return;
+  const box = (id: string) => refs.svg.querySelector(`[data-tcall="${CSS.escape(id)}"]`)?.getBoundingClientRect();
+  const r = box(e.which === 'from' ? l.from : l.to); if (!r) return;
+  const x = ev.clientX, y = ev.clientY;
+  const along = (v: number, a: number, len: number) => Math.round(Math.min(0.92, Math.max(0.08, (v - a) / len)) * 100) / 100;
+  let side: string, at: number;
+  if (e.which === 'from') {
+    // it leaves the side that faces its target (top or bottom), or the right side
+    const tr = l.type === 'handoff' ? box(l.to) : refs.svg.querySelector(`[data-tbranch="${CSS.escape(l.to)}"]`)?.getBoundingClientRect();
+    const down = !!tr && tr.top + tr.height / 2 > r.top + r.height / 2;
+    const dv = Math.abs(y - (down ? r.bottom : r.top)), dr = Math.abs(x - r.right);
+    side = dr < dv ? 'right' : 'auto';
+    at = side === 'right' ? along(y, r.top, r.height) : along(x, r.left, r.width);
+    if (side === (l.fromSide || 'auto') && at === l.fromAt) return;
+    if (!e.undo) { pushUndo(); e.undo = true; }
+    if (side === 'right') l.fromSide = 'right'; else delete l.fromSide;
+    l.fromAt = at;
+  } else {
+    const d = { left: Math.abs(x - r.left), top: Math.abs(y - r.top), bottom: Math.abs(y - r.bottom) };
+    side = d.left <= Math.min(d.top, d.bottom) ? 'left' : d.top < d.bottom ? 'top' : 'bottom';
+    at = side === 'left' ? along(y, r.top, r.height) : along(x, r.left, r.width);
+    if (side === (l.toSide || 'left') && at === l.toAt) return;
+    if (!e.undo) { pushUndo(); e.undo = true; }
+    if (side === 'left') delete l.toSide; else l.toSide = side as 'top' | 'bottom';
+    l.toAt = at;
+  }
+  render();
+}
+function finishEnd(): void {
+  const e = endDrag!; endDrag = null;
+  if (e.undo) changed();
+}
+/** puts a started thread above or below its parent, by where the pointer is; true when it changed */
+function sideAt(branchId: string, clientY: number, before: () => void): boolean {
+  const t = tree(), b = t.branches.find(x => x.id === branchId), st = indexTree(t).startOf.get(branchId);
+  if (!b || !st) return false;
+  const r = refs.svg.querySelector(`[data-tcall="${CSS.escape(st.from)}"]`)?.getBoundingClientRect(); if (!r) return false;
+  const up = clientY < r.top + r.height / 2;
+  if (up === (b.side === 'above')) return false;
+  before();
+  if (up) b.side = 'above'; else delete b.side;
+  return true;
+}
+/** the dragged call swaps places with a box of its thread when the pointer is over that box */
+function swapOver(c: TreeCall, clientX: number): boolean {
+  const t = tree();
+  for (const o of t.calls) {
+    if (o === c || o.branchId !== c.branchId) continue;
+    const r = refs.svg.querySelector(`[data-tcall="${CSS.escape(o.id)}"]`)?.getBoundingClientRect();
+    if (!r || clientX < r.left + r.width * 0.25 || clientX > r.right - r.width * 0.25) continue;
+    const i = t.calls.indexOf(c), j = t.calls.indexOf(o);
+    t.calls[i] = o; t.calls[j] = c;
+    // a swap that would put a hand-off back in time is not made
+    if (orderLoops(t)) {
+      t.calls[i] = c; t.calls[j] = o;
+      if (drag && !drag.warned) { drag.warned = true; toast('These two cannot swap: a hand-off would go back in time'); }
+      return false;
+    }
+    delete o.dx;
+    return true;
+  }
+  return false;
+}
+/** dragging from a box's dots. The right dot starts a new thread above or below, by where you let go.
+    The top and bottom dots hand work over (drop on another thread's box) or stop a thread (drop on its line). */
+/* One handle on each call box. Where it is dropped decides what it makes:
+   empty space (or the box's own thread) starts a thread above or below,
+   a box on another thread is a hand-off, another thread's line is a stop. */
+let link: { from: string; start: [number, number]; sx: number; sy: number; over: Element | null; tip: HTMLElement } | null = null;
+interface LinkAim { kind: 'start' | 'handoff' | 'stop' | 'none'; el: HTMLElement | null; text: string; call?: string; branch?: string; above?: boolean }
+function linkAim(ev: PointerEvent, l: NonNullable<typeof link>): LinkAim {
+  const t = tree(), src = t.calls.find(c => c.id === l.from);
+  if (!src) return { kind: 'none', el: null, text: '' };
+  if (Math.hypot(ev.clientX - l.sx, ev.clientY - l.sy) < 6) return { kind: 'none', el: null, text: '' };
+  const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>('[data-tcall],[data-tbranch]') || null;
+  const call = el?.dataset.tcall, branch = el?.dataset.tbranch || t.calls.find(c => c.id === call)?.branchId;
+  if (call === src.id) return { kind: 'none', el: null, text: '' };
+  if (call?.startsWith(FOLD_CALL)) return { kind: 'none', el: null, text: 'Unfold the frame first' };
+  if (el && branch && branch !== src.branchId) {
+    const ix = indexTree(t), b = ix.branches.get(branch), name = b ? branchLabel(ix, b) : 'thread';
+    if (call) {
+      const c = ix.calls.get(call);
+      return { kind: 'handoff', el, call, branch, text: `Hand over to ${c?.method || '?'} · ${name}` };
+    }
+    return { kind: 'stop', el, branch, text: `Stop ${name}` };
+  }
+  const r = refs.svg.querySelector(`[data-tcall="${CSS.escape(src.id)}"]`)?.getBoundingClientRect();
+  const above = !!r && ev.clientY < r.top + r.height / 2;
+  return { kind: 'start', el: null, above, text: above ? 'New thread above' : 'New thread below' };
+}
+function endLink(l: NonNullable<typeof link>): void {
+  refs.svg.classList.remove('tt-linking'); refs.overlay.innerHTML = '';
+  l.over?.classList.remove('tt-over'); l.tip.remove();
+}
+function finishLink(ev: PointerEvent): void {
+  const l = link!; link = null;
+  endLink(l);
+  const aim = linkAim(ev, l);
+  if (aim.kind === 'none') { if (aim.text) toast(aim.text); return; }
+  if (aim.kind === 'start') { addBranch(l.from, !!aim.above); return; }
+  pick = { type: aim.kind, from: l.from };
+  finishPick({ call: aim.call, branch: aim.branch });
+}
 const hit = (ev: Event) => (ev.target as Element).closest<HTMLElement>('[data-tcall],[data-tline],[data-tbranch],[data-tframe]');
 
 function boxMenu(callId: string, at: { x: number; y: number }): void {
   const fold = callId.startsWith(FOLD_CALL);
-  const c = tree().calls.find(x => x.id === callId);
   const items = fold
-    ? `<button class="mi" data-a="unfold">Unfold the frame</button><button class="mi" data-a="life">Show lifetime</button>`
+    ? `<button class="mi" data-a="unfold">Unfold the frame</button>`
     : `<button class="mi" data-a="start">Start a thread here…</button><button class="mi" data-a="handoff">Hand work over…</button><button class="mi" data-a="stop">Stop a thread…</button>
-       <button class="mi" data-a="after">Add a call after this</button><button class="mi" data-a="life">Show lifetime</button><button class="mi danger" data-a="del">Delete</button>`;
+       <button class="mi" data-a="after">Add a call after this</button><button class="mi danger" data-a="del">Delete</button>`;
   showMenu(at, items, a => {
     document.querySelector('.menu')?.remove();
-    if (a === 'unfold' || a === 'life') { const id = fold ? idOf(callId) : c!.objectId; if (a === 'unfold') setFold(id, false); else showLifetime(id); return; }
+    if (a === 'unfold') { setFold(idOf(callId), false); return; }
     if (a === 'start' || a === 'handoff' || a === 'stop') startPick(a, callId);
     else if (a === 'after') addCallAfter(callId);
     else if (a === 'del') { S.seqSel = new Set([callId]); deleteTree(); }
@@ -170,8 +328,6 @@ function setFold(objectId: string, on: boolean): void {
   const o = tree().objects.find(x => x.id === objectId); if (!o) return;
   pushUndo(); o.collapsed = on || undefined; if (!on) delete o.collapsed; changed(); select([objectId]);
 }
-let lifeOf: string | null = null;
-function showLifetime(objectId: string): void { lifeOf = objectId; select([objectId]); }
 
 export function initThreadEdit(): void {
   const svg = refs.svg;
@@ -184,26 +340,68 @@ export function initThreadEdit(): void {
       finishPick({ call: el.dataset.tcall, branch: el.dataset.tbranch });
       return;
     }
+    const endh = (ev.target as Element).closest<SVGElement>('[data-tend]');
+    if (endh) {
+      ev.stopImmediatePropagation(); ev.preventDefault();
+      const [line, which] = endh.dataset.tend!.split(':');
+      svg.setPointerCapture?.(ev.pointerId);
+      endDrag = { line, which: which === 'to' ? 'to' : 'from', undo: false };
+      return;
+    }
+    const port = (ev.target as Element).closest<SVGElement>('[data-tport]');
+    const from = port?.dataset.tport;
+    if (port && from && !from.startsWith(FOLD_CALL)) {
+      ev.stopImmediatePropagation(); ev.preventDefault();
+      const r = port.getBoundingClientRect();
+      svg.setPointerCapture?.(ev.pointerId);
+      const tip = document.createElement('div');
+      tip.className = 'tip'; tip.hidden = true; document.body.append(tip);
+      link = { from, start: toWorld(r.left + r.width / 2, r.top + r.height / 2), sx: ev.clientX, sy: ev.clientY, over: null, tip };
+      svg.classList.add('tt-linking');
+      return;
+    }
     if (!el) { if (sel().size) { sel().clear(); render(); hooks.buildInspector(); } return; }
     ev.stopImmediatePropagation(); ev.preventDefault();
     const id = el.dataset.tcall ? idOf(el.dataset.tcall) : el.dataset.tline || el.dataset.tbranch || el.dataset.tframe!;
-    if (!(sel().size === 1 && sel().has(id))) { lifeOf = null; select([id]); }
+    if (!(sel().size === 1 && sel().has(id))) select([id]);
     const c = el.dataset.tcall && tree().calls.find(x => x.id === el.dataset.tcall);
-    if (c) { svg.setPointerCapture?.(ev.pointerId); drag = { id: c.id, start: toWorld(ev.clientX, ev.clientY), dx0: c.dx || 0, dy0: c.dy || 0, moved: false }; }
+    const branch = c ? c.branchId : el.dataset.tbranch;
+    if (branch && (c || tree().branches.some(b => b.id === branch))) {
+      svg.setPointerCapture?.(ev.pointerId);
+      drag = { id: c ? c.id : '', branch, start: toWorld(ev.clientX, ev.clientY), dx0: c ? c.dx || 0 : 0, moved: false, undo: false };
+    }
   }, true);
   svg.addEventListener('pointermove', ev => {
+    if (endDrag) { moveEnd(ev); return; }
+    if (link) {
+      const p = toWorld(ev.clientX, ev.clientY), s0 = link.start;
+      const aim = linkAim(ev, link);
+      // a new thread is a solid line; a hand-off or a stop is dashed, as drawn
+      refs.overlay.innerHTML = `<path class="tmp-link${aim.kind === 'start' ? ' solid' : ''}" d="M${s0[0]},${s0[1]} L${p[0]},${p[1]}"/>`;
+      if (aim.el !== link.over) { link.over?.classList.remove('tt-over'); aim.el?.classList.add('tt-over'); link.over = aim.el; }
+      link.tip.hidden = !aim.text; link.tip.textContent = aim.text;
+      link.tip.style.left = `${ev.clientX + 14}px`; link.tip.style.top = `${ev.clientY + 16}px`;
+      return;
+    }
     if (!drag || !isTree()) return;
     const p = toWorld(ev.clientX, ev.clientY), dx = p[0] - drag.start[0], dy = p[1] - drag.start[1];
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
-    const c = tree().calls.find(x => x.id === drag!.id); if (!c) { drag = null; return; }
-    if (!drag.moved) { pushUndo(); drag.moved = true; }
-    c.dx = Math.round(drag.dx0 + dx) || undefined; c.dy = Math.round(drag.dy0 + dy) || undefined;
-    if (!c.dx) delete c.dx; if (!c.dy) delete c.dy;
-    render();
+    const c = drag.id ? tree().calls.find(x => x.id === drag!.id) : null;
+    if (drag.id && !c) { drag = null; return; }
+    const once = () => { if (!drag!.undo) { pushUndo(); drag!.undo = true; } };
+    drag.moved = true;
+    // a call stays on its branch line: only left and right
+    if (c) {
+      once(); const gb = treeGeom(tree()).boxes.find(b => b.id === c.id);
+      c.dx = Math.max(gb ? Math.floor(gb.minX - gb.gx) : 0, Math.round(drag.dx0 + dx)) || undefined; delete c.dy; if (!c.dx) delete c.dx;
+      // over another box on the same thread: they swap places
+      if (swapOver(c, ev.clientX)) { delete c.dx; drag.dx0 = 0; drag.start = p; }
+    }
+    if (sideAt(drag.branch, ev.clientY, once) || c) render();
   });
-  const end = () => { if (drag?.moved) { changed(); hooks.buildInspector(); } drag = null; };
+  const end = (ev: PointerEvent) => { if (endDrag) { finishEnd(); return; } if (link) { finishLink(ev); return; } if (drag?.undo) { changed(); hooks.buildInspector(); } drag = null; };
   svg.addEventListener('pointerup', end, true);
-  svg.addEventListener('pointercancel', () => { drag = null; }, true);
+  svg.addEventListener('pointercancel', () => { drag = null; if (endDrag) { if (endDrag.undo) changed(); endDrag = null; } if (link) { endLink(link); link = null; } }, true);
   svg.addEventListener('contextmenu', ev => {
     if (!isTree()) return;
     const el = (ev.target as Element).closest<HTMLElement>('[data-tcall]'); if (!el) return;
@@ -229,7 +427,6 @@ const onSeg = (id: string, f: (v: string) => void) => { const el = $(id); if (el
 const swatches = (id: string, cur: string | null, auto: boolean) =>
   `<div class="swatches" id="${id}">${auto ? `<button class="sw${cur ? '' : ' on'}" data-c="" title="Automatic" aria-label="automatic" style="--sw:var(--panel-2);--swb:var(--line)"></button>` : ''}${GCOLORS.map(c => `<button class="sw${c === cur ? ' on' : ''}" data-c="${c}" style="--sw:var(--gs-${c});--swb:var(--gb-${c})" title="${c[0].toUpperCase() + c.slice(1)}" aria-label="${c}"></button>`).join('')}</div>`;
 const onSwatch = (id: string, f: (c: string) => void) => { const el = $(id); if (el) el.onclick = ev => { const b = (ev.target as Element).closest<HTMLElement>('[data-c]'); if (b) f(b.dataset.c!); }; };
-const check = (id: string, on: boolean, text: string, small = '') => `<label class="chk"><input type="checkbox" id="${id}"${on ? ' checked' : ''}>${text}${small ? `<small>${small}</small>` : ''}</label>`;
 const edit = (f: () => void, rebuild = true) => { pushUndo(); f(); changed(); if (rebuild) treeInspector(); };
 
 function callLabel(t: DocTree, id: string): string {
@@ -246,18 +443,6 @@ const branchOptions = (t: DocTree, cur: string | null | undefined) => {
   return t.branches.map(b => `<option value="${esc(b.id)}"${b.id === cur ? ' selected' : ''}>${esc(branchLabel(ix, b))}</option>`).join('');
 };
 
-/** "To check": the warnings, then what the drawing checker finds (after a box was moved by hand) */
-export function toCheck(t: DocTree): { text: string; target: string }[] {
-  const out = treeWarnings(t).map(w => ({ text: w.text, target: w.target }));
-  const seen = new Set<string>();
-  for (const i of checkTreeGeom(treeGeom(t))) {
-    if (seen.has(i.text)) continue;
-    seen.add(i.text);
-    out.push({ text: i.text + ' Move it, or use Tidy up.', target: idOf(i.ids.find(x => t.calls.some(c => c.id === x)) || i.ids[0] || '') });
-  }
-  return out;
-}
-
 /** notes kept from a Java import: they stay until dismissed */
 function importNotes(): string {
   const notes = tree().check || [];
@@ -269,13 +454,12 @@ export function treeInspector(): void {
   const el = insp(), t = tree(), ids = [...sel()];
   const head = (chip: string, color = 'var(--ink)') => `<div class="ih"><span class="chip" style="--c:${color}">${chip}</span><h3></h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>`;
   const del = '<div class="row"><button class="btn ghost danger" id="tDel">Delete</button></div>';
-  const done = () => { $('#iClose').onclick = () => { sel().clear(); lifeOf = null; render(); treeInspector(); }; const d = $('#tDel'); if (d) d.onclick = deleteTree; };
+  const done = () => { $('#iClose').onclick = () => { sel().clear(); render(); treeInspector(); }; const d = $('#tDel'); if (d) d.onclick = deleteTree; };
   if (!ids.length) {
-    const list = toCheck(t);
-    if (!list.length && !t.check?.length) { el.hidden = true; el.innerHTML = ''; return; }
+    // only the notes from a Java import show here; nothing pops up while drawing
+    if (!t.check?.length) { el.hidden = true; el.innerHTML = ''; return; }
     el.hidden = false;
-    el.innerHTML = `${head('To check')}${list.length ? `<ul class="tocheck">${list.map((w, i) => `<li><button class="lnk" data-i="${i}">${esc(w.text)}</button></li>`).join('')}</ul>` : ''}${importNotes()}`;
-    el.querySelectorAll<HTMLElement>('[data-i]').forEach(b => (b.onclick = () => { const w = list[Number(b.dataset.i)]; if (w.target) select([w.target]); }));
+    el.innerHTML = `${head('To check')}${importNotes()}`;
     el.querySelectorAll<HTMLElement>('[data-n]').forEach(b => (b.onclick = () => {
       pushUndo();
       t.check!.splice(Number(b.dataset.n), 1);
@@ -288,22 +472,12 @@ export function treeInspector(): void {
   el.hidden = false;
   const id = ids[0], ix = indexTree(t);
   const c = ix.calls.get(id), b = ix.branches.get(id), o = ix.objects.get(id), l = t.lines.find(x => x.id === id);
-  const warn = treeWarnings(t, ix).filter(w => w.target === id);
-  const warnHtml = warn.length ? `<ul class="tocheck">${warn.map(w => `<li>${esc(w.text)}</li>`).join('')}</ul>` : '';
   const colors = objectColors(t);
   if (c) {
-    const f = callFlags(t, ix).get(c.id)!, guard = c.guard || [];
-    const custom = guard.filter(g => !(PROTECTIONS as readonly string[]).includes(g)).join(', ');
     el.innerHTML = `${head('call', `var(--gt-${safeColor(colors.get(c.objectId) || 'gray')})`)}
       <label class="fld"><span>Method</span><input class="in" id="tMethod" spellcheck="false" placeholder="readLoop()" value="${esc(c.method)}"></label>
       <label class="fld"><span>On object</span><select class="in" id="tObj">${objectOptions(t, c.objectId)}<option value="+">New object…</option></select></label>
-      ${check('tVia', c.via === 'callback', 'Runs here via callback', 'another object handed it over')}
-      ${f.shared || f.foreign || guard.length ? `<div class="fld"><span>Protected by<em>${f.foreign ? 'called from a foreign thread' : f.shared ? 'shared by threads' : ''}</em></span><div class="chips" id="tGuard">${PROTECTIONS.map(p => `<button class="btn ghost sm${guard.includes(p) ? ' on' : ''}" data-g="${p}">${p}</button>`).join('')}</div>
-        <input class="in" id="tGuardText" spellcheck="false" placeholder="or in your words" value="${esc(custom)}"></div>` : ''}
-      ${warnHtml}
-      <div class="row"><button class="btn ghost" id="tStart">Start a thread here…</button><button class="btn ghost" id="tHand">Hand work over…</button></div>
-      <div class="row"><button class="btn ghost" id="tStop">Stop a thread…</button><button class="btn ghost" id="tAfter">Add a call after</button></div>
-      <div class="row"><button class="btn ghost" id="tEarlier">← Earlier</button><button class="btn ghost" id="tLater">Later →</button><button class="btn ghost" id="tLife">Show lifetime</button></div>${del}`;
+      ${del}`;
     bind('#tMethod', v => { c.method = v; });
     $<HTMLSelectElement>('#tObj').onchange = ev => {
       const v = (ev.target as HTMLSelectElement).value;
@@ -311,21 +485,6 @@ export function treeInspector(): void {
       // a new object: name it next
       pushUndo(); const n = newObject(); c.objectId = n.id; changed(); select([n.id]); focusFirst();
     };
-    $<HTMLInputElement>('#tVia').onchange = ev => edit(() => { if ((ev.target as HTMLInputElement).checked) c.via = 'callback'; else delete c.via; });
-    onSegButtons('#tGuard', g => edit(() => { const has = (c.guard || []).includes(g); c.guard = has ? c.guard!.filter(x => x !== g) : [...(c.guard || []), g]; }));
-    const gt = $<HTMLInputElement>('#tGuardText');
-    if (gt) { gt.addEventListener('focus', beginEdit); gt.addEventListener('input', () => { touchEdit(); const fixed = (c.guard || []).filter(g => (PROTECTIONS as readonly string[]).includes(g)); const own = gt.value.split(',').map(s => s.trim()).filter(Boolean); c.guard = [...fixed, ...own]; render(); hooks.scheduleSave(); }); gt.addEventListener('change', () => changed()); }
-    $('#tStart').onclick = () => startPick('start', c.id);
-    $('#tHand').onclick = () => startPick('handoff', c.id);
-    $('#tStop').onclick = () => startPick('stop', c.id);
-    $('#tAfter').onclick = () => addCallAfter(c.id);
-    $('#tLife').onclick = () => showLifetime(c.objectId);
-    const move = (d: number) => {
-      const same = t.calls.filter(x => x.branchId === c.branchId), i = same.indexOf(c), j = i + d;
-      if (j < 0 || j >= same.length) return;
-      edit(() => { const a = t.calls.indexOf(c), z = t.calls.indexOf(same[j]); [t.calls[a], t.calls[z]] = [t.calls[z], t.calls[a]]; });
-    };
-    $('#tEarlier').onclick = () => move(-1); $('#tLater').onclick = () => move(1);
     startHereField(c.id);
   } else if (b) {
     const start = ix.startOf.get(b.id);
@@ -333,12 +492,10 @@ export function treeInspector(): void {
       <label class="fld"><span>Name</span><input class="in" id="tName" spellcheck="false" placeholder="Reader" value="${esc(b.name)}"></label>
       <div class="fld"><span>Kind</span>${seg('tKind', KINDS, b.kind)}</div>
       ${start ? `<label class="fld"><span>Started by<em>${esc(callLabel(t, start.from))}</em></span><input class="in" id="tHow" spellcheck="false" placeholder="execute, submit, new Thread" value="${esc(start.how || '')}"></label>` : ''}
-      <label class="fld"><span>Runs inside<em>the object's lifetime frame</em></span><select class="in" id="tIn">${objectOptions(t, b.objectId, 'no frame')}</select></label>
       <div class="fld"><span>How it ends</span>${seg('tEnd', [['end', 'It ends'], ['exit', 'Until app exit'], ['', 'Not said']], b.end || '')}</div>
       ${b.end === 'end' ? `<label class="fld"><span>Why it ends</span><input class="in" id="tReason" spellcheck="false" placeholder="readLine() = null / IOException" value="${esc(b.reason || '')}"></label>` : ''}
       <div class="fld"><span>Color</span>${swatches('tColor', b.color, false)}</div>
-      ${warnHtml}
-      <div class="row"><button class="btn ghost" id="tAdd">Add a call</button></div>${del}`;
+      ${del}`;
     // branches of one thread type share its name, kind and colour
     const same = () => t.branches.filter(x => x === b || (!!b.threadId && x.threadId === b.threadId));
     bind('#tName', v => { for (const x of same()) x.name = v; });
@@ -347,22 +504,14 @@ export function treeInspector(): void {
     onSeg('#tKind', v => edit(() => { for (const x of same()) x.kind = v as ThreadKind; }));
     onSeg('#tEnd', v => edit(() => { b.end = (v || null) as DocBranch['end']; }));
     onSwatch('#tColor', v => edit(() => { for (const x of same()) x.color = v as GroupColor; }));
-    $<HTMLSelectElement>('#tIn').onchange = ev => edit(() => { b.objectId = (ev.target as HTMLSelectElement).value || null; });
-    $('#tAdd').onclick = () => addCallOn(b.id);
   } else if (o) {
-    const framed = ix.framed.has(o.id);
-    const life = lifetimeText(t, o.id, ix);
     el.innerHTML = `${head('object', `var(--gt-${safeColor(colors.get(o.id) || 'gray')})`)}
       <label class="fld"><span>Class</span><input class="in" id="tCls" spellcheck="false" list="tEls" value="${esc(o.cls)}"></label><datalist id="tEls">${[...new Set(hooks.elements().map(e => e.name))].sort().map(n => `<option value="${esc(n)}">`).join('')}</datalist>
       <div class="two"><label class="fld"><span>Instance<em>optional</em></span><input class="in" id="tInst" spellcheck="false" placeholder="Béla" value="${esc(o.name)}"></label>
       <label class="fld"><span>How many<em>optional</em></span><input class="in" id="tCount" spellcheck="false" placeholder="1 per client" value="${esc(o.count || '')}"></label></div>
       <label class="fld"><span>Born in<em>where "new" runs</em></span><select class="in" id="tBorn">${callOptions(t, o.bornAt, 'not shown')}</select></label>
       <div class="fld"><span>Color</span>${swatches('tColor', o.color || null, true)}</div>
-      ${check('tHelper', !!o.helper, 'Helper object', 'drawn gray')}
-      ${framed ? check('tFold', !!o.collapsed, 'Fold the frame into one box', 'lines from outside go to the box') : ''}
-      <div class="fld"><span>Summary</span><p class="tsum" id="tSum">${objectSummary(t, o.id, ix).map(esc).join('<br>')}</p></div>
-      <div class="fld${lifeOf === o.id ? ' hl' : ''}" id="tLifeF"><span>Lifetime</span><p class="tsum">${esc(life)}</p></div>
-      ${warnHtml}${del}`;
+      ${del}`;
     const cls = $<HTMLInputElement>('#tCls');
     bind('#tCls', v => { o.cls = v; });
     cls.addEventListener('change', () => { const hit2 = hooks.elements().find(e => e.name === cls.value.trim()); if (hit2) { o.elementId = hit2.id; o.cls = hit2.name; changed(); } });
@@ -370,21 +519,15 @@ export function treeInspector(): void {
     bind('#tCount', v => { o.count = v; });
     $<HTMLSelectElement>('#tBorn').onchange = ev => edit(() => { o.bornAt = (ev.target as HTMLSelectElement).value || null; });
     onSwatch('#tColor', v => edit(() => { o.color = (v || null) as GroupColor | null; }));
-    $<HTMLInputElement>('#tHelper').onchange = ev => edit(() => { if ((ev.target as HTMLInputElement).checked) o.helper = true; else delete o.helper; });
-    const fold = $<HTMLInputElement>('#tFold'); if (fold) fold.onchange = () => setFold(o.id, fold.checked);
-    if (lifeOf === o.id) setTimeout(() => $('#tLifeF')?.scrollIntoView({ block: 'nearest' }), 0);
   } else if (l) {
     el.innerHTML = `${head(LINE_NAME[l.type] + ' line', l.type === 'stop' ? 'var(--danger, #c0392b)' : 'var(--ink)')}
       <label class="fld"><span>How<em>${l.type === 'start' ? 'execute, submit, new Thread' : l.type === 'handoff' ? 'queue, invokeLater, signal' : 'cancel(true), interrupt(), close()'}</em></span><input class="in" id="tHow" spellcheck="false" value="${esc(l.how || '')}"></label>
       <label class="fld"><span>From</span><select class="in" id="tFrom">${callOptions(t, l.from)}</select></label>
       <label class="fld"><span>To</span><select class="in" id="tTo">${l.type === 'handoff' ? callOptions(t, l.to) : branchOptions(t, l.to)}</select></label>
-      ${warnHtml}${del}`;
+      ${del}`;
     bind('#tHow', v => { l.how = v; });
     $<HTMLSelectElement>('#tFrom').onchange = ev => edit(() => { l.from = (ev.target as HTMLSelectElement).value; });
     $<HTMLSelectElement>('#tTo').onchange = ev => edit(() => { l.to = (ev.target as HTMLSelectElement).value; });
   } else { sel().clear(); treeInspector(); return; }
   done();
-}
-function onSegButtons(id: string, f: (g: string) => void): void {
-  const el = $(id); if (el) el.onclick = ev => { const b = (ev.target as Element).closest<HTMLElement>('[data-g]'); if (b) f(b.dataset.g!); };
 }

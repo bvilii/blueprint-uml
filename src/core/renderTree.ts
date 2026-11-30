@@ -34,7 +34,6 @@ export const TREE_CSS = `
 .tt-o{font:400 11px var(--f-ui);fill:var(--muted)}
 .tt-chip rect{stroke-width:1}
 .tt-chip text{font:500 10.5px var(--f-ui)}
-.tt-chip.shared rect{fill:var(--gb-amber);stroke:var(--gt-amber)}.tt-chip.shared text{fill:var(--gt-amber)}
 .tt-chip.foreign rect{fill:var(--gb-rose);stroke:var(--gt-rose)}.tt-chip.foreign text{fill:var(--gt-rose)}
 .tt-chip.callback rect{fill:var(--gb-gray);stroke:var(--gs-gray)}.tt-chip.callback text{fill:var(--gt-gray)}
 .tt-chip.warn rect{stroke:var(--danger);stroke-dasharray:3 2}
@@ -46,6 +45,10 @@ export const TREE_CSS = `
 .tt-ftitle{font:600 12px var(--f-ui)}
 .tt-hit{fill:none;stroke:transparent;stroke-width:12;cursor:pointer}
 .tt-lhit{fill:none;stroke:transparent;stroke-width:16;cursor:pointer}
+.tt-port{fill:var(--node);stroke:var(--accent);stroke-width:1.5;opacity:0;cursor:crosshair;transition:opacity .12s}
+.tt-endh{fill:var(--node);stroke:var(--accent);stroke-width:1.6;cursor:move}
+.tt-boxg:hover .tt-port,.tt-boxg.sel .tt-port,.tt-linking .tt-port{opacity:1}
+.tt-linking .tt-boxg.tt-over .tt-box,.tt-linking .tt-ln.tt-over .tt-branch{stroke:var(--accent);stroke-width:2.6}
 .tt .sel .tt-box,.tt .sel.tt-boxg .tt-box{stroke:var(--accent);stroke-width:2.6}
 .tt .sel .tt-handoff,.tt .sel .tt-stop,.tt .sel .tt-start,.tt .sel .tt-branch,.tt .sel .tt-handoff-h,.tt .sel .tt-stop-h{stroke:var(--accent)}
 .tt .sel .tt-frame{stroke:var(--accent);stroke-width:2}
@@ -73,7 +76,12 @@ function rounded(pts: Pt[], r = 6): string {
   const L = pts[pts.length - 1];
   return d + ` L${n1(L[0])},${n1(L[1])}`;
 }
-const arrowHead = (P: Pt, cls: string) => `<polyline class="${cls}" points="${n1(P[0] - 9)},${n1(P[1] - 5)} ${n1(P[0])},${n1(P[1])} ${n1(P[0] - 9)},${n1(P[1] + 5)}"/>`;
+/** an open arrow head at P, pointing from `from` (default: from the left) */
+const arrowHead = (P: Pt, cls: string, from: Pt = [P[0] - 1, P[1]]) => {
+  const l = Math.hypot(P[0] - from[0], P[1] - from[1]) || 1, ux = (P[0] - from[0]) / l, uy = (P[1] - from[1]) / l;
+  const bx = P[0] - 9 * ux, by = P[1] - 9 * uy;
+  return `<polyline class="${cls}" points="${n1(bx - 5 * uy)},${n1(by + 5 * ux)} ${n1(P[0])},${n1(P[1])} ${n1(bx + 5 * uy)},${n1(by - 5 * ux)}"/>`;
+};
 
 export function renderTree(g: TreeGeom, o: TreeRenderOpts): string {
   const sel = o.sel || new Set<string>();
@@ -117,18 +125,32 @@ export function renderTree(g: TreeGeom, o: TreeRenderOpts): string {
     s += `<rect class="tt-box${b.foreign ? ' foreign' : ''}" width="${n1(b.w)}" height="${b.h}" rx="6"/><rect class="tt-band" x="0.6" y="5" width="3.4" height="${b.h - 10}" rx="1.7"/>`;
     s += `<text class="tt-m" x="10" y="17">${esc(b.method)}</text><text class="tt-o" x="10" y="32">${esc(b.obj)}</text>`;
     for (const ch of b.chips) {
-      const warn = (ch.cls === 'shared' || ch.cls === 'foreign') && !b.guarded ? ' warn' : '';
-      s += `<g class="tt-chip ${ch.cls}${warn}"><rect x="${n1(ch.x - b.x)}" y="5" width="${ch.w}" height="15" rx="7.5"/><text x="${n1(ch.x - b.x + 5)}" y="16">${esc(ch.text)}</text></g>`;
+      s += `<g class="tt-chip ${ch.cls}"><rect x="${n1(ch.x - b.x)}" y="5" width="${ch.w}" height="15" rx="7.5"/><text x="${n1(ch.x - b.x + 5)}" y="16">${esc(ch.text)}</text></g>`;
     }
     if (o.startHere && o.startHere === b.id) s += START_PILL(b.w);
+    if (o.interactive) {
+      s += `<circle class="tt-port" data-tport="${esc(b.id)}" cx="${n1(b.w)}" cy="${n1(b.h / 2)}" r="5"><title>Drag up or down to start a thread, onto a box on another thread to hand work over, or onto a thread line to stop it</title></circle>`;
+    }
     s += '</g>';
   }
   // hand-off and stop lines on top, each on a halo so it bridges what it crosses
   for (const p of g.paths) {
     if (p.type !== 'handoff' && p.type !== 'stop') continue;
-    const d = rounded(p.pts), last = p.pts[p.pts.length - 1];
-    const head = p.type === 'handoff' ? arrowHead(last, 'tt-handoff-h') : `<line class="tt-stop-h" x1="${n1(last[0] - 6)}" y1="${n1(last[1] - 6)}" x2="${n1(last[0] + 2)}" y2="${n1(last[1] + 2)}"/><line class="tt-stop-h" x1="${n1(last[0] - 6)}" y1="${n1(last[1] + 2)}" x2="${n1(last[0] + 2)}" y2="${n1(last[1] - 6)}"/>`;
-    s += pathG(p, `<path class="tt-halo" d="${d}"/><path class="tt-${p.type}" d="${d}"/>${head}`);
+    const d = rounded(p.pts), last = p.pts[p.pts.length - 1], first = p.pts[0];
+    const head = p.type === 'handoff' ? arrowHead(last, 'tt-handoff-h', p.pts[p.pts.length - 2]) : `<line class="tt-stop-h" x1="${n1(last[0] - 6)}" y1="${n1(last[1] - 6)}" x2="${n1(last[0] + 2)}" y2="${n1(last[1] + 2)}"/><line class="tt-stop-h" x1="${n1(last[0] - 6)}" y1="${n1(last[1] + 2)}" x2="${n1(last[0] + 2)}" y2="${n1(last[1] - 6)}"/>`;
+    // the selected line's ends: drag one to the side of its box where it should go
+    const ends = o.interactive && sel.has(p.id)
+      ? `<circle class="tt-endh" data-tend="${esc(p.id)}:from" cx="${n1(first[0])}" cy="${n1(first[1])}" r="5"><title>Drag to the side of the box it leaves from</title></circle>`
+        + (p.type === 'handoff' ? `<circle class="tt-endh" data-tend="${esc(p.id)}:to" cx="${n1(last[0])}" cy="${n1(last[1])}" r="5"><title>Drag to the side of the box it goes into</title></circle>` : '')
+      : '';
+    // the halo stops short of both ends, so it does not cut the outline of the boxes
+    const trim = (a: [number, number], b: [number, number], by: number): [number, number] => {
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]), k = len > by * 2 ? by / len : 0;
+      return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+    };
+    const hp = p.pts.slice() as [number, number][];
+    if (hp.length > 1) { hp[0] = trim(hp[0], hp[1], 8); hp[hp.length - 1] = trim(hp[hp.length - 1], hp[hp.length - 2], 8); }
+    s += pathG(p, `<path class="tt-halo" d="${rounded(hp)}"/><path class="tt-${p.type}" d="${d}"/>${head}${ends}`);
   }
   // labels
   for (const t of g.texts) {
@@ -151,7 +173,7 @@ export function renderTree(g: TreeGeom, o: TreeRenderOpts): string {
 export function treeLegend(g: TreeGeom): { svg: string; h: number } {
   const items: [string, string][] = [
     ['start', 'starts a thread'], ['handoff', 'hands work over'], ['stop', 'stops a thread'],
-    ['end', 'thread ends'], ['exit', 'runs until app exit'], ['frame', 'object lifetime'], ['shared', 'shared object'], ['foreign', 'called from a foreign thread'],
+    ['end', 'thread ends'], ['exit', 'runs until app exit'], ['frame', 'object lifetime'], ['foreign', 'called from a foreign thread'],
   ];
   const y0 = g.height, x0 = 24, rowH = 22;
   let x = x0 + 12, y = y0 + 14, s = '';
@@ -165,8 +187,8 @@ export function treeLegend(g: TreeGeom): { svg: string; h: number } {
     if (k === 'end') s += `<line class="tt-branch" style="stroke:var(--ink)" x1="${x}" y1="${cy}" x2="${x + 24}" y2="${cy}"/><line class="tt-end" x1="${x + 26}" y1="${cy - 7}" x2="${x + 26}" y2="${cy + 7}"/>`;
     if (k === 'exit') s += `<line class="tt-branch" style="stroke:var(--ink)" x1="${x}" y1="${cy}" x2="${x + 26}" y2="${cy}"/><polyline class="tt-exit" style="stroke:var(--ink)" points="${x + 19},${cy - 6} ${x + 27},${cy} ${x + 19},${cy + 6}"/>`;
     if (k === 'frame') s += `<g class="tc-blue"><rect class="tt-frame" x="${x}" y="${cy - 8}" width="28" height="16" rx="5"/></g>`;
-    if (k === 'shared' || k === 'foreign') {
-      const label = k === 'shared' ? 'shared' : 'foreign', cw = Math.ceil(tw(label, F_BADGE)) + 10;
+    if (k === 'foreign') {
+      const label = 'foreign', cw = Math.ceil(tw(label, F_BADGE)) + 10;
       s += `<g class="tt-chip ${k}"><rect x="${x}" y="${cy - 7.5}" width="${cw}" height="15" rx="7.5"/><text x="${x + 5}" y="${cy + 3.5}">${label}</text></g>`;
       x += cw - 28;
     }

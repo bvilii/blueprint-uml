@@ -1,6 +1,6 @@
 /* ------------------------------------------------------------------------------------------------
    A small confirmation dialog for deleting things. Built with DOM calls and textContent only, so
-   names from files can never turn into markup. Escape or Cancel says no; the safe button has focus.
+   names from files can never turn into markup. Escape or Cancel says no; Enter says yes.
    ------------------------------------------------------------------------------------------------ */
 
 /** built-in icons (inline SVG: the same on every machine, no fonts, no network) */
@@ -34,7 +34,6 @@ export function reportDialog(o: { title: string; lines: { ok: boolean; text: str
 export interface ConfirmOptions { title: string; message: string; detail?: string; ok: string; danger?: boolean }
 
 let openDialog: HTMLElement | null = null;
-export const dialogOpen = (): boolean => !!openDialog;
 
 export function confirmDialog(o: ConfirmOptions): Promise<boolean> {
   if (openDialog) openDialog.remove();
@@ -70,7 +69,7 @@ export function confirmDialog(o: ConfirmOptions): Promise<boolean> {
     ok.onclick = () => done(true);
     modal.addEventListener('pointerdown', ev => { if (ev.target === modal) done(false); });
     document.body.append(modal); openDialog = modal;
-    cancel.focus();
+    ok.focus();
   });
 }
 

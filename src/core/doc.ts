@@ -1,4 +1,4 @@
-import type { Scenario, SeqParticipant, SeqRow, TreeBranch, TreeCall, TreeLine, TreeObject } from '../model/types';
+import type { Scenario, TreeBranch, TreeCall, TreeLine, TreeObject } from '../model/types';
 import type { ArchIcon } from '../model/types';
 import type { Align, Anchor, DiagramGroup, DiagramType, ElementKind, GroupColor, RelationType, Routing, ThreadKind, View } from '../model/types';
 
@@ -9,10 +9,8 @@ import type { Align, Anchor, DiagramGroup, DiagramType, ElementKind, GroupColor,
    ------------------------------------------------------------------------------------------------ */
 
 /** thread diagrams keep their tree in Doc.tree, not in nodes */
-export type NodeKind = ElementKind | 'note' | 'state' | 'initial' | 'final';
-/** sequence messages are drawn by the sequence view; these names exist for the line-type menu */
-export type SeqLineType = 'msgSync' | 'msgAsync' | 'msgReturn';
-export type EdgeType = RelationType | 'note' | 'transition' | SeqLineType;
+export type NodeKind = ElementKind | 'note';
+export type EdgeType = RelationType | 'note';
 
 export interface RNode {
   id: string;
@@ -70,14 +68,12 @@ export interface Doc {
   /** the diagram's type (kept on the diagram record; here so the editor can adapt its tools) */
   type?: DiagramType;
   hideGroups?: boolean;
-  /** sequence diagrams: participants (with their names and colours resolved) and rows */
-  seq?: { participants: (SeqParticipant & { color?: GroupColor | null; sub?: string })[]; rows: SeqRow[] };
   view?: View | null;
   sample?: boolean;
   updated?: number;
   /** what this diagram shows, in one sentence */
   summary?: string;
-  /** the box or participant to look at first */
+  /** the box or call to look at first */
   startHere?: string | null;
   scenarios?: Scenario[];
   /** thread diagrams (format 11): the tree, with class and thread names resolved */
@@ -90,5 +86,3 @@ export type DocObject = TreeObject & { cls: string };
 export type DocBranch = TreeBranch & { name: string; kind: ThreadKind; color: GroupColor };
 export interface DocTree { objects: DocObject[]; branches: DocBranch[]; calls: TreeCall[]; lines: TreeLine[]; check?: string[] }
 
-export const isNoteEdgeIn = (doc: Doc, e: REdge): boolean =>
-  doc.nodes.find(n => n.id === e.from)?.kind === 'note' || doc.nodes.find(n => n.id === e.to)?.kind === 'note';

@@ -1,6 +1,5 @@
 import type { Doc, REdge, RGroup, RNode } from './doc';
 import { CP, DB_RY, GTAB, LH, PX, VIS_CLASS, contentBox, visibleGroups, type Geom, type MemberLine } from './geometry';
-import { SEQ, layoutSeq, type SeqLayout } from './sequence';
 import { ARCH_KINDS, isArchKind } from '../model/types';
 import { F_BADGE, F_GLABEL, F_NOTE, tw } from './measure';
 import { computeEnds, edgePoints, MARK_LEN, unit, type EndRec, type Pt } from './routing';
@@ -21,8 +20,8 @@ const nm = (v: unknown): number => { const n = Number(v); return Number.isFinite
 
 const groupCss = GCOLORS.map(c => `.ng-${c} .nt-box{stroke:var(--gt-${c});stroke-width:1.6}.ng-${c} .nt-fold{fill:var(--gt-${c});opacity:.45}.eg-${c} .ed-line{stroke:var(--gt-${c})}`).join('\n');
 const archCss = ARCH_KINDS.map(k => `.k-${k} .ak-shape{fill:var(--${ARCH[k].fill});stroke:var(--${ARCH[k].color})}.k-${k} .ak-k{fill:var(--${ARCH[k].color})}`).join('\n');
-/** thread colours: sequence participants that are threads, and the thread dots on class boxes */
-const laneCss = GCOLORS.map(c => `.lc-${c} .ln-body{fill:var(--gb-${c});stroke:var(--gs-${c})}.lc-${c} .ln-head{stroke:var(--gs-${c})}.lc-${c} .ln-stripe{fill:var(--gt-${c})}.tg-${c}{fill:var(--gt-${c})}`).join('\n');
+/** thread colours: the thread dots on class boxes */
+const laneCss = GCOLORS.map(c => `.tg-${c}{fill:var(--gt-${c})}`).join('\n');
 const groupFrameCss = GCOLORS.map(c => `.gc-${c} .gr-box,.gc-${c} .gr-tab{fill:var(--gb-${c});stroke:var(--gs-${c})}.gc-${c} .gr-label{fill:var(--gt-${c})}`).join('\n');
 
 /** styles of everything drawn on the canvas; exports embed them with the theme colours filled in */
@@ -55,35 +54,12 @@ ${archCss}
 ${ARCH_KINDS.map(k => `.k-${k} .ak-icon{color:var(--${ARCH[k].color})}`).join('')}
 .ak-desc{font:400 12.5px var(--f-ui);fill:var(--ink);fill-opacity:.82}
 ${laneCss}
-.ln-body{stroke-width:1.2;fill-opacity:.55}
-.ln-head{fill:var(--node);stroke-width:1.2}
-.sq-head{fill:var(--node);stroke:var(--node-stroke);stroke-width:1.2}
-.sq-ext .sq-head{fill:var(--gb-gray);stroke:var(--gs-gray)}
-.sq-life{stroke:var(--node-stroke);stroke-width:1.2;stroke-dasharray:5 4}
-.sq-act{fill:var(--node);stroke:var(--node-stroke);stroke-width:1.1}
-.sq-name{font:600 14px var(--f-ui);fill:var(--ink)}
-.sq-sub{font:400 11px var(--f-mono);fill:var(--muted)}
-.sq-frame{fill:none;stroke:var(--muted);stroke-width:1.2}
-.sq-tab{fill:var(--panel-2);stroke:var(--muted);stroke-width:1.2}
-.sq-fk{font:600 11.5px var(--f-mono);fill:var(--ink)}
-.sq-guard{font:500 12px var(--f-ui);fill:var(--muted);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
-.sq-else{stroke:var(--muted);stroke-width:1.1;stroke-dasharray:6 4}
-.sq-hit{fill:none;stroke:transparent;stroke-width:14;cursor:pointer}
-.sq-lhit{fill:transparent;cursor:crosshair}
-.sq .sel .sq-head,.sq .sel .nt-box{stroke:var(--accent);stroke-width:2}
-.sq .sel .ed-line,.sq .sel .sq-frame{stroke:var(--accent)}
-.sq .sel .ed-solid{fill:var(--accent);stroke:var(--accent)}
-.sq .sel .ed-open{stroke:var(--accent)}
 .nd-link{cursor:pointer}.nd-link circle{fill:var(--accent);stroke:var(--panel);stroke-width:2}.nd-link path{fill:none;stroke:var(--accent-ink);stroke-width:1.8;stroke-linecap:round}
 .nd-link:hover circle{filter:brightness(1.1)}
 .nd-goto{cursor:pointer}.nd-goto rect{fill:var(--panel);stroke:var(--line);stroke-width:1}.nd-goto text{font:500 10.5px var(--f-ui);fill:var(--muted)}.nd-goto path{fill:none;stroke:var(--muted);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 .nd-goto:hover rect,.sel .nd-goto rect{stroke:var(--accent)}.nd-goto:hover text,.sel .nd-goto text{fill:var(--ink)}
 .nd-shared rect{fill:none;stroke:var(--muted);stroke-width:1.1;opacity:.75}
 .nd-dup path{fill:var(--warn,#d98b00);stroke:none}.nd-dup text{font:700 8px var(--f-ui);fill:#fff}
-.st-shape{fill:var(--kb-record);stroke:var(--k-record);stroke-width:1.4}
-.st-name{font:600 13.5px var(--f-ui);fill:var(--ink)}
-.st-dot{fill:var(--ink)}
-.st-ring{fill:none;stroke:var(--ink);stroke-width:1.6}
 .ed-line{fill:none;stroke:var(--edge);stroke-width:1.4;stroke-linejoin:round}
 .dash{stroke-dasharray:6 4}
 .ed-hollow{fill:var(--node);stroke:var(--edge);stroke-width:1.4;stroke-linejoin:round}
@@ -94,7 +70,6 @@ ${laneCss}
 .dim{opacity:.16}
 .hl-ring{fill:none;stroke:var(--accent);stroke-width:3;stroke-opacity:.85}
 .ed.hl .ed-line,.ed.hl .ed-open,.ed.hl .ed-hollow{stroke:var(--accent);stroke-width:2.6}.ed.hl .ed-solid{fill:var(--accent);stroke:var(--accent)}
-.sq .hl .sq-head,.sq .hl .nt-box{stroke:var(--accent);stroke-width:2.6}.sq .hl .ed-line{stroke:var(--accent);stroke-width:2.6}.sq .hl .ed-solid{fill:var(--accent);stroke:var(--accent)}.sq .hl .ed-open{stroke:var(--accent)}
 .sh-pill rect{fill:var(--accent)}.sh-pill text{font:600 11px var(--f-ui);fill:var(--accent-ink)}
 ${TREE_CSS}`;
 
@@ -119,7 +94,7 @@ export interface RenderCtx {
   /** filled with each edge's raw end-to-end points (interactive only) */
   edgeRaw?: Map<string, Pt[]>;
   ends?: Map<string, EndRec>;
-  /** sequence diagrams: the selected participants and rows */
+  /** thread trees: the selected calls, branches, objects and lines */
   selSeq?: Set<string>;
   /** focus or scenario playback: only these ids are drawn at full strength, the rest is dimmed */
   focus?: Set<string> | null;
@@ -193,12 +168,6 @@ function renderNode(ctx: RenderCtx, n: RNode, g: Geom): string {
       } else s += `<text class="nt-text" x="14" y="${y}">${esc(l.text)}</text>`;
     });
     if (sel && ctx.selN!.size === 1) grip = `<g class="rhandle" data-rhandle="${esc(n.id)}"><rect x="${g.w - 14}" y="${g.h - 14}" width="18" height="18" fill="transparent"/><path d="M${g.w - 9},${g.h + 1} L${g.w + 1},${g.h - 9} M${g.w - 4},${g.h + 1} L${g.w + 1},${g.h - 4}"/></g>`;
-  } else if (n.kind === 'state') {
-    s += `<rect class="st-shape" width="${g.w}" height="${g.h}" rx="16"/><text class="st-name" x="${g.w / 2}" y="${g.h / 2 + 5}" text-anchor="middle">${esc(n.name || 'State')}</text>`;
-  } else if (n.kind === 'initial') {
-    s += `<circle class="st-dot" cx="${g.w / 2}" cy="${g.h / 2}" r="${g.w / 2}"/>`;
-  } else if (n.kind === 'final') {
-    s += `<circle class="st-ring" cx="${g.w / 2}" cy="${g.h / 2}" r="${g.w / 2 - 1}"/><circle class="st-dot" cx="${g.w / 2}" cy="${g.h / 2}" r="${g.w / 2 - 6}"/>`;
   } else if (isArchKind(n.kind) && g.arch) {
     s += archShape(n, g);
   } else {
@@ -358,92 +327,18 @@ function renderGroup(ctx: RenderCtx, gp: RGroup): string {
   return s + '</g>';
 }
 
-/* ---------- sequence diagrams ---------- */
-let lastSeq: SeqLayout | null = null;
-/** the layout last drawn (the sequence editor uses it to turn a mouse position into a row) */
-export const seqLayout = (): SeqLayout | null => lastSeq;
-
-function renderSequence(ctx: RenderCtx): string {
-  const L = layoutSeq(ctx.doc), sel = ctx.selSeq || new Set<string>(), rows = ctx.doc.seq?.rows || [];
-  lastSeq = L;
-  const cls = (id: string) => (ctx.interactive && sel.has(id) ? ' sel' : '') + fx(ctx, id);
-  let s = '<g class="sq">';
-  // frames behind everything: a box, a tab with the kind, the guard, dashed lines between alternatives
-  for (const f of L.frames) {
-    s += `<g class="sq-f${cls(f.id)}" data-sf="${esc(f.id)}"><rect class="sq-frame" x="${f.x1}" y="${f.y1}" width="${f.x2 - f.x1}" height="${f.y2 - f.y1}" rx="3"/>`;
-    s += '</g>';
-    for (const e of f.elses) s += `<g class="sq-e${cls(e.id)}" data-se="${esc(e.id)}"><line class="sq-else" x1="${f.x1}" y1="${e.y}" x2="${f.x2}" y2="${e.y}"/><line class="sq-hit" x1="${f.x1}" y1="${e.y}" x2="${f.x2}" y2="${e.y}"/></g>`;
-  }
-  // frame tabs and conditions go on top of lifelines and bars (drawn after them, below)
-  let frameText = '';
-  for (const f of L.frames) {
-    const tw0 = f.frame.length * 8 + 18;
-    frameText += `<g class="sq-f${cls(f.id)}" data-sf="${esc(f.id)}"><path class="sq-tab" d="M${f.x1},${f.y1} h${tw0} v12 l-7,8 H${f.x1} Z"/><text class="sq-fk" x="${f.x1 + 7}" y="${f.y1 + 14}">${f.frame}</text>`;
-    if (f.guard) frameText += `<text class="sq-guard" x="${f.x1 + tw0 + 8}" y="${f.y1 + 15}">[${esc(f.guard)}]</text>`;
-    frameText += '</g>';
-    for (const e of f.elses) if (e.guard) frameText += `<g class="sq-e${cls(e.id)}" data-se="${esc(e.id)}"><text class="sq-guard" x="${f.x1 + 8}" y="${e.y + 16}">[${esc(e.guard)}]</text></g>`;
-  }
-  // lifelines (wide invisible strips to start a message from), headers, activation bars
-  for (const c of L.cols) {
-    const lc = c.color ? ` lc-${safeColor(c.color)}` : '';
-    s += `<line class="sq-life${fx(ctx, c.id).replace(' hl', '')}" x1="${c.x}" y1="${SEQ.headH}" x2="${c.x}" y2="${L.height}"/>`;
-    if (ctx.interactive) s += `<rect class="sq-lhit" data-sl="${esc(c.id)}" x="${c.x - 12}" y="${SEQ.headH}" width="24" height="${L.height - SEQ.headH}"/>`;
-    s += `<g class="sq-p${c.kind === 'external' ? ' sq-ext' : ''}${lc}${cls(c.id)}" data-sp="${esc(c.id)}" transform="translate(${c.x - c.w / 2},0)">`;
-    s += c.color ? `<rect class="ln-head sq-head" width="${c.w}" height="${SEQ.headH}" rx="6"/><rect class="ln-stripe" width="${c.w}" height="5" rx="2.5"/>` : `<rect class="sq-head" width="${c.w}" height="${SEQ.headH}" rx="6"/>`;
-    s += `<text class="sq-name" x="${c.w / 2}" y="24" text-anchor="middle">${esc(c.name || ' ')}</text><text class="sq-sub" x="${c.w / 2}" y="41" text-anchor="middle">${esc(c.sub)}</text>`;
-    if (ctx.doc.startHere === c.id) s += START_PILL(c.w);
-    const lk = ctx.doc.seq?.participants.find(x => x.id === c.id)?.linkTo;
-    if (ctx.interactive && lk) s += `<g class="nd-link" data-link="${esc(lk)}" transform="translate(${c.w - 2},${SEQ.headH - 2})"><title>Open its details diagram</title><circle r="9"/><path d="M-3.2,1.6 l-1,1 a2.2,2.2 0 0 1 -3.1,-3.1 l2,-2 a2.2,2.2 0 0 1 3.1,0 M3.2,-1.6 l1,-1 a2.2,2.2 0 0 1 3.1,3.1 l-2,2 a2.2,2.2 0 0 1 -3.1,0 M-2,2 L2,-2" transform="scale(.82)"/></g>`;
-    s += '</g>';
-  }
-  for (const a of L.acts) {
-    const col = L.cols.find(c => c.id === a.pid), lc = col?.color ? ` lc-${safeColor(col.color)}` : '';
-    s += `<g class="sq-a${lc}${ctx.focus && !ctx.focus.has(a.pid) ? ' dim' : ''}"><rect class="sq-act${col?.color ? ' ln-body' : ''}" x="${a.x - SEQ.act / 2 + a.depth * 5}" y="${a.y1}" width="${SEQ.act}" height="${Math.max(6, a.y2 - a.y1)}" style="fill-opacity:1"/></g>`;
-  }
-  s += frameText;
-  // messages and notes
-  for (const b of L.rows) {
-    const r = rows.find(x => x.id === b.id);
-    if (!r) continue;
-    if (r.kind === 'msg') {
-      const dash = r.type === 'return' ? ' dash' : '', mk = r.type === 'sync' ? 'triF' : 'arrow';
-      let d: string, P: Pt, u: Pt, lx: number, ly: number, anchor = 'middle';
-      if (b.self) {
-        const x = b.x1!, y = b.ly!;
-        d = `M${x},${y} H${x + 40} V${y + 22} H${x + 6}`; P = [x + 1, y + 22]; u = [-1, 0]; lx = x + 48; ly = y + 4; anchor = 'start';
-      } else {
-        const L2 = MARK_LEN[mk] || 0, dir = Math.sign(b.x2! - b.x1!);
-        d = `M${b.x1},${b.ly} H${b.x2! - dir * L2}`; P = [b.x2!, b.ly!]; u = [dir, 0]; lx = (b.x1! + b.x2!) / 2; ly = b.ly! - 7;
-      }
-      s += `<g class="sq-m${cls(r.id)}" data-sm="${esc(r.id)}"><path class="sq-hit" d="${d}"/><path class="ed-line${dash}" d="${d}"/>${markerShape(mk, P, u)}`;
-      if (r.label) s += `<text class="ed-label" x="${lx}" y="${ly}" text-anchor="${anchor}">${esc(r.label)}</text>`;
-      s += '</g>';
-    } else if (r.kind === 'note') {
-      s += `<g class="sq-n${cls(r.id)}" data-sn="${esc(r.id)}" transform="translate(${b.nx},${b.y})"><path class="nt-box" d="M0,0 H${b.nw! - 10} L${b.nw},10 V${b.h} H0 Z"/>`;
-      b.lines!.forEach((l, i) => { s += `<text class="nt-text" x="12" y="${20 + i * 18}">${esc(l.text)}</text>`; });
-      s += '</g>';
-    }
-  }
-  return s + '</g>';
-}
-
-/** the area a diagram covers (sequence diagrams are laid out, not placed) */
+/** the area a diagram covers (thread trees are laid out, not placed) */
 export function diagramBox(doc: Doc, geom: Map<string, Geom>, legend = false): { x1: number; y1: number; x2: number; y2: number } | null {
   if (legend && doc.type === 'threads' && doc.tree) { const g = treeGeom(doc.tree); return { x1: 0, y1: 0, x2: g.width, y2: g.height + treeLegend(g).h }; }
   if (doc.type === 'threads' && doc.tree) {
     const g = treeGeom(doc.tree);
     return g.boxes.length || g.lanes.length ? { x1: 0, y1: 0, x2: g.width, y2: g.height } : null;
   }
-  if (doc.type === 'sequence') {
-    const L = layoutSeq(doc);
-    return L.cols.length ? { x1: -10, y1: -10, x2: L.width + 10, y2: L.height } : null;
-  }
   return contentBox(doc, geom);
 }
 
 export function renderWorld(ctx: RenderCtx): string {
   const { doc } = ctx;
-  if (doc.type === 'sequence') { ctx.ends = new Map(); ctx.edgeRaw?.clear(); return renderSequence(ctx); }
   if (doc.type === 'threads' && doc.tree) {
     ctx.ends = new Map(); ctx.edgeRaw?.clear();
     // a folded frame's box shows its object's selection

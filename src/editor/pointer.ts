@@ -4,7 +4,7 @@ import { clipRect, perimeterAnchor, sidePoint, type Pt } from '../core/routing';
 import { KINDS, clamp } from '../core/vocab';
 import {
   addEdge, addGroup, addNode, applyView, changed, copySel, deleteSelection, duplicate, fitView, hooks, paste,
-  pushUndo, redo, render, snap, toWorld, undo, zoomAt, zoomCenter,
+  pushUndo, redo, render, snap, toWorld, treeHooks, undo, zoomAt, zoomCenter,
 } from './canvas';
 import { $, S, doc, refs, nodeById, edgeById, groupById, clearSel, toast } from './state';
 import type { RNode } from '../core/doc';
@@ -17,6 +17,7 @@ export const ui = {
   importOpen: (): boolean => false,
   toggleZen: (): void => {},
   saveToFile: (): void => {},
+  stepDiagram: (_dir: number): void => {},
 };
 
 const pointers = new Map<number, Pt>();
@@ -208,7 +209,7 @@ export function initPointer(): void {
   svg.addEventListener('contextmenu', ev => {
     ev.preventDefault();
     const nodeEl = (ev.target as Element).closest<HTMLElement>('[data-node]'), n = nodeEl ? nodeById(nodeEl.dataset.node!) : null;
-    if (!n || !(isArchKind(n.kind) || ['class', 'interface', 'abstract', 'enum', 'record'].includes(n.kind))) return;
+    if (!n || !isArchKind(n.kind)) return;   // class boxes have no box menu
     if (!S.selN.has(n.id) || S.selN.size !== 1) { S.selN = new Set([n.id]); S.selE.clear(); S.selG.clear(); render(); buildInspector(); }
     hooks.boxMenu(n.id, { x: ev.clientX, y: ev.clientY });
   });
@@ -394,6 +395,10 @@ function initKeyboard(): void {
       pushUndo();
       S.selN.forEach(id => { const n = nodeById(id)!; n.x += dx * s; n.y += dy * s; });
       changed();
+    } else if (arrows[ev.key] && !ev.altKey && !mod && !S.selN.size && !S.selE.size && !S.selG.size && !S.seqSel.size) {
+      // with nothing selected, the arrows go to the previous or next diagram of the project
+      ev.preventDefault();
+      ui.stepDiagram(ev.key === 'ArrowLeft' || ev.key === 'ArrowUp' ? -1 : 1);
     }
   });
   window.addEventListener('keyup', ev => { if (ev.key === ' ') { spaceDown = false; refs.svg.classList.remove('space'); } });
@@ -409,6 +414,8 @@ function endPalette(ev: PointerEvent, cancel: boolean): void {
   pl.ghost.remove(); document.body.classList.remove('pal-dragging');
   paletteQuietUntil = performance.now() + 400;   // the button's own click, if it fires, must not add a second element
   if (cancel || !overCanvas(ev.clientX, ev.clientY)) return;
+  // on a thread diagram the drop target matters: a thread or a call goes onto the branch under the pointer
+  if (doc().type === 'threads' && pl.kind !== 'group') { treeHooks.add(pl.kind, { x: ev.clientX, y: ev.clientY }); return; }
   const p = toWorld(ev.clientX, ev.clientY);
   if (pl.kind === 'group') addGroup(p); else addNode(pl.kind, p);
 }

@@ -1,10 +1,8 @@
 import type { Doc, RNode } from '../core/doc';
-import { liveSteps, scenarioFromSequence } from '../core/scenario';
+import { liveSteps } from '../core/scenario';
 import { esc, ETYPES } from '../core/vocab';
-import { TYPE_INFO } from '../model/tree';
-import type { Project, Scenario } from '../model/types';
+import type { Scenario } from '../model/types';
 import { uid } from '../model/ids';
-import { prefs } from '../store/kv';
 import { applyView, beginEdit, changed, hooks, pushUndo, render, touchEdit } from './canvas';
 import { closeMenus, showMenu } from './menus';
 import { ICON_CLOSE } from './inspector';
@@ -14,14 +12,8 @@ import { $, S, doc, refs, toast } from './state';
    Help for a reader who opens a diagram for the first time:
    - the "What this shows" line at the top of every diagram;
    - scenarios: a named walk through the diagram, played one step at a time;
-   - the project overview: every diagram with its summary and how they link;
    - one tooltip for everything that carries data-help.
    ------------------------------------------------------------------------------------------------ */
-
-export const guideHooks = {
-  project: (): Project | null => null,
-  openDiagram: (_id: string): void => {},
-};
 
 /* ---------- summary line ---------- */
 function syncSummary(): void {
@@ -38,11 +30,6 @@ export function refLabel(d: Doc, ref: string): string {
   if (e) return `${name(d.nodes.find(n => n.id === e.from))} → ${name(d.nodes.find(n => n.id === e.to))} (${ETYPES[e.type]?.label.toLowerCase() || 'arrow'})`;
   const n = d.nodes.find(x => x.id === ref);
   if (n) return name(n);
-  const p = d.seq?.participants.find(x => x.id === ref);
-  if (p) return p.name || 'participant';
-  const r = d.seq?.rows.find(x => x.id === ref);
-  if (r?.kind === 'msg') { const pn = (id: string) => d.seq!.participants.find(x => x.id === id)?.name || '?'; return `${pn(r.from)} → ${pn(r.to)}: ${r.label || 'message'}`; }
-  if (r?.kind === 'note') return 'note: ' + r.text.split('\n')[0];
   const t = d.tree;
   if (t) {
     const branch = (id: string) => t.branches.find(x => x.id === id)?.name || 'thread';
@@ -59,30 +46,29 @@ export function refLabel(d: Doc, ref: string): string {
 }
 /** the one selected item a new step can point at */
 function selectedRef(): string | null {
-  if (doc().type === 'sequence' || doc().tree) return S.seqSel.size === 1 ? [...S.seqSel][0] : null;
+  if (doc().tree) return S.seqSel.size === 1 ? [...S.seqSel][0] : null;
   if (S.selE.size === 1 && !S.selN.size) return [...S.selE][0];
   if (S.selN.size === 1 && !S.selE.size) return [...S.selN][0];
   return null;
 }
 
 function scenarioMenu(anchor: HTMLElement): void {
-  const list = scenarios(), seq = doc().type === 'sequence';
+  const list = scenarios();
   showMenu(anchor, `<div class="mh">Scenarios</div>
     ${list.length ? list.map(s => `<div class="sc-mi"><button class="mi" data-a="play:${esc(s.id)}"><svg viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z" fill="currentColor"/></svg><span class="nm">${esc(s.name || 'Scenario')}</span><small>${s.steps.length} steps</small></button><button class="btn ib" data-a="edit:${esc(s.id)}" title="Edit this scenario" aria-label="Edit ${esc(s.name)}"><svg viewBox="0 0 16 16"><path d="M10.5 2.5l3 3-8 8H2.5v-3z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></button></div>`).join('')
       : '<p class="mnote">A scenario walks a reader through the diagram one step at a time: one arrow or box per step, with a sentence about what happens.</p>'}
     <div class="msep"></div>
-    <button class="mi" data-a="new"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>New scenario</button>
-    ${seq ? '<button class="mi" data-a="fromseq"><svg viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>New from the messages<small>top to bottom</small></button>' : ''}`, a => {
+    <button class="mi" data-a="new"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>New scenario</button>`, a => {
     closeMenus();
     const [k, id] = a.split(':');
     if (k === 'play') play(id);
     else if (k === 'edit') openEditor(id);
-    else if (k === 'new' || k === 'fromseq') {
+    else if (k === 'new') {
       pushUndo();
       const d = doc();
-      const sc: Scenario = k === 'fromseq' ? scenarioFromSequence(d, 'Main flow') : { id: uid(), name: 'New scenario', steps: [] };
+      const sc: Scenario = { id: uid(), name: 'New scenario', steps: [] };
       const ref = selectedRef();
-      if (k === 'new' && ref) sc.steps.push({ ref, text: '' });
+      if (ref) sc.steps.push({ ref, text: '' });
       d.scenarios = [...(d.scenarios || []), sc];
       changed();
       openEditor(sc.id);
@@ -199,62 +185,6 @@ function syncEditor(): void {
   if (b.textContent !== want) { b.textContent = want; b.disabled = !ref; }
 }
 
-/* ---------- project overview ---------- */
-/** the diagrams each diagram links to (any box, note or participant with a link) */
-export function diagramLinks(p: Project, open?: Doc | null): Map<string, Set<string>> {
-  const out = new Map<string, Set<string>>();
-  const walk = (o: unknown, acc: Set<string>) => {
-    if (Array.isArray(o)) { o.forEach(x => walk(x, acc)); return; }
-    if (!o || typeof o !== 'object') return;
-    for (const [k, v] of Object.entries(o)) { if (k === 'linkTo' && typeof v === 'string' && v) acc.add(v); else if (typeof v === 'object') walk(v, acc); }
-  };
-  for (const d of p.diagrams) {
-    const acc = new Set<string>();
-    if (open && open.id === d.id) { walk(open.nodes, acc); walk(open.seq, acc); }
-    else walk(d, acc);
-    acc.delete(d.id);
-    out.set(d.id, new Set([...acc].filter(id => p.diagrams.some(x => x.id === id))));
-  }
-  return out;
-}
-export function showOverview(): void {
-  const p = guideHooks.project();
-  if (!p) return;
-  const links = diagramLinks(p, S.doc), name = (id: string) => p.diagrams.find(d => d.id === id)?.name || 'diagram';
-  const from = (id: string) => [...links].filter(([, to]) => to.has(id)).map(([f]) => f);
-  const sum = (id: string) => (S.doc?.id === id ? S.doc.summary : p.diagrams.find(d => d.id === id)?.summary) || '';
-  const chips = (ids: string[], word: string) => ids.length ? `<div class="ov-chips"><span class="ov-w">${word}</span>${ids.map(i => `<button class="ov-chip" data-open="${esc(i)}">${esc(name(i))}</button>`).join('')}</div>` : '';
-  const el = $('#overview');
-  el.innerHTML = `<div class="ov-sheet" role="dialog" aria-labelledby="ovTitle">
-    <header><h2 id="ovTitle">${esc(p.name || 'Project')}</h2><span class="muted">${p.diagrams.length} diagrams</span><button class="btn ib" id="ovClose" aria-label="Close">${ICON_CLOSE}</button></header>
-    <div class="ov-grid">${[...p.diagrams].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map(d => `<div class="ov-card${d.id === S.doc?.id ? ' cur' : ''}">
-      <button class="ov-main" data-open="${esc(d.id)}"><span class="ov-type">${esc(TYPE_INFO[d.type].label)}</span><b>${esc(d.name || 'Untitled')}</b>
-      <span class="ov-sum${sum(d.id) ? '' : ' none'}">${esc(sum(d.id) || 'No "What this shows" line yet')}</span></button>
-      ${chips([...(links.get(d.id) || [])], 'Opens')}${chips(from(d.id), 'Opened from')}</div>`).join('')}</div>
-    <label class="ov-auto"><input type="checkbox" id="ovAuto"${prefs.get('overview') === '0' ? '' : ' checked'}>Show this when a project with several diagrams opens</label></div>`;
-  el.hidden = false;
-  ($('#ovClose') as HTMLButtonElement).focus();
-}
-export const hideOverview = (): void => { $('#overview').hidden = true; };
-function initOverview(): void {
-  const el = $('#overview');
-  el.addEventListener('click', ev => {
-    const t = ev.target as Element;
-    const o = t.closest<HTMLElement>('[data-open]');
-    if (o) { hideOverview(); guideHooks.openDiagram(o.dataset.open!); return; }
-    if (t.closest('#ovClose') || t === el) hideOverview();
-  });
-  el.addEventListener('change', ev => { const t = ev.target as HTMLInputElement; if (t.id === 'ovAuto') prefs.set('overview', t.checked ? '1' : '0'); });
-}
-/** a project with 2 or more diagrams opens on its overview (once per project per visit) */
-const shownFor = new Set<string>();
-export function projectOpened(): void {
-  const p = guideHooks.project();
-  if (!p || shownFor.has(p.id)) return;
-  shownFor.add(p.id);
-  if (p.diagrams.length >= 2 && prefs.get('overview') !== '0') showOverview();
-}
-
 /* ---------- tooltips ---------- */
 let tipTimer = 0, tipFor: Element | null = null;
 function initTips(): void {
@@ -292,17 +222,14 @@ export function initGuide(): void {
   inp.addEventListener('focus', beginEdit);
   inp.addEventListener('input', () => { touchEdit(); const v = inp.value.replace(/\s+/g, ' '); if (v.trim()) doc().summary = v; else delete doc().summary; changed(); });
   inp.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === 'Escape') { ev.preventDefault(); inp.blur(); } });
-  initOverview();
   initTips();
   $('#scenBtn').onclick = ev => scenarioMenu(ev.currentTarget as HTMLElement);
-  $('#ovwBtn').onclick = () => ($('#overview').hidden ? showOverview() : hideOverview());
   $('#player').addEventListener('click', ev => {
     const t = ev.target as Element;
     if (t.closest('#plClose')) stopPlay(); else if (t.closest('#plBack')) stepBy(-1); else if (t.closest('#plNext')) stepBy(1);
   });
   // while the player is open, the arrow keys step and Escape closes it (before the canvas sees them)
   window.addEventListener('keydown', ev => {
-    if (!$('#overview').hidden && ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); hideOverview(); return; }
     if (!S.play || ev.altKey || ev.ctrlKey || ev.metaKey) return;
     const ae = document.activeElement as HTMLElement | null;
     if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT' || ae.isContentEditable)) return;

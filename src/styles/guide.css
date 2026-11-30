@@ -1,4 +1,4 @@
-/* Reader help: the "What this shows" line, the start tree, scenarios and their player, the project overview, tooltips. */
+/* Reader help: the "What this shows" line, the start tree, scenarios and their player, tooltips. */
 .chk{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;user-select:none}
 .chk input{margin:0;width:15px;height:15px;accent-color:var(--accent)}
 
@@ -32,35 +32,15 @@
 .pl-text{margin:0;font-size:14px;line-height:1.5}
 .pl-nav{display:flex;justify-content:flex-end;gap:8px}
 
-.ovw{align-items:flex-start;padding-top:max(48px,6vh)}
-.ov-sheet{width:min(980px,100%);max-height:calc(100% - 32px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);display:flex;flex-direction:column}
-.ov-sheet>header{display:flex;align-items:baseline;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
-.ov-sheet>header h2{margin:0;font-size:16px;font-weight:600}
-.ov-sheet>header .btn{margin-left:auto;align-self:center}
-.ov-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;padding:16px}
-.ov-card{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--panel)}
-.ov-card.cur{border-color:var(--accent)}
-.ov-main{display:flex;flex-direction:column;gap:4px;border:0;background:none;padding:2px;text-align:left;color:var(--ink);cursor:pointer;border-radius:6px}
-.ov-main:hover b{color:var(--accent)}
-.ov-type{font:500 10.5px var(--f-ui);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-.ov-main b{font-size:14px}
-.ov-sum{font-size:12.5px;line-height:1.45}
-.ov-sum.none{color:var(--muted);font-style:italic}
-.ov-chips{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
-.ov-w{font-size:11px;color:var(--muted);margin-right:2px}
-.ov-chip{border:1px solid var(--line);background:var(--panel-2);color:var(--ink);border-radius:999px;padding:2px 8px;font-size:11.5px;cursor:pointer}
-.ov-chip:hover{border-color:var(--accent);color:var(--accent)}
-.ov-auto{display:flex;align-items:center;gap:8px;padding:0 16px 14px;color:var(--muted);font-size:12.5px}
 
 .tip{position:fixed;z-index:60;max-width:300px;padding:6px 9px;border-radius:7px;background:var(--ink);color:var(--panel);font-size:12px;line-height:1.4;
   pointer-events:none;box-shadow:var(--shadow)}
 
 @media (max-width:640px){
   .sumbar{width:calc(100% - 24px)}
-  .stree{display:none}
   .player{bottom:calc(64px + env(safe-area-inset-bottom,0px))}
 }
-@media print{.sumbar,.stree,.player,.tip{display:none}}
+@media print{.sumbar,.player,.tip{display:none}}
 .detbar{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin-bottom:6px;font-size:12px;color:var(--muted)}
 .detbar[hidden]{display:none}
 .detlink{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer;color:var(--ink)}

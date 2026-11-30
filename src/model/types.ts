@@ -23,7 +23,7 @@ export type RelationType = ClassRelationType | ArchRelationType;
 /** what runs the code: a platform thread, a virtual thread, the Swing event thread, a thread pool */
 export type ThreadKind = 'platform' | 'virtual' | 'edt' | 'pool';
 export const THREAD_KINDS: ThreadKind[] = ['platform', 'virtual', 'edt', 'pool'];
-/** A thread type, defined once per project: the branches of thread diagrams and sequence participants point at it. */
+/** A thread type, defined once per project: the branches of thread diagrams point at it. */
 export interface ThreadType { id: string; name: string; kind: ThreadKind; color: GroupColor }
 /* ---------- format 11: thread diagrams as a branching tree ---------- */
 /**
@@ -59,6 +59,8 @@ export interface TreeBranch {
   /** 'end': it ends (with a reason), 'exit': it runs until the app exits, null: not said yet */
   end: 'end' | 'exit' | null;
   reason?: string;
+  /** format 12: 'above' puts the thread (and what it starts) over the thread that starts it; below when missing */
+  side?: 'above';
 }
 export interface TreeCall {
   id: string;
@@ -80,29 +82,15 @@ export const TREE_LINES: TreeLineType[] = ['start', 'handoff', 'stop'];
  * handoff: from a call into a call on another branch ("queue", "invokeLater", "signal");
  * stop: from a call to the end of a branch ("cancel(true)", "interrupt()", "close()").
  */
-export interface TreeLine { id: string; type: TreeLineType; from: string; to: string; how?: string }
+/** fromSide: a hand-off or stop leaves the right side of its box (default: top or bottom, by direction).
+    toSide: a hand-off comes into the top or bottom of its target (default: the left side).
+    fromAt / toAt: where along that side, 0..1 (default: chosen by the layout). Format 12. */
+export interface TreeLine { id: string; type: TreeLineType; from: string; to: string; how?: string;
+  fromSide?: 'right'; toSide?: 'top' | 'bottom'; fromAt?: number; toAt?: number }
 /** check: points still to check, in words (from Java import); the user ticks them off */
 export interface ThreadTree { objects: TreeObject[]; branches: TreeBranch[]; calls: TreeCall[]; lines: TreeLine[]; check?: string[] }
 
-/* ---------- Phase 4: sequence and state diagrams ---------- */
-/** a participant is a project element (a class, a component…), a thread type, or an outside party with just a name */
-export type ParticipantKind = 'element' | 'thread' | 'external';
-export interface SeqParticipant { id: string; kind: ParticipantKind; ref: string | null; name: string; linkTo?: string | null }
-export type SeqMsgType = 'sync' | 'async' | 'return';
-export type FrameKind = 'alt' | 'loop' | 'opt';
-/** the rows of a sequence diagram, top to bottom; frames are begin / else / end markers between them */
-export type SeqRow =
-  | { id: string; kind: 'msg'; type: SeqMsgType; from: string; to: string; label: string }
-  | { id: string; kind: 'note'; over: string[]; text: string }
-  | { id: string; kind: 'begin'; frame: FrameKind; guard: string }
-  | { id: string; kind: 'else'; guard: string }
-  | { id: string; kind: 'end' };
-export const SEQ_MSG_TYPES: SeqMsgType[] = ['sync', 'async', 'return'];
-export const FRAME_KINDS: FrameKind[] = ['alt', 'loop', 'opt'];
-/** a state of a lifecycle, or its start / end point */
-export interface DiagramState { id: string; kind: 'state' | 'initial' | 'final'; name: string; x: number; y: number; z?: number; linkTo?: string | null }
-
-export type DiagramType = 'class' | 'architecture' | 'threads' | 'sequence' | 'state';
+export type DiagramType = 'class' | 'architecture' | 'threads';
 export type GroupColor = 'blue' | 'green' | 'amber' | 'violet' | 'gray' | 'lemon' | 'rose' | 'teal';
 export type Side = 'top' | 'bottom' | 'left' | 'right';
 export type Align = 'left' | 'center' | 'right' | 'justify';
@@ -147,11 +135,9 @@ export interface Folder { id: string; name: string; parentId: string | null }
 export interface DiagramNode {
   id: string; elementId: string; x: number; y: number; z?: number; linkTo?: string | null;
 }
-/** A transition on a state diagram. */
-export interface DiagramLink { id: string; type: 'transition'; from: string; to: string; label: string; z?: number; fromAnchor?: Anchor | null; toAnchor?: Anchor | null }
 /**
  * Format 9: a scenario walks through a diagram one step at a time. Each step points at something
- * already drawn (a box, an arrow, a sequence message or participant) and says in plain words what happens.
+ * already drawn (a box, an arrow, a thread call or line) and says in plain words what happens.
  */
 export interface ScenarioStep { ref: string; text: string }
 export interface Scenario { id: string; name: string; steps: ScenarioStep[] }
@@ -176,19 +162,11 @@ export interface Diagram {
   edges: DiagramEdge[];
   noteLinks: DiagramNoteLink[];
   groups: DiagramGroup[];
-  /** state diagrams: the transitions */
-  links: DiagramLink[];
-  /** Phase 4: sequence diagrams (participants and rows) and state diagrams (states; transitions are links) */
-  participants: SeqParticipant[];
-  messages: SeqRow[];
-  states: DiagramState[];
-  /** reserved */
-  frames: unknown[];
   /** format 11, thread diagrams: branches, calls, objects and the lines between them */
   tree?: ThreadTree;
   /** format 9: one sentence at the top: what this diagram shows */
   summary?: string;
-  /** format 9: the box (or participant) a first-time reader should look at first */
+  /** format 9: the box (or call) a first-time reader should look at first */
   startHere?: string | null;
   /** format 9: walk-throughs, played one step at a time */
   scenarios?: Scenario[];
@@ -222,12 +200,12 @@ export const FILE_FORMAT = 'blueprint-project';
  * 10: elements that no diagram shows (kept in the project, listed under "Existing…"), and element packages.
  * 11: thread diagrams as a branching tree (objects, branches, calls, start / hand-off / stop lines,
  *     and a "To check" list); thread types keep only a name, a kind and a colour.
- *     Thread diagrams of older files are not read: such a file gives an error. */
-export const SCHEMA_VERSION = 11;
+ *     Thread diagrams of older files are not read: such a file gives an error.
+ *     Sequence and state diagrams were removed later: they are left out when a file is read. */
+export const SCHEMA_VERSION = 12;
 
 export const CLASS_KINDS: ClassKind[] = ['class', 'interface', 'abstract', 'enum', 'record'];
 export const ARCH_KINDS: ArchKind[] = ['person', 'system', 'external', 'container', 'component', 'database', 'queue', 'machine'];
-export const CLASS_RELATIONS: ClassRelationType[] = ['inherit', 'realize', 'assoc', 'directed', 'aggr', 'comp', 'dep'];
 export const ARCH_RELATIONS: ArchRelationType[] = ['flow', 'async'];
 export const isArchKind = (k: string): k is ArchKind => (ARCH_KINDS as string[]).includes(k);
 

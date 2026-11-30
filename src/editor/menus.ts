@@ -1,9 +1,7 @@
 import type { EdgeType } from '../core/doc';
-import { computeGeom } from '../core/geometry';
 import { layoutAll } from '../core/layout';
 import { EDGE_TYPES_FOR, ETYPES, clamp, esc } from '../core/vocab';
 import { buildSvg, fileBase, pngBlob } from '../export/image';
-import { notExported, toMermaid, toMermaidFlow, toMermaidSequence, toMermaidState, toMermaidTree, toPlantUml, toPlantUmlTree, withSummary } from '../export/text';
 import { canPickFiles, download } from '../store/files';
 import { prefs } from '../store/kv';
 import { applyView, changed, fitView, hooks, placeElement, pushUndo, redo, undo, zoomCenter } from './canvas';
@@ -100,31 +98,24 @@ export async function confirmDelete(pid: string, kind: session.ItemKind, id: str
 
 const CODE_ICON = '<svg viewBox="0 0 16 16"><path d="M5 4L1.5 8 5 12M11 4l3.5 4-3.5 4M9.3 2.5l-2.6 11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-/** the File menu: open a project file, import Java, export this diagram, save the project */
+/** the File menu: import (a project file, Java), export this diagram, save the project */
 function fileMenu(anchor: HTMLElement): void {
   void session.saveNow();
   const p = session.currentProject(), fm = session.workspace().files[p.id];
   const fileNote = fm?.savedAt ? `${esc(fm.name || '')} · ${session.fmtTime(fm.savedAt)}` : 'not saved yet';
-  showMenu(anchor, `<button class="mi" data-a="openfile">${I.open}Open project file…<small>.blueprint.json, old .json</small></button>
+  showMenu(anchor, `<div class="mh">Import</div>
+    <button class="mi" data-a="openfile">${I.open}Open project file…<small>.blueprint.json, old .json</small></button>
     <button class="mi" data-a="import">${CODE_ICON}Java import…<small>.java files or a folder</small></button>
-    <div class="msep"></div><div class="mh">Samples</div>
-    <button class="mi" data-a="s-server">Chat server threads<small>thread diagram</small></button>
-    <button class="mi" data-a="s-client">Chat client threads<small>thread diagram</small></button>
-    <div class="msep"></div><div class="mh">Export this diagram</div>
+    <div class="msep"></div><div class="mh">Export</div>
     <button class="mi" data-a="png">PNG image<small>.png</small></button>
     <button class="mi" data-a="svg">SVG vector image<small>.svg</small></button>
     <button class="mi" data-a="json">This diagram as a file<small>.blueprint.json</small></button>
-    <div class="msep"></div><div class="mh">Clipboard</div>
-    <button class="mi" data-a="mermaid">${({ architecture: 'Mermaid flowchart', threads: 'Mermaid flowchart', sequence: 'Mermaid sequenceDiagram', state: 'Mermaid stateDiagram' } as Record<string, string>)[doc().type || ''] || 'Mermaid code'}<small>README</small></button>
-    ${['class', 'threads'].includes(doc().type || 'class') ? '<button class="mi" data-a="puml">PlantUML code<small>@startuml</small></button>' : ''}
-    ${notExported(doc()).length ? `<p class="mnote" id="expNote">Not in the ${['class', 'threads'].includes(doc().type || 'class') ? 'Mermaid or PlantUML' : 'Mermaid'} code: ${esc(notExported(doc()).join(', '))}. The .blueprint.json file keeps everything.</p>` : ''}
     <div class="msep"></div><div class="mh">Project file</div>
     <button class="mi" data-a="save">${I.save}Save project file<small>${fileNote}</small></button>
     ${canPickFiles() ? `<button class="mi" data-a="saveas">${I.save}Save to a new file…</button>` : ''}`, async a => {
     closeMenus();
     if (a === 'openfile') { void session.openFromFile(); return; }
     if (a === 'import') { openImport(); return; }
-    if (a === 's-server' || a === 's-client') { session.openThreadSample(a === 's-server' ? 'server' : 'client'); return; }
     if (a === 'save') { void session.saveToFile(); return; }
     if (a === 'saveas') { void session.saveToFile(true); return; }
     const name = fileBase(doc().name);
@@ -136,25 +127,11 @@ function fileMenu(anchor: HTMLElement): void {
       const s = buildSvg(doc()); if (!s) { toast('The diagram is empty'); return; }
       download(name + '.svg', s.text, 'image/svg+xml');
     } else if (a === 'json') download(name + '.blueprint.json', session.diagramAsProjectText(), 'application/json');
-    else if (a === 'mermaid') {
-      const d = doc(), t = d.type || 'class', g = computeGeom(d);
-      copyText(withSummary(d, t === 'architecture' ? toMermaidFlow(d, g) : t === 'threads' ? toMermaidTree(d) : t === 'sequence' ? toMermaidSequence(d) : t === 'state' ? toMermaidState(d) : toMermaid(d, g), 'mermaid'), 'Mermaid code');
-    }
-    else if (a === 'puml') copyText(withSummary(doc(), doc().type === 'threads' ? toPlantUmlTree(doc()) : toPlantUml(doc(), computeGeom(doc())), 'plantuml'), 'PlantUML code');
   }, true);
 }
 
-async function copyText(t: string, what: string): Promise<void> {
-  try { await navigator.clipboard.writeText(t); toast(what + ' copied'); }
-  catch {
-    const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
-    let ok = false; try { ok = document.execCommand('copy'); } catch { ok = false; }
-    ta.remove(); toast(ok ? what + ' copied' : 'Copy failed');
-  }
-}
-
 /** where each diagram type remembers its last line type */
-export const edgePref = (t?: string): string => (t === 'architecture' ? 'edgeArch' : t === 'threads' ? 'edgeThreads' : t === 'sequence' || t === 'state' ? 'edge_' + t : 'edge');
+export const edgePref = (t?: string): string => (t === 'architecture' ? 'edgeArch' : t === 'threads' ? 'edgeThreads' : 'edge');
 export function updateEdgeBtn(): void {
   $('#edgeTypeIcon').innerHTML = edgeIcon(S.edgeMode); $('#edgeTypeLbl').textContent = ETYPES[S.edgeMode].label;
   $('#edgeTypeBtn').title = 'New line type: ' + ETYPES[S.edgeMode].label;

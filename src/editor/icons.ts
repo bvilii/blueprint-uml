@@ -8,14 +8,10 @@ const S = 'fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin=
 export const TYPE_ICONS: Record<DiagramType, string> = {
   // a class box with its name bar, and a second box it points to
   class: svg(`<rect x="1.5" y="2" width="7.5" height="6.5" rx="1" ${S}/><path d="M1.5 4.5h7.5" ${S}/><rect x="9" y="10" width="5.5" height="4" rx="1" ${S}/><path d="M5.25 8.5v3.5H9" ${S}/>`),
-  // a container holding two components, and a database
-  architecture: svg(`<rect x="1.5" y="2" width="8.5" height="8" rx="1.2" ${S} stroke-dasharray="2 1.4"/><rect x="3.3" y="4" width="2.2" height="2" rx=".4" ${S}/><rect x="6.2" y="6.2" width="2.2" height="2" rx=".4" ${S}/><ellipse cx="12.3" cy="10.3" rx="2.2" ry=".9" ${S}/><path d="M10.1 10.3v3.2c0 .5 1 .9 2.2.9s2.2-.4 2.2-.9v-3.2" ${S}/>`),
-  // three lanes with a hand-off between them
-  threads: svg(`<path d="M1.5 3.5h13M1.5 8h13M1.5 12.5h13" ${S} opacity=".55"/><circle cx="4.5" cy="3.5" r="1.3" fill="currentColor"/><circle cx="11.5" cy="12.5" r="1.3" fill="currentColor"/><path d="M5 5l5.5 6" ${S}/>`),
-  // two lifelines and messages between them
-  sequence: svg(`<rect x="1.5" y="1.5" width="4" height="2.5" rx=".6" ${S}/><rect x="10.5" y="1.5" width="4" height="2.5" rx=".6" ${S}/><path d="M3.5 4v10.5M12.5 4v10.5" ${S} stroke-dasharray="1.5 1.3"/><path d="M3.5 7.5h8.2M10.3 6.3l1.4 1.2-1.4 1.2" ${S}/><path d="M12.5 11H4.3M5.7 9.8L4.3 11l1.4 1.2" ${S} stroke-dasharray="1.6 1.1"/>`),
-  // a start dot, a state and an arrow (Phase 4)
-  state: svg(`<circle cx="3" cy="8" r="1.6" fill="currentColor"/><rect x="7" y="4.5" width="7.5" height="7" rx="3" ${S}/><path d="M4.8 8h1.8" ${S}/>`),
+  // a cloud joined to a database
+  architecture: svg(`<path d="M3.5 6.5a2 2 0 0 1 .2-4a2.6 2.6 0 0 1 4.9.6a1.7 1.7 0 0 1 0 3.4z" ${S}/><path d="M6 6.5v5h2.5" ${S}/><ellipse cx="11.5" cy="9.6" rx="3" ry="1.2" ${S}/><path d="M8.5 9.6v3.6c0 .7 1.3 1.2 3 1.2s3-.5 3-1.2V9.6" ${S}/>`),
+  // a branch, as in git: a thread line with a second thread branching off it
+  threads: svg(`<path d="M1.5 11.5h13" ${S}/><path d="M5 11.5c3 0 2.5-6 5.5-6h4" ${S}/><circle cx="3" cy="11.5" r="1.6" fill="currentColor"/><circle cx="12.5" cy="11.5" r="1.6" fill="currentColor"/><circle cx="12.5" cy="5.5" r="1.6" fill="currentColor"/>`),
 };
 
 export const ICONS = {
@@ -26,7 +22,6 @@ export const ICONS = {
   rename: svg(`<path d="M10.5 2.5l3 3-8 8H2.5v-3z M9 4l3 3" ${S}/>`),
   move: svg(`<path d="M1.5 4.5v8h7 M1.5 4.5h4l1.5 1.5h7.5v2.5" ${S}/><path d="M10 12.5h4.5M12.8 10.8l1.7 1.7-1.7 1.7" ${S}/>`),
   open: svg(`<path d="M6.5 3.5h-3v9h9v-3 M9 2.5h4.5V7 M13.5 2.5L7.5 8.5" ${S}/>`),
-  type: svg(`<rect x="2" y="2" width="5" height="5" rx="1" ${S}/><rect x="9" y="2" width="5" height="5" rx="2.5" ${S}/><rect x="2" y="9" width="5" height="5" rx="1" ${S} stroke-dasharray="1.6 1.1"/><path d="M9 9h5v5H9z" ${S}/>`),
 };
 
 /** the six architecture shapes in miniature (toolbar, legend, inspector) */
@@ -44,11 +39,8 @@ export const ARCH_ICONS: Record<import('../model/types').ArchKind, string> = {
 export { ELEMENT_ICONS } from '../core/elementIcons';
 
 /** thread diagram tools */
-export const THREAD_ICONS: Record<'lane' | 'shared' | 'participant' | 'state' | 'initial' | 'final', string> = {
-  participant: svg(`<rect x="3" y="1.5" width="10" height="4.5" rx="1" ${S}/><path d="M8 6v8.5" ${S} stroke-dasharray="1.6 1.4"/>`),
-  state: svg(`<rect x="1.5" y="4" width="13" height="8" rx="4" ${S}/>`),
-  initial: svg(`<circle cx="8" cy="8" r="4.5" fill="currentColor"/>`),
-  final: svg(`<circle cx="8" cy="8" r="5.5" ${S}/><circle cx="8" cy="8" r="3" fill="currentColor"/>`),
-  lane: svg(`<rect x="2" y="1.5" width="5" height="13" rx="1" ${S}/><rect x="9" y="1.5" width="5" height="13" rx="1" ${S}/><path d="M2 4.5h5M9 4.5h5" ${S}/>`),
-  shared: svg(`<rect x="3.5" y="5" width="9" height="6" rx="2" ${S}/><path d="M1 3l2.5 2M15 3l-2.5 2M1 13l2.5-2M15 13l-2.5-2" ${S}/>`),
+export const THREAD_ICONS: Record<'lane' | 'call' | 'shared', string> = {
+  lane: svg(`<path d="M1.5 4.5h11M10 2l2.5 2.5L10 7" ${S}/><path d="M4.5 4.5v4a3 3 0 003 3h7" ${S}/><rect x="7" y="9.5" width="5" height="4" rx="1" fill="currentColor" stroke="none"/>`),
+  call: svg(`<path d="M1 8h2.5M12.5 8H15" ${S}/><rect x="3.5" y="4.5" width="9" height="7" rx="1.5" ${S}/>`),
+  shared: svg(`<rect x="1.5" y="2.5" width="13" height="11" rx="2" ${S} stroke-dasharray="2.2 1.6"/><path d="M4 8h8" ${S}/>`),
 };

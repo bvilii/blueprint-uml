@@ -18,9 +18,6 @@ export const KINDS: Record<NodeKind, { label: string; stereo?: string }> = {
   machine: { label: 'Network node' },
   system: { label: 'Software system' },
   queue: { label: 'Queue / broker' },
-  state: { label: 'State' },
-  initial: { label: 'Start' },
-  final: { label: 'End' },
 };
 
 /**
@@ -53,12 +50,6 @@ export const ETYPES: Record<EdgeType, LineStyle> = {
   note: { label: 'Note link', hint: '', dash: true },
   flow: { label: 'Arrow', hint: 'calls, connects', dash: false, end: 'arrow' },
   async: { label: 'Dashed arrow', hint: 'async, events', dash: true, end: 'arrow' },
-  // state diagrams
-  transition: { label: 'Transition', hint: 'event / condition', dash: false, end: 'triF' },
-  // sequence diagrams (drawn by the sequence view; listed for the line-type menu)
-  msgSync: { label: 'Call', hint: 'waits for the answer', dash: false, end: 'triF' },
-  msgAsync: { label: 'Async message', hint: 'does not wait', dash: false, end: 'arrow' },
-  msgReturn: { label: 'Return', hint: 'the answer', dash: true, end: 'arrow' },
 };
 
 /** the line types each diagram type offers (note links are made by connecting a note) */
@@ -66,13 +57,12 @@ export const EDGE_TYPES_FOR: Record<DiagramType, Exclude<EdgeType, 'note'>[]> = 
   class: ['inherit', 'realize', 'assoc', 'directed', 'aggr', 'comp', 'dep'],
   architecture: ['flow', 'async'],
   threads: [],
-  sequence: ['msgSync', 'msgAsync', 'msgReturn'], state: ['transition'],
 };
 /** the boxes each diagram type offers (notes fit every type) */
 export const NODE_KINDS_FOR: Record<DiagramType, NodeKind[]> = {
   class: ['class', 'interface', 'abstract', 'enum', 'record', 'note'],
   architecture: ['component', 'container', 'database', 'external', 'person', 'machine', 'system', 'queue', 'note'],
-  threads: [], sequence: ['note'], state: ['state', 'initial', 'final', 'note'],
+  threads: [],
 };
 
 export const GCOLORS: GroupColor[] = ['blue', 'green', 'amber', 'violet', 'gray', 'lemon', 'rose', 'teal'];

@@ -72,7 +72,7 @@ export function mergeConflicts(p: Project, keepId: string, dropId: string): Merg
 
 /**
  * Merges element `dropId` into `keepId`: members are combined (a conflict takes the chosen side),
- * every box, participant and relation of the dropped element now shows the kept one, relations that
+ * every box and relation of the dropped element now shows the kept one, relations that
  * became the same are made one, and a diagram that showed both keeps one box (the kept element's).
  */
 export function mergeElements(p: Project, keepId: string, dropId: string, choices: MergeChoices = {}): void {
@@ -120,11 +120,10 @@ export function mergeElements(p: Project, keepId: string, dropId: string, choice
     }
     d.nodes = d.nodes.filter(n => !nodeMap.has(n.id));
     const re = (id: string) => nodeMap.get(id) || id;
-    for (const x of [...d.noteLinks, ...d.links]) { x.from = re(x.from); x.to = re(x.to); }
+    for (const x of d.noteLinks) { x.from = re(x.from); x.to = re(x.to); }
     d.noteLinks = d.noteLinks.filter(x => x.from !== x.to);
     if (d.startHere) d.startHere = re(d.startHere);
     for (const s of d.scenarios || []) for (const st of s.steps) st.ref = re(st.ref);
-    for (const pt of d.participants) if (pt.kind === 'element' && pt.ref === dropId) pt.ref = keepId;
     const drawn = new Set<string>();
     d.edges = d.edges.filter(e => {
       const id = relMap.has(e.relationId) ? relMap.get(e.relationId)! : e.relationId;
@@ -135,6 +134,3 @@ export function mergeElements(p: Project, keepId: string, dropId: string, choice
   p.updated = Date.now();
 }
 
-/** how many diagrams show an element (as a box or a participant) */
-export const diagramsShowing = (p: Project, elementId: string): string[] =>
-  p.diagrams.filter(d => d.nodes.some(n => n.elementId === elementId) || d.participants.some(x => x.kind === 'element' && x.ref === elementId)).map(d => d.id);

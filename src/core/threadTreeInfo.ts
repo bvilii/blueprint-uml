@@ -71,7 +71,14 @@ export function startTreeOrder(t: DocTree, ix: TreeIndex = indexTree(t)): string
   for (const list of kids.values()) list.sort((a, b) => startAt(a) - startAt(b) || pos.get(a)! - pos.get(b)!);
   const roots = t.branches.filter(b => !ix.parent.has(b.id)).sort((a, b) => Number(isMain(b)) - Number(isMain(a)) || pos.get(a.id)! - pos.get(b.id)!);
   const out: string[] = [];
-  const walk = (id: string) => { out.push(id); for (const k of kids.get(id) || []) walk(k); };
+  // a thread set 'above' goes over its parent, the first one nearest; each subtree stays one block
+  const above = (b: string) => t.branches[pos.get(b)!]?.side === 'above';
+  const walk = (id: string) => {
+    const ks = kids.get(id) || [];
+    for (const k of ks.filter(above).reverse()) walk(k);
+    out.push(id);
+    for (const k of ks.filter(k => !above(k))) walk(k);
+  };
   for (const r of roots) walk(r.id);
   return out;
 }
@@ -143,7 +150,6 @@ export function callFlags(t: DocTree, ix: TreeIndex = indexTree(t)): Map<string,
 }
 
 const methodKey = (m: string): string => (/([A-Za-z_$][\w$]*)\s*\(/.exec(m)?.[1] ?? m.trim());
-const shortMethod = (m: string): string => /([A-Za-z_$][\w$]*)\s*\(/.exec(m)?.[1] ?? m.trim();
 
 /** "ClientHandler · Béla", or the class alone */
 export const objectLabel = (o: Pick<DocObject, 'cls' | 'name'>): string => (o.name.trim() ? `${o.cls} · ${o.name.trim()}` : o.cls);
@@ -163,19 +169,28 @@ export function objectColors(t: DocTree): Map<string, GroupColor> {
   return out;
 }
 
+/** true when the order rules go round in a loop: a hand-off into a call that comes before its source in time */
+export function orderLoops(t: DocTree, ix: TreeIndex = indexTree(t)): boolean {
+  const next = new Map<string, string[]>();
+  const add = (a: string, b: string) => { if (!next.has(a)) next.set(a, []); next.get(a)!.push(b); };
+  for (const list of ix.callsOf.values()) list.forEach((c, i) => { if (i) add(list[i - 1].id, c.id); });
+  for (const [b, l] of ix.startOf) { const f = ix.callsOf.get(b)?.[0]; if (f) add(l.from, f.id); }
+  for (const l of t.lines) if (l.type === 'handoff' && ix.calls.has(l.to)) add(l.from, l.to);
+  const state = new Map<string, number>();
+  const visit = (id: string): boolean => {
+    const s = state.get(id); if (s === 1) return true; if (s === 2) return false;
+    state.set(id, 1);
+    for (const n of next.get(id) || []) if (visit(n)) return true;
+    state.set(id, 2); return false;
+  };
+  return t.calls.some(c => visit(c.id));
+}
+
 export interface Warning { id: string; text: string; /** what to select: a call, branch, object or line id */ target: string }
 
-export function treeWarnings(t: DocTree, ix: TreeIndex = indexTree(t), flags = callFlags(t, ix)): Warning[] {
+export function treeWarnings(t: DocTree, ix: TreeIndex = indexTree(t)): Warning[] {
   const out: Warning[] = [];
   const label = (b: DocBranch) => branchLabel(ix, b);
-  for (const c of t.calls) {
-    const f = flags.get(c.id)!;
-    if ((f.shared || f.foreign) && !(c.guard || []).some(g => g.trim())) {
-      const o = ix.objects.get(c.objectId);
-      out.push({ id: 'guard-' + c.id, target: c.id,
-        text: `${c.method || 'This call'} on ${o ? objectLabel(o) : 'its object'} is ${f.foreign ? 'called from a foreign thread' : 'shared'}. How is it protected?` });
-    }
-  }
   const starts = new Map<string, number>();
   for (const l of t.lines) if (l.type === 'start') starts.set(l.to, (starts.get(l.to) || 0) + 1);
   for (const b of t.branches) {
@@ -204,37 +219,3 @@ export function treeWarnings(t: DocTree, ix: TreeIndex = indexTree(t), flags = c
   return out;
 }
 
-/** the inspector's object summary */
-export function objectSummary(t: DocTree, objectId: string, ix: TreeIndex = indexTree(t), flags = callFlags(t, ix)): string[] {
-  const o = ix.objects.get(objectId);
-  if (!o) return [];
-  const born = ix.calls.get(o.bornAt || '');
-  const bornB = born ? ix.branches.get(born.branchId) : null;
-  const inside = t.branches.filter(b => b.objectId === objectId).map(b => b.name || 'thread');
-  const foreign = t.calls.filter(c => c.objectId === objectId && flags.get(c.id)?.foreign)
-    .map(c => `${branchLabel(ix, ix.branches.get(c.branchId)!)} (${shortMethod(c.method)})`);
-  const guards = [...new Set(t.calls.filter(c => c.objectId === objectId).flatMap(c => c.guard || []).map(g => g.trim()).filter(Boolean))];
-  const uniq = (xs: string[]) => [...new Set(xs)];
-  return [
-    `Born on: ${born && bornB ? `${branchLabel(ix, bornB)} (${shortMethod(born.method)})` : 'not shown'}.`,
-    ...(inside.length ? [`Threads inside: ${uniq(inside).join(', ')}.`] : []),
-    ...(foreign.length ? [`Foreign callers: ${uniq(foreign).join(', ')}.`] : []),
-    ...(guards.length ? [`Protected by: ${guards.join(', ')}.`] : []),
-  ];
-}
-
-/** "Show lifetime": where an object is born and where it ends */
-export function lifetimeText(t: DocTree, objectId: string, ix: TreeIndex = indexTree(t)): string {
-  const o = ix.objects.get(objectId);
-  if (!o) return '';
-  const born = ix.calls.get(o.bornAt || '');
-  const from = born ? `Born in ${shortMethod(born.method)} on ${branchLabel(ix, ix.branches.get(born.branchId)!)}` : 'Born before the diagram starts';
-  const own = t.branches.filter(b => b.objectId === objectId);
-  if (!own.length) {
-    const lastUse = [...t.calls].reverse().find(c => c.objectId === objectId);
-    return `${from}. Lives until app exit${lastUse ? `; last used in ${shortMethod(lastUse.method)}` : ''}.`;
-  }
-  if (own.some(b => b.end === 'exit')) return `${from}. Lives until app exit.`;
-  const reasons = [...new Set(own.map(b => b.reason?.trim()).filter(Boolean))];
-  return `${from}. Ends when its threads end${reasons.length ? ': ' + reasons.join('; ') : ''}.`;
-}

@@ -1,5 +1,5 @@
 import { uid } from './ids';
-import { ARCH_ICON_NAMES, FRAME_KINDS, SEQ_MSG_TYPES, THREAD_KINDS, TREE_LINES, type Anchor, type Project, type ThreadTree, type TreeCall } from './types';
+import { ARCH_ICON_NAMES, THREAD_KINDS, TREE_LINES, type Anchor, type Project, type ThreadTree, type TreeCall } from './types';
 
 /* ------------------------------------------------------------------------------------------------
    Files come from other people. Before anything is drawn, every value is checked: ids may only use
@@ -11,13 +11,11 @@ import { ARCH_ICON_NAMES, FRAME_KINDS, SEQ_MSG_TYPES, THREAD_KINDS, TREE_LINES, 
 export const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const CLASS_KINDS = ['class', 'interface', 'abstract', 'enum', 'record'];
 const ELEMENT_KINDS = [...CLASS_KINDS, 'component', 'container', 'database', 'external', 'person', 'machine', 'system', 'queue'];
-const NODE_KINDS = [...CLASS_KINDS, 'note'];
 const RELATION_TYPES = ['inherit', 'realize', 'assoc', 'directed', 'aggr', 'comp', 'dep', 'flow', 'async'];
-const EDGE_TYPES = [...RELATION_TYPES, 'note'];
 const SIDES = ['top', 'bottom', 'left', 'right'];
 const ALIGNS = ['left', 'center', 'right', 'justify'];
 const COLORS = ['blue', 'green', 'amber', 'violet', 'gray', 'lemon', 'rose', 'teal'];
-const DIAGRAM_TYPES = ['class', 'architecture', 'threads', 'sequence', 'state'];
+const DIAGRAM_TYPES = ['class', 'architecture', 'threads'];
 
 export const num = (v: unknown, dflt = 0): number => { const n = typeof v === 'number' ? v : Number(v); return Number.isFinite(n) ? n : dflt; };
 export const str = (v: unknown, dflt = ''): string => (typeof v === 'string' ? v : v == null ? dflt : String(v));
@@ -44,10 +42,7 @@ export function anchor(a: any): Anchor | null {
   if (!a || typeof a !== 'object' || !SIDES.includes(a.side)) return null;
   return { side: a.side, t: Math.min(1, Math.max(0, num(a.t, 0.5))) };
 }
-export const safeKind = (k: unknown) => oneOf(k, NODE_KINDS, 'class');
-export const safeClassKind = (k: unknown) => oneOf(k, CLASS_KINDS, 'class');
 export const safeElementKind = (k: unknown) => oneOf(k, ELEMENT_KINDS, 'class');
-export const safeEdgeType = (t: unknown) => oneOf(t, EDGE_TYPES, 'assoc');
 export const safeRelationType = (t: unknown) => oneOf(t, RELATION_TYPES, 'assoc');
 export const safeAlign = (a: unknown) => oneOf(a, ALIGNS, 'left');
 export const safeGroupColor = (c: unknown) => oneOf(c, COLORS, 'blue');
@@ -94,8 +89,8 @@ export function sanitizeProject(p: Project): Project {
   }
   const diagIds = new IdMap();
   for (const d of p.diagrams as any[]) {
-    if (!d || typeof d !== 'object') continue;
-    const ids = new IdMap();   // nodes, notes, states and groups share one id space per diagram
+    if (!d || typeof d !== 'object' || d.type === 'sequence' || d.type === 'state') continue;   // removed diagram types
+    const ids = new IdMap();   // nodes, notes and groups share one id space per diagram
     const nodes = (d.nodes as any[]).filter(n => n && typeof n === 'object' && els.ref(n.elementId)).map(n => ({
       id: ids.define(n.id), elementId: els.ref(n.elementId)!, x: num(n.x), y: num(n.y), ...(n.z != null ? { z: num(n.z) } : {}), ...(n.linkTo != null ? { linkTo: str(n.linkTo) } : {}),
     }));
@@ -121,55 +116,23 @@ export function sanitizeProject(p: Project): Project {
       if (fa) out.fromAnchor = fa; if (ta) out.toAnchor = ta;
       return out;
     });
-    const states = (Array.isArray(d.states) ? d.states : []).filter((x: any) => x && typeof x === 'object').map((x: any) => ({
-      id: ids.define(x.id), kind: oneOf(x.kind, ['state', 'initial', 'final'], 'state'), name: str(x.name), x: num(x.x), y: num(x.y), ...(x.z != null ? { z: num(x.z) } : {}), ...(x.linkTo != null ? { linkTo: str(x.linkTo) } : {}),
-    }));
-    // state transitions: both ends must exist
-    const links = (Array.isArray(d.links) ? d.links : []).filter((l: any) => l && typeof l === 'object' && l.type === 'transition').flatMap((l: any) => {
-      const from = ids.ref(l.from), to = ids.ref(l.to);
-      if (!from || !to) return [];
-      const out: any = { id: edgeIds.define(l.id), type: 'transition', from, to, label: str(l.label) };
-      if (l.z != null) out.z = num(l.z);
-      const fa = anchor(l.fromAnchor), ta = anchor(l.toAnchor);
-      if (fa) out.fromAnchor = fa; if (ta) out.toAnchor = ta;
-      return [out];
-    });
-    // sequence diagrams: participants, then rows that point at them
-    const pids = new IdMap();
-    const participants = (Array.isArray(d.participants) ? d.participants : []).filter((x: any) => x && typeof x === 'object').map((x: any) => {
-      const kind = oneOf<'element' | 'thread' | 'external'>(x.kind, ['element', 'thread', 'external'], 'external');
-      const ref = kind === 'element' ? els.ref(x.ref) : kind === 'thread' ? thr.ref(x.ref) : null;
-      return { id: pids.define(x.id), kind: ref || kind === 'external' ? kind : 'external', ref, name: str(x.name), ...(x.linkTo != null ? { linkTo: str(x.linkTo) } : {}) };
-    });
-    const rowIds = new IdMap();
-    const messages = (Array.isArray(d.messages) ? d.messages : []).filter((r: any) => r && typeof r === 'object').flatMap((r: any) => {
-      const id = rowIds.define(r.id);
-      if (r.kind === 'msg') { const from = pids.ref(r.from), to = pids.ref(r.to); return from && to ? [{ id, kind: 'msg', type: oneOf(r.type, SEQ_MSG_TYPES, 'sync'), from, to, label: str(r.label) }] : []; }
-      if (r.kind === 'note') { const over = strList(r.over).map(o => pids.ref(o)).filter((o): o is string => !!o).slice(0, 2); return over.length ? [{ id, kind: 'note', over, text: str(r.text) }] : []; }
-      if (r.kind === 'begin') return [{ id, kind: 'begin', frame: oneOf(r.frame, FRAME_KINDS, 'alt'), guard: str(r.guard) }];
-      if (r.kind === 'else') return [{ id, kind: 'else', guard: str(r.guard) }];
-      if (r.kind === 'end') return [{ id, kind: 'end' }];
-      return [];
-    });
     const tree = sanitizeTree(d.tree, ids, els, thr);
     const v = d.view;
-    // scenarios point at boxes, arrows, tree items, participants or rows of this diagram (their ids may have been renewed above)
-    const anyRef = (r: unknown): string | null => ids.ref(r) || edgeIds.ref(r) || pids.ref(r) || rowIds.ref(r);
+    // scenarios point at boxes, arrows or tree items of this diagram (their ids may have been renewed above)
+    const anyRef = (r: unknown): string | null => ids.ref(r) || edgeIds.ref(r);
     const scenarios = (Array.isArray(d.scenarios) ? d.scenarios : []).filter((s: any) => s && typeof s === 'object').slice(0, 200).map((s: any) => ({
       id: SAFE_ID.test(str(s.id)) ? str(s.id) : uid(), name: str(s.name).slice(0, 200) || 'Scenario',
       steps: (Array.isArray(s.steps) ? s.steps : []).filter((x: any) => x && typeof x === 'object').slice(0, 500).flatMap((x: any) => {
         const ref = anyRef(x.ref); return ref ? [{ ref, text: str(x.text).slice(0, 1000) }] : [];
       }),
     }));
-    const startHere = d.startHere != null ? ids.ref(d.startHere) || pids.ref(d.startHere) : null;
+    const startHere = d.startHere != null ? ids.ref(d.startHere) : null;
     project.diagrams.push({
       id: diagIds.define(d.id), name: str(d.name, 'Untitled diagram') || 'Untitled diagram', type: oneOf(d.type, DIAGRAM_TYPES, 'class'),
       folderId: d.folderId == null ? null : folders.ref(d.folderId), updated: num(d.updated, Date.now()),
       view: v && typeof v === 'object' && Number.isFinite(Number(v.k)) && Number(v.k) > 0 ? { x: num(v.x), y: num(v.y), k: num(v.k, 1) } : null,
       settings: { routing: d.settings?.routing === 'straight' ? 'straight' : 'ortho', showGroups: d.settings?.showGroups !== false },
-      nodes, notes, edges, noteLinks, groups, links, participants, states,
-      messages,
-      frames: Array.isArray(d.frames) ? d.frames : [],
+      nodes, notes, edges, noteLinks, groups,
       ...(d.sample ? { sample: true } : {}),
       ...(d.summary != null && str(d.summary).trim() ? { summary: str(d.summary).trim().slice(0, 500) } : {}),
       ...(startHere ? { startHere } : {}),
@@ -179,7 +142,7 @@ export function sanitizeProject(p: Project): Project {
   }
   // links to other diagrams: only to diagrams of this project (their ids may have been renewed above)
   for (const d of project.diagrams) {
-    for (const x of [...d.nodes, ...d.notes, ...d.states, ...d.participants] as { linkTo?: string | null }[]) {
+    for (const x of [...d.nodes, ...d.notes] as { linkTo?: string | null }[]) {
       if (x.linkTo == null) continue;
       const to = diagIds.ref(x.linkTo);
       if (to) x.linkTo = to; else delete x.linkTo;
@@ -214,6 +177,7 @@ function sanitizeTree(raw: any, ids: IdMap, els: IdMap, thr: IdMap): ThreadTree 
     return {
       id: bid[i], threadId: thr.ref(b.threadId)!, ...(obj && objIds.has(obj) ? { objectId: obj } : {}),
       end: b.end === 'end' || b.end === 'exit' ? b.end : null, ...(b.reason != null && str(b.reason).trim() ? { reason: short(b.reason, 300) } : {}),
+      ...(b.side === 'above' ? { side: 'above' as const } : {}),
     } as ThreadTree['branches'][number];
   });
   const brIds = new Set(branches.map(b => b.id));
@@ -233,7 +197,11 @@ function sanitizeTree(raw: any, ids: IdMap, els: IdMap, thr: IdMap): ThreadTree 
   const lines = list(raw.lines).filter(l => (TREE_LINES as string[]).includes(l.type)).flatMap(l => {
     const from = ids.ref(l.from), to = ids.ref(l.to);
     if (!from || !to || !callIds.has(from) || !(l.type === 'handoff' ? callIds.has(to) : brIds.has(to))) return [];
-    return [{ id: ids.define(l.id), type: l.type, from, to, ...(l.how != null && str(l.how).trim() ? { how: short(l.how, 200).trim() } : {}) }];
+    return [{ id: ids.define(l.id), type: l.type, from, to, ...(l.how != null && str(l.how).trim() ? { how: short(l.how, 200).trim() } : {}),
+      ...(l.type !== 'start' && l.fromSide === 'right' ? { fromSide: 'right' as const } : {}),
+      ...(l.type === 'handoff' && (l.toSide === 'top' || l.toSide === 'bottom') ? { toSide: l.toSide as 'top' | 'bottom' } : {}),
+      ...(l.type !== 'start' && l.fromAt != null ? { fromAt: Math.min(1, Math.max(0, num(l.fromAt, 0.5))) } : {}),
+      ...(l.type === 'handoff' && l.toAt != null ? { toAt: Math.min(1, Math.max(0, num(l.toAt, 0.5))) } : {}) }];
   });
   const check = strList(raw.check).map(c => c.trim().slice(0, 500)).filter(Boolean).slice(0, 100);
   return {

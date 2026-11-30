@@ -3,14 +3,13 @@ import { addDocAsNewDiagram, blankDiagram, blankProject, fromDoc, toDoc } from '
 import { uid } from '../model/ids';
 import { scanLegacyStorage, type LegacyStored } from '../model/legacy';
 import { FileFormatError, parseOpenedFile, readProjectFile, serializeProject, toProjectFile } from '../model/migrate';
-import type { DiagramType, Project } from '../model/types';
+import type { Diagram, DiagramType, Project } from '../model/types';
 import * as tree from '../model/tree';
 import type { Outline } from '../model/tree';
 import { pickProjectFile, projectFileName, saveText, type FileHandle } from '../store/files';
 import { openKV, prefs, type KV } from '../store/kv';
 import { centerOn, fitView, hooks, pushProjectUndo, refreshLinks, renderNow } from './canvas';
 import { sampleDoc } from './sample';
-import { chatClientTree, chatServerTree } from '../core/threadSamples';
 import { $, S, clearSel, toast } from './state';
 
 /* ------------------------------------------------------------------------------------------------
@@ -28,6 +27,8 @@ interface Workspace {
   lastDiagram: Record<string, string>;
   files: Record<string, FileMeta>;
   legacyDone: string[];
+  /** the user deleted every project: start with an empty page, not the sample */
+  emptied?: boolean;
   legacyDismissed?: boolean;
 }
 
@@ -37,10 +38,12 @@ const UNLOAD_KEY = 'bp1.unload';   // localStorage copy written synchronously wh
 let kv: KV;
 let ws: Workspace;
 let project: Project;
+/** after the last project is deleted: an unsaved, unlisted project that is kept only once something is drawn in it */
+let ghost = false;
+const isGhost = (p: Project) => ghost && p === project && !p.diagrams.length && !p.folders.length;
 
 export const currentProject = (): Project => project;
 export const workspace = (): Workspace => ws;
-export const storageKind = (): KV['kind'] => kv.kind;
 
 /** the sidebar plugs in here: redraw the tree, and adapt the tools to the open diagram's type */
 export const treeHooks = { changed: (): void => {}, applyType: (_t: DiagramType): void => {}, projectOpened: (): void => {} };
@@ -53,6 +56,7 @@ export async function boot(): Promise<void> {
   let p: Project | null = null;
   const ids = [ws.current, ...ws.projects.slice().sort((a, b) => b.updated - a.updated).map(x => x.id)].filter((x): x is string => !!x);
   for (const id of ids) { p = await loadProject(id); if (p) break; }
+  if (!p && ws.emptied) { p = blankProject('My project'); ghost = true; }
   if (!p) {
     p = blankProject('My project');
     const d = sampleDoc();
@@ -108,12 +112,11 @@ async function loadProject(id: string): Promise<Project | null> {
 function setProject(p: Project, diagramId?: string): void {
   remember();
   project = p;
-  if (!project.diagrams.length) project.diagrams.push(blankDiagram(uid(), 'Untitled diagram'));
   ws.current = p.id;
   upsertWsProject();
   const d = project.diagrams.find(x => x.id === diagramId) || [...project.diagrams].sort((a, b) => b.updated - a.updated)[0];
   S.doc = null;
-  openDiagram(d.id);
+  if (d) openDiagram(d.id); else openBlank();
   $<HTMLInputElement>('#projName').value = project.name;
   writeWorkspace();
   checkReminder();
@@ -165,12 +168,29 @@ export function revealElement(elementId: string): void {
   setTimeout(() => centerOn(n.id), 0);
 }
 
+/**
+ * A project may have no diagrams. Then the editor shows a blank page that is not part of the project;
+ * it becomes a diagram of the project as soon as something is drawn on it or it is renamed.
+ */
+let blankId: string | null = null;
+const isBlank = (d: Doc) => d.id === blankId && d.name === 'Untitled diagram' && !d.nodes.length && !d.edges.length
+  && !(d.groups || []).length && !d.tree?.calls?.length && !d.tree?.branches?.length && !d.tree?.objects?.length;
+function openBlank(): void {
+  const d = blankDiagram(uid(), 'Untitled diagram');
+  S.doc = null; blankId = d.id;
+  showDiagram(d);
+}
+
 export function openDiagram(id: string): void {
   if (S.doc?.id === id) return;   // already open: keep its unsaved edits and its undo history
-  remember();
-  if (S.doc) commit();
   const d = project.diagrams.find(x => x.id === id);
   if (!d) return;
+  showDiagram(d);
+}
+function showDiagram(d: Diagram): void {
+  remember();
+  if (S.doc) commit();
+  const id = d.id;
   S.doc = toDoc(project, d);
   S.play = null;
   S.undo = []; S.redo = []; clearSel();
@@ -191,6 +211,7 @@ export function restoreProject(s: string): void {
   for (const k of Object.keys(project)) delete (project as unknown as Record<string, unknown>)[k];
   Object.assign(project, o.p);
   const d = project.diagrams.find(x => x.id === (o.d || S.doc?.id)) || project.diagrams[0];
+  if (!d) { openBlank(); scheduleSave(); return; }
   const view = S.doc?.view;
   S.doc = toDoc(project, d);
   if (view && !S.doc.view) S.doc.view = view;
@@ -206,6 +227,7 @@ export function changeOpenProject<T>(fn: (p: Project) => T): T {
   pushProjectUndo();   // commits
   const r = fn(project);
   const d = project.diagrams.find(x => x.id === S.doc?.id) || project.diagrams[0];
+  if (!d) { openBlank(); scheduleSave(); return r; }
   const view = S.doc?.view;
   S.doc = toDoc(project, d);
   if (view && !S.doc.view) S.doc.view = view;
@@ -220,6 +242,11 @@ export function changeOpenProject<T>(fn: (p: Project) => T): T {
 function commit(): void {
   if (!S.doc) return;
   S.doc.view = { ...S.view };
+  if (S.doc.id === blankId) {
+    if (isBlank(S.doc)) return;
+    blankId = null; fromDoc(project, S.doc); treeHooks.changed();
+    return;
+  }
   fromDoc(project, S.doc);
 }
 
@@ -249,10 +276,14 @@ export async function saveNow(): Promise<boolean> {
   return ok;
 }
 async function persistProject(p: Project): Promise<boolean> {
+  if (isGhost(p)) return true;
+  const wasGhost = ghost && p === project;
+  delete ws.emptied; if (wasGhost) ghost = false;
   try {
     await kv.set(PKEY(p.id), JSON.stringify(toProjectFile(p)));
     upsertRow(p);
     await writeWorkspace();
+    if (wasGhost) treeHooks.changed();
     return kv.kind !== 'memory';
   } catch { return false; }
 }
@@ -265,7 +296,7 @@ function upsertRow(p: Project): void {
   const i = ws.projects.findIndex(x => x.id === p.id);
   if (i >= 0) ws.projects[i] = row; else ws.projects.push(row);
 }
-const upsertWsProject = () => upsertRow(project);
+const upsertWsProject = () => { if (!isGhost(project)) upsertRow(project); };
 async function writeWorkspace(): Promise<void> { try { await kv.set(WS_KEY, JSON.stringify(ws)); } catch { /* reported by the next save */ } }
 function statusTitle(): string {
   const m = fileMeta(), where = kv.kind === 'indexeddb' || kv.kind === 'localstorage' ? 'Saved in this browser' : 'Not stored in this browser';
@@ -307,10 +338,10 @@ function afterEdit(): void {
     if (!d.sample) delete S.doc!.sample;
     $<HTMLInputElement>('#docName').value = d.name;
     treeHooks.applyType(d.type);
-  } else {
+  } else if (S.doc?.id !== blankId || project.diagrams.length) {
     S.doc = null;
-    if (!project.diagrams.length) project.diagrams.push(blankDiagram(uid(), 'Untitled diagram'));
-    openDiagram([...project.diagrams].sort((a, b) => b.updated - a.updated)[0].id);
+    const next = [...project.diagrams].sort((a, b) => b.updated - a.updated)[0];
+    if (next) openDiagram(next.id); else openBlank();
   }
   $<HTMLInputElement>('#projName').value = project.name;
   scheduleSave();
@@ -366,18 +397,6 @@ export async function deleteItem(pid: string, kind: ItemKind, id: string): Promi
   if (ok) toast(kind === 'folder' ? 'Folder deleted' : 'Diagram deleted');
 }
 
-export async function setType(pid: string, did: string, type: DiagramType): Promise<boolean> {
-  return !!(await editProject(pid, p => tree.setDiagramType(p, did, type)));
-}
-
-/** a diagram's type and whether it can still change (for menus) */
-export async function diagramInfo(pid: string, did: string): Promise<{ type: DiagramType; canChange: boolean } | null> {
-  if (pid === project.id) commit();
-  const p = pid === project.id ? project : await loadProject(pid);
-  const d = p?.diagrams.find(x => x.id === did);
-  return d ? { type: d.type, canChange: tree.canChangeType(d) } : null;
-}
-
 /** what a folder holds, for the delete confirmation */
 export async function folderInfo(pid: string, fid: string): Promise<{ folders: number; diagrams: number }> {
   const o = outlineFor(pid);
@@ -408,15 +427,6 @@ export function addDraftDiagram(doc: Doc): string {
   const id = addDocAsNewDiagram(project, doc, { folderId: currentFolderId(), type: doc.type || 'threads' });
   scheduleSave(); treeHooks.changed();
   return id;
-}
-/** opens one of the sample thread diagrams as a new diagram of this project */
-export function openThreadSample(which: 'server' | 'client'): void {
-  commit();
-  const tree = which === 'server' ? chatServerTree() : chatClientTree();
-  const doc: Doc = { id: uid(), name: which === 'server' ? 'Chat server threads' : 'Chat client threads', nodes: [], edges: [], groups: [], routing: 'ortho', type: 'threads', tree, view: null, updated: Date.now() };
-  const id = addDocAsNewDiagram(project, doc, { folderId: currentFolderId(), type: 'threads' });
-  remember(); S.doc = null;
-  openDiagram(id); fitView(); scheduleSave(); treeHooks.changed();
 }
 export const duplicateDiagram = (): Promise<void> => duplicateItem(project.id, 'diagram', S.doc!.id);
 export const deleteDiagram = (): Promise<void> => deleteItem(project.id, 'diagram', S.doc!.id);
@@ -463,9 +473,15 @@ export async function deleteProject(): Promise<void> {
   ws.projects = ws.projects.filter(x => x.id !== gone);
   delete ws.files[gone]; delete ws.lastDiagram[gone];
   const next = ws.projects.slice().sort((a, b) => b.updated - a.updated)[0];
-  const p = (next && await loadProject(next.id)) || (() => { const q = blankProject('My project'); q.diagrams.push(blankDiagram(uid(), 'Untitled diagram')); return q; })();
-  await persistProject(p);
-  setProject(p);
+  const p = next && await loadProject(next.id);
+  if (p) { await persistProject(p); setProject(p); }
+  else {
+    // nothing left: an empty page, kept only once something is drawn on it
+    ws.emptied = true; ws.current = null;
+    project = blankProject('My project'); ghost = true;
+    setProject(project);
+    await writeWorkspace();
+  }
   toast('Project deleted from this browser');
 }
 

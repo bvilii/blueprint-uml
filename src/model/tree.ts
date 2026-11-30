@@ -8,13 +8,11 @@ import type { Diagram, DiagramType, Folder, Project } from './types';
    ------------------------------------------------------------------------------------------------ */
 
 /** The diagram types that can be created. */
-export const CREATABLE_TYPES: DiagramType[] = ['class', 'architecture', 'threads', 'sequence', 'state'];
+export const CREATABLE_TYPES: DiagramType[] = ['class', 'architecture', 'threads'];
 export const TYPE_INFO: Record<DiagramType, { label: string; hint: string }> = {
   class: { label: 'Class diagram', hint: 'Classes, interfaces, enums, records and how they relate' },
   architecture: { label: 'Architecture diagram', hint: 'Components, containers, databases and machines' },
   threads: { label: 'Thread diagram', hint: 'Which threads run which classes, and the hand-offs' },
-  sequence: { label: 'Sequence diagram', hint: 'Messages between participants over time' },
-  state: { label: 'State diagram', hint: 'Lifecycle states and transitions' },
 };
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
@@ -138,7 +136,7 @@ export function deleteDiagram(p: Project, id: string): boolean {
 
 /** a deleted diagram takes the elements along that only it showed (removing one box keeps its element) */
 function dropShownOnlyBy(p: Project, gone: Diagram[]): void {
-  const shownBy = (ds: Diagram[]) => new Set(ds.flatMap(d => [...d.nodes.map(n => n.elementId), ...d.participants.filter(x => x.kind === 'element').map(x => x.ref!)]));
+  const shownBy = (ds: Diagram[]) => new Set(ds.flatMap(d => d.nodes.map(n => n.elementId)));
   const was = shownBy(gone), still = shownBy(p.diagrams);
   const drop = new Set([...was].filter(id => !still.has(id)));
   if (!drop.size) return;
@@ -154,17 +152,6 @@ export function deleteFolder(p: Project, id: string): boolean {
   const gone = p.diagrams.filter(d => d.folderId && all.has(d.folderId));
   p.diagrams = p.diagrams.filter(d => !gone.includes(d));
   dropShownOnlyBy(p, gone); collectGarbage(p); touch(p);
-  return true;
-}
-
-/** a diagram's type can change while it holds nothing that belongs to its type (notes and groups fit every type) */
-export const canChangeType = (d: Diagram): boolean =>
-  !d.nodes.length && !d.edges.length && !d.tree?.branches.length && !d.tree?.objects.length && !d.messages.length && !d.frames.length;
-
-export function setDiagramType(p: Project, id: string, type: DiagramType): boolean {
-  const d = p.diagrams.find(x => x.id === id);
-  if (!d || d.type === type || !canChangeType(d)) return false;
-  d.type = type; d.updated = Date.now(); touch(p);
   return true;
 }
 
