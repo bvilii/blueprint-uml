@@ -1,11 +1,18 @@
 import { expect, test, type Page } from '@playwright/test';
-import { captureDownload, guardNetwork, openApp, settle } from './util';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { captureDownload, dropFiles, guardNetwork, openApp, settle } from './util';
 
-/* The new thread diagram: samples drawn with real fonts, nothing overlapping, the legend in exports. */
+/* The thread diagrams of the chat app example, drawn with real fonts: nothing overlapping, the legend in exports. */
+
+const EXAMPLES = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'threads', 'chat-app.blueprint.json'), 'utf8');
 
 async function openSample(page: Page, which: 'server' | 'client'): Promise<void> {
-  await page.click('#fileBtn');
-  await page.click(`.mi[data-a="s-${which}"]`);
+  await dropFiles(page, [{ name: 'chat-app.blueprint.json', text: EXAMPLES }]);
+  await expect(page.locator('#projName')).toHaveValue('Chat app threads');
+  const name = which === 'server' ? 'Server threads' : 'Client threads';
+  await page.locator('#tree .row.diagram').filter({ has: page.locator('.lbl', { hasText: new RegExp('^' + name + '$') }) }).click();
   await expect(page.locator('#world .tt-boxg').first()).toBeVisible();
   await settle(page);
 }

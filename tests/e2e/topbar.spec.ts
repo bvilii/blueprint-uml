@@ -3,11 +3,11 @@ import { dropFiles, guardNetwork, openApp } from './util';
 
 /* The top bar: every tool for the diagram type is visible and inside the bar at common screen widths. */
 
-const TYPES = ['class', 'architecture', 'threads', 'sequence', 'state'] as const;
+const TYPES = ['class', 'architecture', 'threads'] as const;
 const diagram = (type: string) => ({
   id: 'd-' + type, name: `A rather long ${type} diagram name for the top bar`, type, folderId: null, updated: 1, view: null,
   settings: { routing: 'ortho', showGroups: true },
-  nodes: [], notes: [], edges: [], noteLinks: [], groups: [], links: [], participants: [], messages: [], states: [], frames: [],
+  nodes: [], notes: [], edges: [], noteLinks: [], groups: [],
 });
 const PROJECT = JSON.stringify({
   format: 'blueprint-project', schemaVersion: 10, savedAt: '2026-01-01T00:00:00.000Z', app: '0.3.0',
@@ -45,7 +45,7 @@ for (const width of [1920, 1366, 1280]) {
       await page.locator('#tree .row.diagram').filter({ hasText: `A rather long ${type} diagram` }).click();
       await expect(page.locator('body')).toHaveAttribute('data-dtype', type);
       await page.waitForTimeout(50);   // the fit check runs on the next frame
-      const tools = page.locator(`#tools .only-${type === 'architecture' ? 'arch' : type === 'sequence' ? 'seq' : type}`);
+      const tools = page.locator(`#tools .only-${type === 'architecture' ? 'arch' : type}`);
       expect(await tools.count(), type).toBeGreaterThan(0);
       for (const t of await tools.all()) await expect(t).toBeInViewport({ ratio: 1 });
       expect(await barProblems(page), `${type} at ${width}`).toEqual([]);
@@ -72,7 +72,7 @@ test('at 1920 px the class tools show their names; the name fields fit their tex
 test('the File menu holds open, Java import, export and save', async ({ page }) => {
   await page.click('#fileBtn');
   const items = await page.locator('.menu .mi').allInnerTexts();
-  for (const want of [/^Open project file…/, /^Java import…/, /^PNG image/, /^SVG vector image/, /^Mermaid/, /^PlantUML code/, /^Save project file/])
+  for (const want of [/^Open project file…/, /^Java import…/, /^PNG image/, /^SVG vector image/, /^Save project file/])
     expect(items.some(t => want.test(t)), String(want)).toBe(true);
   await page.click('.menu [data-a="import"]');
   await expect(page.locator('#impTitle')).toBeVisible();

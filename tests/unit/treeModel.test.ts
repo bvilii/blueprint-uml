@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { Doc, DocTree } from '../../src/core/doc';
 import { blankProject, fromDoc, toDoc } from '../../src/model/convert';
 import { OLD_THREADS, parseOpenedFile, readProjectFile, serializeProject } from '../../src/model/migrate';
-import { SCHEMA_VERSION } from '../../src/model/types';
 
 const tree = (): DocTree => ({
   objects: [
@@ -46,7 +45,7 @@ describe('thread tree (format 11)', () => {
 
   it('survives saving and opening a file, with the new schema version', () => {
     const text = serializeProject(project());
-    expect(JSON.parse(text).schemaVersion).toBe(SCHEMA_VERSION);
+    expect(JSON.parse(text).schemaVersion).toBe(11);
     const o = parseOpenedFile(text);
     if (o.kind !== 'project') throw new Error('not a project');
     const t = o.project.diagrams[0].tree!;

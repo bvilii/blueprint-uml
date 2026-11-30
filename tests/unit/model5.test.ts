@@ -22,10 +22,10 @@ describe('one model, many views', () => {
     expect(p.elements.filter(e => e.name === 'Message')).toHaveLength(1);
   });
 
-  it('lists every diagram an element appears on: boxes, thread tree objects and participants', () => {
+  it('lists every diagram an element appears on: boxes and thread tree objects', () => {
     const p = threadExamplesProject();
     expect(elementUsage(p, 'e-ClientMessage').map(u => u.name).sort()).toEqual(['Messages', 'Server classes']);
-    expect(elementUsage(p, 'e-ClientHandler').map(u => u.name).sort()).toEqual(['Client disconnect', 'Server classes', 'Server threads']);
+    expect(elementUsage(p, 'e-ClientHandler').map(u => u.name).sort()).toEqual(['Server classes', 'Server threads']);
   });
 
   it('placing an element brings its relations to what is already on the diagram', () => {
@@ -54,16 +54,11 @@ describe('links between diagrams', () => {
     const p = threadExamplesProject();
     const k = p.diagrams.find(d => d.id === 'classes')!;
     expect(k.nodes.find(n => n.elementId === 'e-ClientMessage')!.linkTo).toBe('messages');
-    // notes, lanes, states, groups and participants can link too (format 7)
-    p.diagrams.find(d => d.id === 'lifecycle')!.states[1].linkTo = 'disconnect';
-    p.diagrams.find(d => d.id === 'disconnect')!.participants[2].linkTo = 'classes';
     const raw = JSON.parse(serializeProject(p));
     expect(raw.schemaVersion).toBe(11);
-    raw.project.diagrams.find((d: any) => d.id === 'lifecycle').states[2].linkTo = 'no-such-diagram';
+    raw.project.diagrams.find((d: any) => d.id === 'messages').nodes[1].linkTo = 'no-such-diagram';
     const q = readProjectFile(raw);
-    expect(q.diagrams.find(d => d.id === 'lifecycle')!.states[1].linkTo).toBe('disconnect');
-    expect(q.diagrams.find(d => d.id === 'disconnect')!.participants[2].linkTo).toBe('classes');
-    expect(q.diagrams.find(d => d.id === 'lifecycle')!.states[2].linkTo).toBeUndefined();
+    expect(q.diagrams.find(d => d.id === 'messages')!.nodes[1].linkTo).toBeUndefined();
     expect(toDoc(q, q.diagrams.find(d => d.id === 'classes')!).nodes.find(n => n.elementId === 'e-ClientMessage')!.linkTo).toBe('messages');
   });
 });

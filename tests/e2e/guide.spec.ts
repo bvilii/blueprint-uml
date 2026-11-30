@@ -4,12 +4,11 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dropFiles, guardNetwork, openApp } from './util';
 
-/* Help for a first-time reader: scenarios, "What this shows", Start here, the overview, the legend and the export note. */
+/* Help for a first-time reader: scenarios, "What this shows", Start here, the legend and the export note. */
 
 const EXAMPLES = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'threads', 'chat-app.blueprint.json'), 'utf8');
 const row = (page: Page, name: string) => page.locator('#tree .row.diagram').filter({ has: page.locator('.lbl', { hasText: new RegExp('^' + name + '$') }) });
 const call = (page: Page, id: string) => page.locator(`#world [data-tcall="${id}"]`);
-const card = (page: Page, name: string) => page.locator('#overview .ov-card').filter({ has: page.locator('.ov-main b', { hasText: new RegExp('^' + name + '$') }) });
 
 /** clicks a start, hand-off or stop line halfway along */
 async function clickLine(page: Page, id: string): Promise<void> {
@@ -86,29 +85,10 @@ test('scenarios: make one from the selection, edit, play, delete', async ({ page
   await expect(page.locator('.menu')).not.toContainText('A new client');
 });
 
-test('sequence diagrams: a scenario from the messages', async ({ page }) => {
+test('"What this shows" and Start here', async ({ page }) => {
   await openApp(page);
-  await dropFiles(page, [{ name: 'chat-app.blueprint.json', text: EXAMPLES }]);
-  await row(page, 'Client disconnect').click();
-  await page.click('#scenBtn');
-  await page.click('.menu [data-a="fromseq"]');
-  await page.locator('#sePlay').click();
-  await expect(page.locator('#player')).toContainText('Step 1 of');
-  await expect(page.locator('#world .hl').first()).toBeVisible();
-});
-
-test('"What this shows", Start here, and the overview a project opens on', async ({ page }) => {
-  await openApp(page, { overview: true });
-  await dropFiles(page, [{ name: 'chat-app.blueprint.json', text: EXAMPLES }]);
-  const ov = page.locator('#overview');
-  await expect(ov).toBeVisible();
-  await expect(ov.locator('.ov-card')).toHaveCount(8);
+  await openServer(page);
   const summary = 'Main accepts clients; each client has a reader and a writer thread';
-  await expect(card(page, 'Server threads')).toContainText(summary);
-  await expect(card(page, 'Server classes').locator('.ov-chips')).toContainText('Messages');
-  await expect(card(page, 'Messages')).toContainText('Opened from');
-  await card(page, 'Server threads').locator('.ov-main').click();
-  await expect(ov).toBeHidden();
   await expect(page.locator('#sumInput')).toHaveValue(summary);
   await expect(call(page, 'c-start').locator('.sh-pill')).toHaveCount(1);
   await expect(page.locator('#world .sh-pill')).toHaveCount(1);
@@ -124,11 +104,6 @@ test('"What this shows", Start here, and the overview a project opens on', async
   await page.check('#iStartHere');
   await expect(call(page, 'c-acc').locator('.sh-pill')).toHaveCount(1);
   await expect(page.locator('#world .sh-pill')).toHaveCount(1);
-  // the Overview button opens it again; Escape closes it
-  await page.click('#ovwBtn');
-  await expect(ov).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(ov).toBeHidden();
 });
 
 test('the legend lists only what the diagram uses; Show all lists everything', async ({ page }) => {
@@ -151,14 +126,10 @@ test('the legend lists only what the diagram uses; Show all lists everything', a
   await expect(lg).not.toContainText('Lifetime frame');
 });
 
-test('the export menu says what the Mermaid and PlantUML code leave out', async ({ page }) => {
+test('the File menu has an Import and an Export part, and no clipboard code', async ({ page }) => {
   await openApp(page);
   await openServer(page);
   await page.click('#fileBtn');
-  const note = page.locator('.menu #expNote');
-  await expect(note).toContainText('Not in the Mermaid or PlantUML code');
-  await expect(note).toContainText('scenarios');
-  await expect(note).toContainText('where each object is born');
-  await expect(note).toContainText('the Start here marker');
-  await expect(note).toContainText('.blueprint.json file keeps everything');
+  await expect(page.locator('.menu .mh')).toHaveText(['Import', 'Export', 'Project file']);
+  await expect(page.locator('.menu [data-a="mermaid"], .menu [data-a="puml"], .menu #expNote')).toHaveCount(0);
 });

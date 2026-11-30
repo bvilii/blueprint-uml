@@ -2,31 +2,10 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { computeGeom } from '../../src/core/geometry';
 import { computeEnds, edgePoints } from '../../src/core/routing';
 import { renderWorld } from '../../src/core/render';
-import { toMermaid, toPlantUml } from '../../src/export/text';
 import { legacyDocFromJson } from '../../src/model/legacy';
 import { readFixture, useFakeMeasure } from './helpers';
 
 beforeAll(useFakeMeasure);
-
-describe('text exports of your server diagram', () => {
-  const doc = legacyDocFromJson(JSON.parse(readFixture('server.json')));
-
-  it('Mermaid: a class diagram with namespaces for groups and every relationship', () => {
-    const m = toMermaid(doc, computeGeom(doc));
-    expect(m.startsWith('classDiagram')).toBe(true);
-    expect(m).toMatch(/namespace \w+ \{/);
-    const lines = m.split('\n').filter(l => /(-->|\.\.>|<\|--|<\|\.\.|\*--|o--|--)\s/.test(l));
-    expect(lines.length).toBe(doc.edges.filter(e => e.type !== 'note').length);
-  });
-
-  it('PlantUML: packages for groups, notes and links to them', () => {
-    const p = toPlantUml(doc, computeGeom(doc));
-    expect(p.startsWith('@startuml')).toBe(true);
-    expect(p.trim().endsWith('@enduml')).toBe(true);
-    expect(p).toMatch(/package "[^"]+" as G1 \{/);
-    expect((p.match(/^note as N\d+/gm) || []).length).toBe(doc.nodes.filter(n => n.kind === 'note').length);
-  });
-});
 
 describe('drawing your client diagram', () => {
   const doc = legacyDocFromJson(JSON.parse(readFixture('Client.json')));

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { DocTree } from '../../src/core/doc';
 import { chatClientTree, chatServerTree } from '../../src/core/threadSamples';
 import { checkTreeGeom } from '../../src/core/threadTreeCheck';
-import { callFlags, indexTree, laneOrder, startTreeOrder, treeWarnings } from '../../src/core/threadTreeInfo';
+import { callFlags, indexTree, laneOrder, startTreeOrder } from '../../src/core/threadTreeInfo';
 import { layoutTree, solveColumns } from '../../src/core/threadTreeLayout';
 import { useFakeMeasure } from './helpers';
 
@@ -60,28 +60,6 @@ describe('thread tree: shared and foreign', () => {
   });
 });
 
-describe('thread tree: warnings', () => {
-  it('the samples have none', () => {
-    expect(treeWarnings(chatServerTree())).toEqual([]);
-    expect(treeWarnings(chatClientTree())).toEqual([]);
-  });
-
-  it('each problem gives its warning', () => {
-    const t = chatServerTree();
-    t.calls = t.calls.map(c => (c.id === 'c-send' ? { ...c, guard: [] } : c));
-    t.branches = t.branches.map(b => (b.id === 'b-ra' ? { ...b, reason: '' } : b.id === 'b-wb' ? { ...b, end: null } : b));
-    t.branches.push({ id: 'b-x', threadId: '', name: 'Timer', kind: 'platform', color: 'gray', end: 'exit' });
-    t.calls.push({ id: 'c-x', branchId: 'b-x', objectId: 'o-sc', method: 'tick()' });
-    t.lines.push({ id: 'l-same', type: 'handoff', from: 'c-start', to: 'c-acc', how: '' });
-    t.lines.push({ id: 'l-twice', type: 'start', from: 'c-start', to: 'b-rb', how: '' });
-    const ids = treeWarnings(t).map(w => w.id.replace(/-.*/, ''));
-    for (const k of ['guard', 'end', 'start', 'stop', 'same', 'twice', 'begin']) expect(ids).toContain(k);
-    const o = chatServerTree();
-    o.branches = o.branches.map(b => (b.id === 'b-wb' ? { ...b, end: 'exit' as const } : b));
-    expect(treeWarnings(o).map(w => w.id)).toContain('outlive-b-wb');
-  });
-});
-
 describe('thread tree: layout', () => {
   for (const [name, mk] of [['server', chatServerTree], ['client', chatClientTree]] as const) {
     it(`the ${name} sample has no geometric issue`, () => {
@@ -106,9 +84,37 @@ describe('thread tree: layout', () => {
     expect(new Set(ys).size).toBe(ys.length);
   });
 
-  it('the checker sees an overlap after a drag', () => {
-    const t = chatServerTree();
-    t.calls = t.calls.map(c => (c.id === 'c-rl' ? { ...c, dx: -150 } : c));
-    expect(checkTreeGeom(layoutTree(t)).some(i => i.kind === 'box-box')).toBe(true);
+  const moved = (t: DocTree, id: string, dx: number): DocTree => ({ ...t, calls: t.calls.map(c => (c.id === id ? { ...c, dx } : c)) });
+  const xs = (t: DocTree) => new Map(layoutTree(t).boxes.map(b => [b.id, b.x]));
+
+  it('a box dragged left stops at the box before it', () => {
+    const g = layoutTree(moved(chatServerTree(), 'c-rl', -150));
+    const run = g.boxes.find(b => b.id === 'c-run')!, rl = g.boxes.find(b => b.id === 'c-rl')!;
+    expect(rl.x).toBeGreaterThanOrEqual(run.x + run.w);
+    expect(rl.x).toBe(rl.minX);
+    expect(checkTreeGeom(g).map(i => i.text)).toEqual([]);
   });
+
+  it('the checker sees two boxes on top of each other', () => {
+    const g = layoutTree(chatServerTree());
+    const [a, b] = g.boxes.filter(x => x.branchId === 'b-main');
+    b.x = a.x; b.y = a.y;
+    expect(checkTreeGeom(g).some(i => i.kind === 'box-box')).toBe(true);
+  });
+
+  it('moving a call on a side branch leaves the branches above it in place', () => {
+    const before = xs(chatServerTree());
+    const after = xs(moved(chatServerTree(), 'c-take', 150));
+    for (const id of ['c-start', 'c-acc', 'c-run', 'c-rl', 'c-rdisc', 'c-arl']) expect(after.get(id), id).toBe(before.get(id));
+    expect(after.get('c-take')!).toBeGreaterThan(before.get('c-take')!);
+    const after2 = xs(moved(chatServerTree(), 'c-rl', 150));
+    for (const id of ['c-start', 'c-acc', 'c-run', 'c-arl']) expect(after2.get(id), id).toBe(before.get(id));
+    expect(after2.get('c-rdisc')!).toBeGreaterThan(before.get('c-rdisc')!);
+  });
+
+  for (const [name, mk] of [['server', chatServerTree], ['client', chatClientTree]] as const) {
+    it(`the ${name} sample stays clean with any one call moved right`, () => {
+      for (const c of mk().calls) expect(checkTreeGeom(layoutTree(moved(mk(), c.id, 150))).map(i => i.text), c.id).toEqual([]);
+    });
+  }
 });

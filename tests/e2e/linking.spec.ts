@@ -15,7 +15,7 @@ const menuItem = (page: Page, text: string | RegExp) => page.locator('.menu .mi'
 type N = { id: string; elementId: string; x: number; y: number; linkTo?: string };
 const diagram = (id: string, name: string, nodes: N[], edges: { id: string; relationId: string }[] = [], type = 'class') => ({
   id, name, type, folderId: null, updated: 1, view: null, settings: { routing: 'ortho', showGroups: true },
-  nodes, notes: [], edges, noteLinks: [], groups: [], links: [], participants: [], messages: [], states: [], frames: [],
+  nodes, notes: [], edges, noteLinks: [], groups: [],
 });
 const el = (id: string, name: string, kind = 'class', attrs: string[] = []) => ({ id, kind, name, attrs, methods: [] });
 const file = (name: string, elements: unknown[], relations: unknown[], diagrams: unknown[]) => JSON.stringify({
@@ -40,7 +40,6 @@ test('a new box named like an existing class offers to use it, the same everywhe
   await use.click();
   await expect(page.locator('.modal.confirm')).toHaveCount(0);
   await box(page, 'LoginRequest').locator('.nd-name').click({ force: true });
-  await expect(page.locator('#iUsage')).toContainText('Messages');          // it is the LoginRequest of the Messages diagram
   await expect(page.locator('#iAttrs')).toHaveValue(/username/);            // with its fields
   await expect(page.locator('#dupBar')).toBeHidden();
 });
@@ -64,7 +63,6 @@ test('a project with duplicates warns, merges on request, and undo brings them b
   await expect(page.locator('#dupBar')).toBeHidden();
   await box(page, 'LoginRequest').locator('.nd-name').click({ force: true });
   await expect(page.locator('#iAttrs')).toHaveValue(/username[\s\S]*password|password[\s\S]*username/);
-  await expect(page.locator('#iUsage')).toContainText('Chat');
   await expect(page.locator('#world g.ed')).toHaveCount(1);                  // relations kept
   const at = await box(page, 'LoginRequest').getAttribute('transform');
   expect(at).toContain('40');                                               // position kept
@@ -74,32 +72,6 @@ test('a project with duplicates warns, merges on request, and undo brings them b
   await expect(page.locator('#dupBar')).toBeVisible();
   await box(page, 'LoginRequest').locator('.nd-name').click({ force: true });
   await expect(page.locator('#iAttrs')).toHaveValue('- password: String');
-});
-
-test('show in another diagram: relations come along and a member edit shows there too', async ({ page }) => {
-  await open(page, 'Chat app threads', EXAMPLES);
-  await row(page, 'Messages').click();
-  await box(page, 'LoginRequest').click({ button: 'right', force: true });
-  await menuItem(page, 'Show in another diagram').click();
-  await menuItem(page, 'Server classes').click();
-  await expect(page.locator('.toast')).toContainText('Server classes');
-  await row(page, 'Server classes').click();
-  await expect(box(page, 'LoginRequest')).toHaveCount(1);
-  await expect(page.locator('#world g.ed')).toHaveCount(2);                 // reads, and LoginRequest realizes ClientMessage
-  await box(page, 'LoginRequest').locator('.nd-name').click({ force: true });
-  await expect(page.locator('#iUsage')).toContainText('Messages');
-  await page.locator('#iAttrs').fill('- username: String\n- password: String\n- remember: boolean');
-  await page.keyboard.press('Escape');
-  await row(page, 'Messages').click();
-  await expect(box(page, 'LoginRequest')).toContainText('remember: boolean');
-
-  // "Remove from this diagram" removes only the box
-  await row(page, 'Server classes').click();
-  await box(page, 'LoginRequest').click({ button: 'right', force: true });
-  await menuItem(page, 'Remove from this diagram').click();
-  await expect(box(page, 'LoginRequest')).toHaveCount(0);
-  await row(page, 'Messages').click();
-  await expect(box(page, 'LoginRequest')).toContainText('remember: boolean');
 });
 
 test('an interface with five implementers lists all five, and each opens its own diagram', async ({ page }) => {
@@ -156,16 +128,11 @@ test('details diagrams work both ways, with a banner back', async ({ page }) => 
   await expect(page.locator('#docName')).toHaveValue('Server inside');
   await expect(page.locator('#detailsBar')).toBeVisible();
   await expect(page.locator('#detailsBar')).toHaveText('Details of:yapper-server (Deployment)');
-  // a class box is offered only the diagrams that do not show it already
-  await page.keyboard.press('Escape');
-  await box(page, 'ClientHandler').locator('.nd-name').click({ force: true });
-  await expect(page.locator('#iLink option')).toHaveText(['none', 'Deployment']);
   await page.click('#detailsBar .detlink');
   await expect(page.locator('#docName')).toHaveValue('Deployment');
   await expect(page.locator('#detailsBar')).toBeHidden();
   await expect(page.locator('#insp')).toBeVisible();
   await expect(page.locator('#iName')).toHaveValue('yapper-server');
-  await expect(page.locator('#iLink')).toHaveValue('inside');
 });
 
 test('an old file with links and duplicates opens with nothing lost', async ({ page }) => {

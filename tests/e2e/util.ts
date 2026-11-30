@@ -33,11 +33,10 @@ export async function waitInPage<T>(page: Page, fn: () => T, timeout = 10_000): 
 }
 export const waitReady = (page: Page) => waitInPage(page, () => (window as any).__blueprintReady === true);
 
-/** opens the app; the project overview that a project with several diagrams opens on stays off unless asked for */
-export async function openApp(page: Page, opts: { overview?: boolean } = {}): Promise<void> {
+/** opens the app */
+export async function openApp(page: Page): Promise<void> {
   await page.goto(APP_URL);
   await waitReady(page);
-  if (!opts.overview) await page.evaluate(() => localStorage.setItem('bp1.overview', '0'));
   await settle(page);
 }
 

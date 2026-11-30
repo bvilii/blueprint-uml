@@ -1,98 +1,10 @@
 import type { Doc, DocTree, REdge, RNode } from '../../src/core/doc';
 import { blankProject, collectGarbage, fromDoc } from '../../src/model/convert';
 import { chatClientTree, chatServerTree } from '../../src/core/threadSamples';
-import type { GroupColor, Project } from '../../src/model/types';
+import type { Project } from '../../src/model/types';
 
-/* The chat app example project: the two thread trees, a sequence, state, class and deployment diagram. */
+/* The chat app example project: the two thread trees, class diagrams and a deployment diagram. */
 
-const link = (id: string, type: REdge['type'], from: string, to: string, label = '', instance = false): REdge =>
-  ({ id, type, from, to, label, fromMult: '', toMult: '', ...(instance ? { instance: true } : {}) });
-
-/** Phase 4: how a client disconnects, from either side */
-export function disconnectDoc(): Doc {
-  const P = (id: string, kind: 'thread' | 'element' | 'external', ref: string | null, name: string, color: GroupColor | null = null) => ({ id, kind, ref, name, color });
-  const m = (id: string, type: 'sync' | 'async' | 'return', from: string, to: string, label: string) => ({ id, kind: 'msg' as const, type, from, to, label });
-  const disconnect = (k: string, wasFirst: boolean) => [
-    m(k + '1', 'sync', 'p-handler', 'p-handler', `closed.compareAndSet(false, true) → ${wasFirst}`),
-    ...(wasFirst ? [
-      m(k + '2', 'sync', 'p-handler', 'p-socket', 'close()'),
-      m(k + '3', 'async', 'p-handler', 'p-writer', 'interrupt()'),
-      { id: k + 'o', kind: 'begin' as const, frame: 'opt' as const, guard: 'logged in' },
-      m(k + '4', 'sync', 'p-handler', 'p-registry', 'unregister(user)'),
-      m(k + '5', 'return', 'p-registry', 'p-handler', ''),
-      { id: k + 'e', kind: 'end' as const },
-    ] : []),
-  ];
-  return {
-    id: 'disconnect', name: 'Client disconnect', type: 'sequence', routing: 'ortho', view: null, updated: 4, nodes: [], edges: [], groups: [], summary: 'What happens, thread by thread, when a client goes away',
-    seq: {
-      participants: [
-        P('p-reader', 'thread', 't-reader', 'client reader', 'green'), P('p-writer', 'thread', 't-writer', 'client writer', 'violet'),
-        P('p-handler', 'element', 'e-ClientHandler', 'ClientHandler'), P('p-registry', 'element', 'e-ClientRegistry', 'ClientRegistry'),
-        P('p-socket', 'external', null, 'the socket'),
-      ],
-      rows: [
-        { id: 'a', kind: 'begin', frame: 'alt', guard: 'the reader gets null or an IOException' },
-        m('a1', 'async', 'p-socket', 'p-reader', 'readLine() → null / IOException'),
-        m('a2', 'sync', 'p-reader', 'p-handler', 'finally → disconnect()'),
-        ...disconnect('da', true),
-        m('a9', 'return', 'p-handler', 'p-reader', ''),
-        { id: 'b', kind: 'else', guard: 'the writer gets an IOException' },
-        m('b1', 'async', 'p-socket', 'p-writer', 'write() → IOException'),
-        m('b2', 'sync', 'p-writer', 'p-handler', 'onConnectionLost() → disconnect()'),
-        ...disconnect('db', true),
-        m('b6', 'return', 'p-handler', 'p-writer', ''),
-        m('b7', 'async', 'p-socket', 'p-reader', 'socket closed: the blocked read wakes up'),
-        m('b8', 'sync', 'p-reader', 'p-handler', 'finally → disconnect() again'),
-        ...disconnect('dc', false),
-        { id: 'bn', kind: 'note', over: ['p-handler'], text: 'compareAndSet fails: already disconnected, so nothing happens twice' },
-        m('b9', 'return', 'p-handler', 'p-reader', ''),
-        { id: 'z', kind: 'end' },
-      ],
-    },
-  } as Doc;
-}
-
-/** Phase 4: the lifecycle of a client connection */
-export function connectionStateDoc(): Doc {
-  const st = (id: string, kind: 'state' | 'initial' | 'final', name: string, x: number, y: number): RNode => ({ id, kind, name, x, y });
-  return {
-    id: 'lifecycle', name: 'Client connection', type: 'state', routing: 'ortho', view: null, updated: 5, groups: [], summary: 'The states one client connection goes through',
-    nodes: [
-      st('s0', 'initial', '', 0, 89), st('s1', 'state', 'Connected', 120, 76), st('s2', 'state', 'Authenticated', 420, 76),
-      st('s3', 'state', 'Disconnected', 270, 276), st('s4', 'final', '', 296, 420),
-    ],
-    edges: [
-      link('t0', 'transition', 's0', 's1', 'accepted'),
-      link('t1', 'transition', 's1', 's2', 'login ok'),
-      link('t2', 'transition', 's2', 's1', 'logout'),
-      link('t3', 'transition', 's1', 's3', 'disconnect()'),
-      link('t4', 'transition', 's2', 's3', 'disconnect()'),
-      link('t5', 'transition', 's3', 's4', ''),
-    ],
-  };
-}
-
-/** the client writer's lifecycle */
-export function writerLifecycleDoc(): Doc {
-  const st = (id: string, kind: 'state' | 'initial' | 'final', name: string, x: number, y: number): RNode => ({ id, kind, name, x, y });
-  return {
-    id: 'writer-lifecycle', name: 'Client writer lifecycle', type: 'state', routing: 'ortho', view: null, updated: 8, groups: [], summary: 'How a client writer thread starts, waits and stops',
-    nodes: [
-      st('w0', 'initial', '', 0, 112), st('w1', 'state', 'created', 100, 100), st('w2', 'state', 'waiting on take()', 360, 100),
-      st('w3', 'state', 'sending', 720, 100), st('w4', 'state', 'ended', 540, 330), st('w5', 'final', '', 566, 470),
-    ],
-    edges: [
-      link('wt0', 'transition', 'w0', 'w1', ''),
-      link('wt1', 'transition', 'w1', 'w2', 'started'),
-      link('wt2', 'transition', 'w2', 'w3', 'message taken'),
-      link('wt3', 'transition', 'w3', 'w2', 'sent'),
-      link('wt4', 'transition', 'w2', 'w4', 'interrupted'),
-      link('wt5', 'transition', 'w3', 'w4', 'IOException → disconnect callback'),
-      link('wt6', 'transition', 'w4', 'w5', ''),
-    ],
-  };
-}
 
 /** the chat app's deployment: an architecture diagram with icons, technologies, protocols and ports */
 export function deploymentDoc(): Doc {
@@ -151,7 +63,7 @@ export function threadExamplesProject(): Project {
   const p = blankProject('Chat app threads');
   p.id = 'chat-app';
   for (const d of threadTreeDocs()) { fromDoc(p, d); p.diagrams.find(x => x.id === d.id)!.type = 'threads'; }
-  for (const d of [disconnectDoc(), connectionStateDoc(), writerLifecycleDoc(), deploymentDoc()]) { fromDoc(p, d); p.diagrams.find(x => x.id === d.id)!.type = d.type!; }
+  { const d = deploymentDoc(); fromDoc(p, d); p.diagrams.find(x => x.id === d.id)!.type = d.type!; }
   // Phase 5: the messages' sealed hierarchy has its own diagram; ClientMessage on the class diagram links to it
   const msg = (id: string, name: string, x: number, attrs: string[]): RNode => ({ id, kind: 'record', name, attrs, methods: [], x, y: 220, elementId: 'e-' + name });
   // a small excerpt of the real protocol

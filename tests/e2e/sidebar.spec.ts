@@ -41,8 +41,6 @@ test('folders nest, diagrams get a type, and everything is still there after reo
   await expect(page.locator('#tools [data-add="note"]')).toBeVisible();
   await expect(page.locator('#folderCrumb')).toHaveText('Backend / Services');
 
-  await menu(page, proj, 'new:sequence'); await typeName(page, 'Login flow');
-  await expect(page.locator('#tools [data-add="participant"]')).toBeVisible();   // its own tools (Phase 4)
   await menu(page, proj, 'new:threads'); await typeName(page, 'Threads');
   await expect(page.locator('body')).toHaveAttribute('data-dtype', 'threads');
   await expect(page.locator('#tools [data-add="thread"]')).toBeVisible();   // its own parts (Phase 3)
@@ -52,7 +50,7 @@ test('folders nest, diagrams get a type, and everything is still there after reo
   await page.reload(); await waitReady(page);
   await expect(page.locator('#docName')).toHaveValue('Threads');
   await expect(page.locator('#tree .row.folder .lbl')).toHaveText(['Backend', 'Services']);
-  await expect(page.locator('#tree .row.diagram .lbl')).toHaveText(['Deployment', 'Example: chat server', 'Login flow', 'Threads']);
+  await expect(page.locator('#tree .row.diagram .lbl')).toHaveText(['Deployment', 'Example: chat server', 'Threads']);
   await row(page, 'diagram', 'Deployment').click();
   await expect(page.locator('body')).toHaveAttribute('data-dtype', 'architecture');
   await row(page, 'diagram', 'Example: chat server').click();
@@ -135,30 +133,25 @@ test('the keyboard works in the tree', async ({ page }) => {
   await expect(page.locator('#side')).toBeVisible();
 });
 
-test('projects stay apart, and a diagram type changes only while the diagram is empty', async ({ page }) => {
+test('projects stay apart', async ({ page }) => {
   await page.click('#newProjectBtn');
   await typeName(page, 'Second');
   await expect(page.locator('#projName')).toHaveValue('Second');
   expect(await nodeCount(page)).toBe(0);
   await expect(page.locator('#tree .row.proj .lbl')).toHaveText(['My project', 'Second']);
 
-  // the blank diagram can become a sequence diagram, and back
-  await menu(page, row(page, 'diagram', 'Untitled diagram'), 'type');
-  await page.click('.menu [data-a="t:sequence"]');
-  await expect(page.locator('body')).toHaveAttribute('data-dtype', 'sequence');
-  // a class diagram full of classes cannot
+  // a thread diagram in the new project
+  await menu(page, row(page, 'proj', 'Second'), 'new:threads'); await typeName(page, 'Threads');
+  await expect(page.locator('body')).toHaveAttribute('data-dtype', 'threads');
   await row(page, 'diagram', 'Example: chat server').click();   // in the other project, which stays expanded
   await expect(page.locator('#projName')).toHaveValue('My project');
   const classes = await nodeCount(page);
   expect(classes).toBeGreaterThan(0);
-  await menu(page, row(page, 'diagram', 'Example: chat server'), 'type');
-  await expect(page.locator('.menu [data-a="t:architecture"]')).toBeDisabled();
-  await page.keyboard.press('Escape');
 
-  // classes copied from here are not pasted into the sequence diagram of the other project
+  // classes copied from here are not pasted into the thread diagram of the other project
   await page.locator('#world [data-node]').first().click({ force: true });
   await page.keyboard.press('Control+c');
-  await row(page, 'diagram', 'Untitled diagram').click();
+  await row(page, 'diagram', 'Threads').click();
   await expect(page.locator('#projName')).toHaveValue('Second');
   await page.locator('#stage').click({ position: { x: 600, y: 400 } });
   await page.keyboard.press('Control+v');

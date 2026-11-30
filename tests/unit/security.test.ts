@@ -7,7 +7,6 @@ import { computeGeom } from '../../src/core/geometry';
 import { renderWorld } from '../../src/core/render';
 import type { Doc } from '../../src/core/doc';
 import { toDoc } from '../../src/model/convert';
-import { toMermaidFlow } from '../../src/export/text';
 import { parseOpenedFile } from '../../src/model/migrate';
 import { SAFE_ID } from '../../src/model/sanitize';
 import { ZipLimitError, unzipJava, type ZipLimits } from '../../src/java/zip';
@@ -77,14 +76,11 @@ describe('a malicious project file', () => {
     expect(p.diagrams[0].folderId).toBe(p.folders[0].id);
     expect(p.diagrams[0].noteLinks).toHaveLength(1);
   });
-  it('its architecture diagram (technology, description, arrow label) renders to inert markup and a safe flowchart', () => {
+  it('its architecture diagram (technology, description, arrow label) renders to inert markup', () => {
     const d = toDoc(p, p.diagrams.find(x => x.type === 'architecture')!);
     expectSafeDoc(d);
     expect(d.nodes.map(n => n.kind)).toEqual(['container', 'class']);   // an unknown kind falls back
     expectInert(renderAll(d));
-    const m = toMermaidFlow(d, computeGeom(d));
-    expect(m).not.toMatch(/[<>]script|onerror="/);
-    expect(m).toContain('#lt;script#gt;');
   });
   it('renders to inert markup', () => {
     const d = toDoc(p, p.diagrams[0]);

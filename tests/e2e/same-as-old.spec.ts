@@ -3,26 +3,10 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { LEGACY_URL, dropFiles, fixturePath, fixtureText, guardNetwork, hasLegacyApp, openApp, settle } from './util';
 
 /* Your real diagrams must look exactly as they did in the old single-file app:
-   the same SVG for every box, line and group, and the same Mermaid and PlantUML text. */
+   the same SVG for every box, line and group. */
 
 test.skip(!hasLegacyApp, 'legacy/index.html (the old app) is needed for this comparison');
 
-async function captureClipboard(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    (window as any).__clip = [];
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => { (window as any).__clip.push(t); } } });
-  });
-}
-/** the old app has an Export button; the new one keeps export in its File menu */
-async function exportTexts(page: Page, button: string): Promise<string[]> {
-  await captureClipboard(page);
-  for (const a of ['mermaid', 'puml']) {
-    await page.click(button);
-    await page.click(`.menu [data-a="${a}"]`);
-  }
-  await expect.poll(() => page.evaluate(() => (window as any).__clip.length)).toBe(2);
-  return page.evaluate(() => (window as any).__clip);
-}
 // hover help (data-help) is not drawn, so it is left out of the comparison
 const world = (page: Page) => page.evaluate(() => document.querySelector("#world")!.innerHTML.replace(/ data-help="[^"]*"/g, ""));
 
@@ -38,7 +22,6 @@ for (const name of ['Client.json', 'server.json']) {
     await expect(oldPage.locator('#docName')).toHaveValue(raw.name);
     await settle(oldPage);
     const oldSvg = await world(oldPage);
-    const oldText = await exportTexts(oldPage, '#exportBtn');
 
     const newPage = await (await browser.newContext({ viewport: { width: 1400, height: 860 } })).newPage();
     const newOutside = await guardNetwork(newPage);
@@ -48,7 +31,6 @@ for (const name of ['Client.json', 'server.json']) {
     await settle(newPage);
     // the one thing the old app could not show: a mark on boxes that are a second element of the same name
     const newSvg = (await world(newPage)).replace(/<g class="nd-dup"[^>]*>.*?<\/text><\/g>/g, '');
-    const newText = await exportTexts(newPage, '#fileBtn');
 
     if (oldSvg !== newSvg) {
       mkdirSync('test-results', { recursive: true });
@@ -57,7 +39,6 @@ for (const name of ['Client.json', 'server.json']) {
     }
     expect(newSvg.length).toBeGreaterThan(1000);
     expect(newSvg, 'canvas SVG differs from the old app (see test-results/*.svg.txt)').toBe(oldSvg);
-    expect(newText).toEqual(oldText);
     expect([...oldOutside, ...newOutside]).toEqual([]);
   });
 }

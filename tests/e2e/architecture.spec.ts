@@ -35,10 +35,6 @@ const emptySpot = (page: Page) => page.evaluate(() => {
     if (boxes.every(r => x < r.left - 90 || x > r.right + 90 || y < r.top - 90 || y > r.bottom + 90)) return { x, y };
   throw new Error('no empty spot on the canvas');
 });
-const stubClipboard = (page: Page) => page.evaluate(() => {
-  (window as any).__clip = [];
-  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => { (window as any).__clip.push(t); } } });
-});
 
 test.beforeEach(async ({ page }) => { await guardNetwork(page); await openApp(page); });
 
@@ -108,16 +104,6 @@ test('build an architecture diagram: boxes, technology, arrows, legend, export, 
   await expect(page.locator('#legend')).toContainText('stored data: a database');
   await expect(page.locator('#legend')).toContainText('Dashed arrow');
 
-  // Mermaid flowchart to the clipboard; no PlantUML for architecture
-  await stubClipboard(page);
-  await page.click('#fileBtn');
-  await expect(page.locator('.menu [data-a="puml"]')).toHaveCount(0);
-  await page.click('.menu [data-a="mermaid"]');
-  const clip = await page.evaluate(() => (window as any).__clip[0] as string);
-  expect(clip.startsWith('flowchart LR')).toBe(true);
-  expect(clip).toContain('Users_DB[("Users DB<br/>[database: PostgreSQL 16]")]');
-  expect(clip).toContain('Chat_server -.->|"JDBC"| Users_DB');
-
   // the project file needs format 2 now
   const file = await captureDownload(page, async () => { await page.click('#fileBtn'); await page.click('.menu [data-a="json"]'); });
   expect(JSON.parse(file.text).schemaVersion).toBe(2);
@@ -182,8 +168,4 @@ test('your deployment: generic kinds, icons, technology, protocol and port, boun
   await page.reload(); await waitReady(page);
   await expect(page.locator('#world [data-node="d-client"] .ak-icon')).toHaveCount(1);
   await expect(page.locator('#world')).toContainText('connects (TLS 1.3 · TCP 443)');
-  await stubClipboard(page);
-  await page.click('#fileBtn'); await page.click('.menu [data-a="mermaid"]');
-  const m = await page.evaluate(() => (window as any).__clip[0] as string);
-  expect(m).toContain('|"connects (TLS 1.3 · TCP 443)"|');
 });

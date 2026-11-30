@@ -2,10 +2,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { Doc, RNode } from '../../src/core/doc';
 import { computeGeom, nodeGeom } from '../../src/core/geometry';
 import { renderWorld } from '../../src/core/render';
-import { toMermaidFlow } from '../../src/export/text';
 import { blankProject, fromDoc, toDoc } from '../../src/model/convert';
 import { FileFormatError, parseOpenedFile, readProjectFile, serializeProject } from '../../src/model/migrate';
-import { canChangeType, newDiagram } from '../../src/model/tree';
+import { SCHEMA_VERSION } from '../../src/model/types';
 import { useFakeMeasure } from './helpers';
 
 useFakeMeasure();   // some suites compute at collection time
@@ -62,7 +61,7 @@ describe('architecture model', () => {
     const raw = JSON.parse(serializeProject(p));
     expect(raw.schemaVersion).toBe(1);
     expect(readProjectFile(raw).elements[0].name).toBe('A');
-    expect(() => readProjectFile({ ...raw, schemaVersion: 12 })).toThrow(FileFormatError);
+    expect(() => readProjectFile({ ...raw, schemaVersion: SCHEMA_VERSION + 1 })).toThrow(FileFormatError);
   });
 
   it('unknown kinds and arrow types from a file fall back to safe ones; text stays text', () => {
@@ -78,13 +77,6 @@ describe('architecture model', () => {
     expect(q.relations[0].type).toBe('assoc');
   });
 
-  it('a diagram with architecture boxes cannot change its type', () => {
-    const p = blankProject('x');
-    const d = newDiagram(p, 'architecture', null);
-    expect(canChangeType(d)).toBe(true);
-    fromDoc(p, { ...deployment(), id: d.id });
-    expect(canChangeType(p.diagrams.find(x => x.id === d.id)!)).toBe(false);
-  });
 });
 
 describe('architecture shapes', () => {
@@ -117,47 +109,9 @@ describe('architecture shapes', () => {
   });
 });
 
-describe('Mermaid flowchart export', () => {
-  const d = deployment();
-  const m = toMermaidFlow(d, computeGeom(d));
-
-  it('draws each kind with its own shape and the technology', () => {
-    expect(m.startsWith('flowchart LR')).toBe(true);
-    expect(m).toContain('Chat_user(["Chat user<br/>[person: Swing]"])');
-    expect(m).toContain('Chat_server("Chat server<br/>[container: Java 21]<br/>Routes messages<br/>between clients")');
-    expect(m).toContain('Users_DB[("Users DB<br/>[database: PostgreSQL 16]")]');
-    expect(m).toContain('AuthService["AuthService<br/>[component: Java]"]');
-    expect(m).toContain('Mail_provider[["Mail provider<br/>[external: SMTP]"]]');
-    expect(m).toContain('Oracle_VM{{"Oracle VM<br/>[node: Ubuntu 24.04]"}}');
-  });
-
-  it('nests groups as subgraphs and keeps arrows, labels and dashes', () => {
-    const lines = m.split('\n');
-    const at = (s: string) => lines.findIndex(l => l.includes(s));
-    expect(at('subgraph G1["Docker network"]')).toBeLessThan(at('subgraph G2["Oracle VM"]'));
-    expect(lines[at('subgraph G2')]).toMatch(/^ {4}subgraph/);        // inside the network
-    expect(lines[at('Chat_server(')]).toMatch(/^ {6}Chat_server/);    // inside the VM
-    expect(m).toContain('Chat_user -->|"TCP socket"| Chat_server');
-    expect(m).toContain('AuthService -.->|"sends #quot;welcome#quot; #lt;mail#gt;"| Mail_provider');
-    expect(m).not.toMatch(/note/i);
-    expect(m).toContain('classDef database fill:#E4F3EB,stroke:#12805A,color:#171E2C');
-    expect(m).toContain('class Users_DB database');
-  });
-
-  it('never produces an id Mermaid would misread', () => {
-    const e = deployment();
-    e.nodes[0].name = 'end'; e.nodes[2].name = '3rd party'; e.nodes[3].name = 'end';
-    const out = toMermaidFlow(e, computeGeom(e));
-    expect(out).toContain('n_end(["end<br/>');
-    expect(out).toContain('n_end_2["end<br/>');
-    expect(out).toContain('n_3rd_party[(');
-    expect(out).not.toMatch(/^\s*end\(/m);
-  });
-});
-
 describe('the chat app deployment (generic kinds, icons, protocol and port)', () => {
   it('keeps icons, technologies, protocols and ports through a file (format 6), and shows them', async () => {
-    const { threadExamplesProject, deploymentDoc } = await import('./threadExamples');
+    const { threadExamplesProject } = await import('./threadExamples');
     const p = threadExamplesProject();
     const raw = JSON.parse(serializeProject(p));
     expect(raw.schemaVersion).toBe(11);   // the example project also has thread trees (format 11)
@@ -170,11 +124,6 @@ describe('the chat app deployment (generic kinds, icons, protocol and port)', ()
     expect((svg.match(/class="ak-icon"/g) || []).length).toBe(3);
     expect(svg).toContain('connects (TLS 1.3 · TCP 9099)');
     expect(svg).toContain('forwards (TCP 9099)');
-    const m = toMermaidFlow(deploymentDoc(), computeGeom(deploymentDoc()));
-    expect(m).toContain('Oracle_Security_List{{"Oracle Security List<br/>[node: firewall · ingress TCP 9099]"}}');
-    expect(m).toContain('Swing_client -->|"connects (TLS 1.3 · TCP 9099)"| Oracle_Security_List');
-    expect(m).toContain('subgraph G1["Oracle VM · Ubuntu 24.04"]');
-    expect(m).toMatch(/subgraph G2\["Docker network · yapper-net"\]\n\s+yapper_server/);
   });
 
   it('a software system and a queue have their own shapes; unknown icons from a file are dropped', () => {

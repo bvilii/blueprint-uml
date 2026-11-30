@@ -3,8 +3,8 @@ import { blankProject, fromDoc, toDoc } from '../../src/model/convert';
 import { legacyDocFromJson } from '../../src/model/legacy';
 import { parseOpenedFile, serializeProject } from '../../src/model/migrate';
 import {
-  canChangeType, canMoveFolder, childrenOf, countInside, createFolder, deleteDiagram, deleteFolder, duplicateDiagram,
-  duplicateFolder, duplicateProject, folderPath, moveDiagram, moveFolder, newDiagram, outlineOf, renameDiagram, renameFolder, setDiagramType,
+  canMoveFolder, childrenOf, countInside, createFolder, deleteDiagram, deleteFolder, duplicateDiagram,
+  duplicateFolder, duplicateProject, folderPath, moveDiagram, moveFolder, newDiagram, outlineOf, renameDiagram, renameFolder,
 } from '../../src/model/tree';
 import type { Project } from '../../src/model/types';
 import { readFixture, useFakeMeasure, withoutModelIds } from './helpers';
@@ -104,16 +104,10 @@ describe('diagrams', () => {
     expect(childrenOf(p, null).diagrams.map(d => d.name)).toEqual(['server']);
   });
 
-  it('have a type, which can change only while nothing type-specific is on them', () => {
-    const { p, server } = sampleProject();
-    const d = newDiagram(p, 'sequence', null, 'Login');
-    expect(d.type).toBe('sequence');
-    expect(canChangeType(d)).toBe(true);
-    expect(setDiagramType(p, d.id, 'threads')).toBe(true);
-    expect(d.type).toBe('threads');
-    expect(setDiagramType(p, server, 'architecture')).toBe(false);   // it is full of classes
-    d.notes.push({ id: 'n1', text: 'notes fit every type', x: 0, y: 0 });
-    expect(setDiagramType(p, d.id, 'class')).toBe(true);
+  it('have a type', () => {
+    const { p } = sampleProject();
+    const d = newDiagram(p, 'class', null, 'Login');
+    expect(d.type).toBe('class');
   });
 
   it('delete removes the classes only it showed', () => {

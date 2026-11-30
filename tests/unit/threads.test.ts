@@ -2,14 +2,13 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { toMermaidTree, toPlantUmlTree } from '../../src/export/text';
 import { fromDoc, toDoc } from '../../src/model/convert';
 import { parseOpenedFile, readProjectFile, serializeProject } from '../../src/model/migrate';
 import type { Project } from '../../src/model/types';
 import { useFakeMeasure } from './helpers';
-import { threadExamplesProject, threadTreeDocs } from './threadExamples';
+import { threadExamplesProject } from './threadExamples';
 
-/* The chat app example project, and the thread tree as Mermaid and PlantUML text. */
+/* The chat app example project. */
 
 useFakeMeasure();
 const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'threads', 'chat-app.blueprint.json');
@@ -55,33 +54,3 @@ describe('the chat app example', () => {
   });
 });
 
-describe('thread tree as text', () => {
-  const d = threadTreeDocs()[0];
-
-  it('Mermaid: a subgraph per frame and per thread, calls in order, a style per line', () => {
-    const m = toMermaidTree(d);
-    expect(m.split('\n')[0]).toBe('flowchart LR');
-    expect(m).toMatch(/subgraph \w+\["ClientHandler · Béla[^"]*"\]/);
-    expect((m.match(/^\s*subgraph /gm) || []).length).toBe(2 + 4);   // two frames, four threads
-    expect(m).toMatch(/==>\|"start[^"]*execute"\|/);
-    expect(m).toMatch(/-\.->\|"hand-off[^"]*queue"\|/);
-    expect(m).toMatch(/--x\|"stop[^"]*cancel\(true\)"\|/);
-    expect(m).toContain('~~~');
-    expect((m.match(/ ==>| -\.->| --x/g) || []).length).toBe(d.tree!.lines.length);
-  });
-
-  it('PlantUML: nested rectangles and one arrow per line', () => {
-    const u = toPlantUmlTree(d).split('\n');
-    expect(u[0]).toBe('@startuml');
-    expect(u[u.length - 1]).toBe('@enduml');
-    expect(u.filter(l => / (==>|\.\.>|-\[#C2371F\]->) /.test(l))).toHaveLength(d.tree!.lines.length);
-    expect(u.some(l => /rectangle "ClientHandler · Anna/.test(l))).toBe(true);
-  });
-
-  it('quotes cannot break out of a label', () => {
-    const x = threadTreeDocs()[0];
-    x.tree!.calls[0].method = 'say("hi"]) end';
-    expect(toMermaidTree(x)).not.toContain('"hi"');
-    expect(toPlantUmlTree(x)).not.toContain('"hi"');
-  });
-});
