@@ -7,8 +7,6 @@ import type { GroupColor, TreeCall, TreeLine } from '../model/types';
 export const OBJECT_PALETTE: GroupColor[] = ['blue', 'green', 'violet', 'amber', 'rose', 'teal', 'lemon'];
 
 export const isMain = (b: DocBranch): boolean => b.name.trim().toLowerCase() === 'main';
-/** a thread nobody in the diagram has to start: Main, the Swing EDT and pool threads */
-export const startsItself = (b: DocBranch): boolean => isMain(b) || b.kind === 'edt' || b.kind === 'pool';
 
 export interface TreeIndex {
   objects: Map<string, DocObject>;
@@ -185,37 +183,3 @@ export function orderLoops(t: DocTree, ix: TreeIndex = indexTree(t)): boolean {
   };
   return t.calls.some(c => visit(c.id));
 }
-
-export interface Warning { id: string; text: string; /** what to select: a call, branch, object or line id */ target: string }
-
-export function treeWarnings(t: DocTree, ix: TreeIndex = indexTree(t)): Warning[] {
-  const out: Warning[] = [];
-  const label = (b: DocBranch) => branchLabel(ix, b);
-  const starts = new Map<string, number>();
-  for (const l of t.lines) if (l.type === 'start') starts.set(l.to, (starts.get(l.to) || 0) + 1);
-  for (const b of t.branches) {
-    if (!b.end || (b.end === 'end' && !b.reason?.trim())) out.push({ id: 'end-' + b.id, target: b.id, text: `Who stops this thread? ${label(b)} has no end${b.end ? ' reason' : ''}.` });
-    if (!ix.startOf.has(b.id) && !startsItself(b)) out.push({ id: 'start-' + b.id, target: b.id, text: `Who starts ${label(b)}? Draw a start line to it.` });
-    if ((starts.get(b.id) || 0) > 1) out.push({ id: 'twice-' + b.id, target: b.id, text: `${label(b)} is started more than once. One branch is one thread.` });
-  }
-  for (const l of t.lines) {
-    const src = ix.calls.get(l.from);
-    if (l.type === 'stop') {
-      const b = ix.branches.get(l.to);
-      if (b && b.end !== 'end') out.push({ id: 'stop-' + l.id, target: l.id, text: `A stop line runs to ${label(b)}, which has no end bar. Give it an end.` });
-    }
-    if (l.type === 'start') {
-      const b = ix.branches.get(l.to);
-      if (b && (src?.branchId === b.id || ix.startOf.get(b.id) !== l)) out.push({ id: 'begin-' + l.id, target: l.id, text: `A start line does not run to the start of a new branch (${label(b)}).` });
-    }
-    if (l.type === 'handoff' && src && ix.calls.get(l.to)?.branchId === src.branchId) out.push({ id: 'same-' + l.id, target: l.id, text: 'A hand-off stays on its own branch. It should go to another thread.' });
-  }
-  for (const id of ix.framed) {
-    const o = ix.objects.get(id)!;
-    for (const b of t.branches) {
-      if (b.objectId === id && b.end === 'exit') out.push({ id: 'outlive-' + b.id, target: b.id, text: `${label(b)} runs until app exit, but it is inside ${objectLabel(o)}, which ends. Does it outlive its object?` });
-    }
-  }
-  return out;
-}
-

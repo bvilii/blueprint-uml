@@ -28,7 +28,7 @@ src/
   editor/             canvas interaction, inspector, menus, Java import dialog, projects and saving,
                       sidebar (projects / folders / diagrams), legend and diagram types, confirmation dialog
   java/               Java source reader and .zip reader; threads.ts finds thread hints, threadDraft.ts turns them into a draft diagram
-  export/             PNG/SVG (Mermaid/PlantUML text is not in the menu any more)
+  export/             PNG and SVG
   store/              browser storage and files
   styles/             design tokens and styles (unchanged from the single-file version), fonts
 scripts/add-csp.mjs     adds the Content-Security-Policy to the built file
@@ -71,7 +71,7 @@ Format 12: a branch may have `side: "above"`. That thread, with what it starts, 
 
 Sequence and state diagrams (format 4) were removed. When a file is read, diagrams of those types are left out, and links that pointed at them are dropped. Older copies of the app still open the files we write.
 
-Thread trees are laid out by `src/core/threadTreeLayout.ts`: lanes follow the start tree (Main first, each object's frame one block, frames nest), calls sit on a shared column grid, and lines run in their own tracks between lanes and columns. The layout is deterministic. `src/core/threadTreeCheck.ts` checks the result for overlaps (the unit tests require none on the examples), `src/core/threadTreeInfo.ts` answers questions about the tree (order, frames, warnings) and `src/core/renderTree.ts` draws it. `src/core/threadRoute.ts` holds the shared track and label helpers.
+Thread trees are laid out by `src/core/threadTreeLayout.ts`: lanes follow the start tree (Main first, each object's frame one block, frames nest), calls sit on a shared column grid, and lines run in their own tracks between lanes and columns. The layout is deterministic. `src/core/threadTreeCheck.ts` checks the result for overlaps (the unit tests require none on the examples), `src/core/threadTreeInfo.ts` answers questions about the tree (order, frames, colours) and `src/core/renderTree.ts` draws it. `src/core/threadRoute.ts` holds the shared track and label helpers.
 
 Format 6: architecture elements may have `icon` (one of the built-in names in `src/core/elementIcons.ts`) and the kinds `system` and `queue`; architecture relations may have `protocol` and `port`. Architecture diagrams are routed like thread diagrams (around boxes, labels placed without overlap).
 
