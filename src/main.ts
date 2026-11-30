@@ -48,7 +48,6 @@ initThreadEdit();
 Object.assign(treeHooks, { add: (k: string, at?: { x: number; y: number }) => dropTree(k, at), del: deleteTree });
 initLegend();
 session.treeHooks.applyType = applyType;
-session.treeHooks.projectOpened = () => { linking.syncDupBar(); };
 hooks.afterRender = () => { afterRender(); linking.syncDetails(); };
 initGuide();
 // Phase 5: links between diagrams, back and forward
@@ -56,12 +55,9 @@ Object.assign(hooks, { project: () => session.currentProject(), openLink: (did: 
 // linking: one element wherever it is shown
 Object.assign(hooks, {
   boxMenu: linking.boxMenu, gotoMenu: linking.gotoMenu,
-  nameCommitted: (id: string, before: string) => void linking.nameCommitted(id, before),
-  mergeDuplicate: (id: string) => void linking.mergeDuplicate(id),
+  linkButton: linking.linkButton,
 });
 linking.initLinking();
-// any change to the project (undo of a merge included) can add or end a duplicate name
-{ const tree = session.treeHooks.changed; session.treeHooks.changed = () => { tree(); linking.syncDupBar(); }; }
 document.getElementById('navBack')!.addEventListener('click', () => void session.goBack());
 document.getElementById('navFwd')!.addEventListener('click', () => void session.goForward());
 window.addEventListener('keydown', ev => {

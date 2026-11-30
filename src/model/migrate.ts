@@ -1,5 +1,6 @@
 import { blankDiagram } from './convert';
 import { sanitizeProject } from './sanitize';
+import { hasLinks, splitShared } from './links';
 import { legacyDocFromJson, looksLikeLegacyDiagram } from './legacy';
 import type { Doc } from '../core/doc';
 import { ARCH_RELATIONS, FILE_FORMAT, SCHEMA_VERSION, isArchKind, type Diagram, type Project, type ProjectFile } from './types';
@@ -24,6 +25,20 @@ export const MIGRATIONS: Record<number, (file: any) => any> = {
   },
   // 11 → 12 lets a thread sit above the thread that starts it; nothing in a version 11 file changes
   11: file => file,
+  // 12 → 13 lets a start line leave its box anywhere along it; nothing in a version 12 file changes
+  12: file => file,
+  // 13 → 14: boxes are independent unless the user links them; an element several diagrams shared
+  // is split (each other diagram gets a copy), and element packages are dropped
+  13: file => {
+    const p = file.project;
+    if (p && typeof p === 'object') {
+      splitShared(p);
+      for (const e of Array.isArray(p.elements) ? p.elements : []) if (e && typeof e === 'object') delete e.package;
+    }
+    return file;
+  },
+  // 14 → 15 lets a thread object be a free frame placed by hand; nothing in a version 14 file changes
+  14: file => file,
   // 1 → 2 adds architecture elements and arrows; nothing in a version 1 file changes
   1: file => file,
   // 2 → 3 adds thread types, lanes and thread arrows; diagrams get an empty list of arrows
@@ -101,8 +116,11 @@ export function neededSchemaVersion(p: Project): number {
   const links7 = p.diagrams.some(d => d.notes.some(x => x.linkTo));
   const v9 = p.diagrams.some(d => d.summary || d.startHere || d.scenarios?.length);
   const placed = new Set(p.diagrams.flatMap(d => d.nodes.map(n => n.elementId)));
-  const v10 = p.elements.some(e => e.package || !placed.has(e.id)) || p.relations.some(r => !p.diagrams.some(d => d.edges.some(e => e.relationId === r.id)));
+  const v10 = p.elements.some(e => !placed.has(e.id)) || p.relations.some(r => !p.diagrams.some(d => d.edges.some(e => e.relationId === r.id)));
   // thread types and thread diagrams changed shape in 11
+  if (p.diagrams.some(d => d.tree?.objects.some(o => o.box))) return 15;
+  if (hasLinks(p)) return 14;
+  if (p.diagrams.some(d => d.tree?.lines.some(l => l.type === 'start' && l.fromAt != null))) return 13;
   if (p.diagrams.some(d => d.tree && (d.tree.branches.some(b => b.side === 'above') || d.tree.lines.some(l => l.fromSide || l.toSide || l.fromAt != null || l.toAt != null)))) return 12;
   if (p.threads.length || p.diagrams.some(d => d.type === 'threads' || d.tree)) return 11;
   return v10 ? 10 : v9 ? 9 : links7 ? 7 : arch6 ? 6 : arch ? 2 : 1;

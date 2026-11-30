@@ -75,11 +75,12 @@ export function checkTreeGeom(g: TreeGeom): GeomIssue[] {
     if (merged(a, b)) out.push({ kind: 'line-line', text: 'Two lines run on top of each other.', ids: [a.owner, b.owner] });
   }
   // frames: nested or apart; each box fully in or fully out; their own lanes' boxes inside
-  for (let i = 0; i < g.frames.length; i++) for (let j = i + 1; j < g.frames.length; j++) {
-    const a = g.frames[i], b = g.frames[j];
+  const laid = g.frames.filter(f => !f.free);
+  for (let i = 0; i < laid.length; i++) for (let j = i + 1; j < laid.length; j++) {
+    const a = laid[i], b = laid[j];
     if (rectsOverlap(a, b, 0) && !inside(a, b) && !inside(b, a)) out.push({ kind: 'frame', text: 'Two lifetime frames cross.', ids: [a.objectId, b.objectId] });
   }
-  for (const f of g.frames) for (const b of boxes) {
+  for (const f of laid) for (const b of boxes) {
     const own = f.lanes.includes(b.branchId);
     if (own && !inside(b, f)) out.push({ kind: 'frame', text: `Box ${b.method} sticks out of its frame.`, ids: [f.objectId, b.id] });
     if (!own && rectsOverlap(b, f, 0) && !inside(f, b)) out.push({ kind: 'frame', text: `Box ${b.method} overlaps a frame it is not in.`, ids: [f.objectId, b.id] });

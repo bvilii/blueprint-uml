@@ -1,5 +1,5 @@
 import type { DocBranch, DocObject, DocTree } from '../core/doc';
-import { branchLabel, indexTree, objectColors, objectLabel, orderLoops } from '../core/threadTreeInfo';
+import { branchLabel, freeStarter, indexTree, objectColors, orderLoops } from '../core/threadTreeInfo';
 import { FOLD_CALL } from '../core/threadTreeLayout';
 import { treeGeom } from '../core/render';
 import { GCOLORS, esc, safeColor } from '../core/vocab';
@@ -59,7 +59,9 @@ function newObject(): DocObject {
 export function addBranch(from?: string, above = false): void {
   const t = tree();
   pushUndo();
-  const src = t.calls.find(c => c.id === (from ?? [...sel()].find(id => t.calls.some(c => c.id === id))));
+  const pick = from ?? [...sel()].find(id => t.calls.some(c => c.id === id));
+  // one box starts one thread: a second start gets its own copy of the box
+  const src = pick ? freeStarter(t, pick, uid) : null;
   const objectId = src?.objectId || t.objects[0]?.id || newObject().id;
   const b: DocBranch = { id: uid(), threadId: '', name: nextName(t.branches.length ? 'Thread' : 'Main', t.branches.map(x => x.name)), kind: 'platform', color: GCOLORS[t.branches.length % GCOLORS.length] as GroupColor, objectId: null, end: null, reason: '' };
   if (src && above) b.side = 'above';
@@ -69,19 +71,30 @@ export function addBranch(from?: string, above = false): void {
   changed(); select([b.id]); reveal(t.calls[t.calls.length - 1].id);
   focusFirst();
 }
-/** a new object with a thread running inside it, so its dashed frame shows. With a box selected, that
-    box creates the object and starts the thread ("acceptLoop() → new ClientHandler → run()"). */
-export function addObject(from?: string): void {
+/** a new object: a free frame, placed where it was dropped (or under the picture), that the user moves
+    and sizes to sit behind the threads it stands for. It starts no thread. */
+export function addObject(at?: { x: number; y: number }): void {
   const t = tree();
   pushUndo();
   const o = newObject();
-  const src = t.calls.find(c => c.id === (from ?? [...sel()].find(id => t.calls.some(x => x.id === id))));
-  const b: DocBranch = { id: uid(), threadId: '', name: nextName('Thread', t.branches.map(x => x.name)), kind: 'platform', color: GCOLORS[t.branches.length % GCOLORS.length] as GroupColor, objectId: o.id, end: null, reason: '' };
-  t.branches.push(b);
-  const c: TreeCall = { id: uid(), branchId: b.id, objectId: o.id, method: 'run()' };
-  t.calls.push(c);
-  if (src) { t.lines.push({ id: uid(), type: 'start', from: src.id, to: b.id, how: 'start()' }); o.bornAt = src.id; }
-  changed(); select([o.id]); reveal(c.id); focusFirst();
+  const W = 320, H = 160;
+  let x: number, y: number;
+  if (at) { const p = toWorld(at.x, at.y); x = p[0] - 40; y = p[1] - 12; }
+  else { const g = treeGeom(t); x = TL_PAD; y = t.branches.length || t.objects.some(q => q.box) ? g.height : TL_PAD; }
+  o.box = { x: Math.round(x / 10) * 10, y: Math.round(y / 10) * 10, w: W, h: H };
+  changed(); select([o.id]); revealFrame(o.id); focusFirst();
+}
+const TL_PAD = 30;
+/** pans so that a new frame's header is on the screen */
+function revealFrame(id: string): void {
+  renderNow();
+  const el = refs.world.querySelector(`[data-tframe="${CSS.escape(id)}"] .tt-hit`);
+  if (!el) return;
+  const r = refs.svg.getBoundingClientRect(), b = el.getBoundingClientRect(), pad = 40;
+  let dx = 0, dy = 0;
+  if (b.bottom > r.bottom - pad) dy = r.bottom - pad - b.bottom - 140; if (b.top + dy < r.top + pad) dy = r.top + pad - b.top;
+  if (b.left < r.left + pad) dx = r.left + pad - b.left;
+  if (dx || dy) { S.view.x += dx; S.view.y += dy; applyView(); hooks.persistView(); }
 }
 /** puts a call on its branch, after `after` (or at the end of the branch) */
 function insertAfter(c: TreeCall, after: string | null): void {
@@ -138,10 +151,10 @@ export function dropTree(kind: string, at?: { x: number; y: number }): void {
     else addBranch();
     return;
   }
-  // a thread or object dropped on a thread starts from the box there
+  if (kind === 'tobject') { addObject(at); return; }
+  // a thread dropped on a thread starts from the box there
   const from = d?.call ?? undefined;
-  if (kind === 'tobject') addObject(at ? from ?? '' : undefined);
-  else if (kind === 'thread' || kind === 'lane') addBranch(at ? from ?? '' : undefined);
+  if (kind === 'thread' || kind === 'lane') addBranch(at ? from ?? '' : undefined);
 }
 function addCallAt(branchId: string, near: string | null, before: boolean): void {
   const t = tree(), ref = t.calls.find(x => x.id === near);
@@ -157,7 +170,16 @@ export function deleteTree(): void {
   pushUndo();
   const t = tree(), gone = new Set(sel());
   for (const o of t.objects) if (gone.has(o.id)) for (const c of t.calls) if (c.objectId === o.id) gone.add(c.id);
-  for (const b of t.branches) if (gone.has(b.id)) for (const c of t.calls) if (c.branchId === b.id) gone.add(c.id);
+  // a deleted call takes the threads it starts with it, and what those start in turn
+  for (let n = -1; n !== gone.size;) {
+    n = gone.size;
+    for (const l of t.lines) if (l.type === 'start' && gone.has(l.from)) gone.add(l.to);
+    for (const b of t.branches) if (gone.has(b.id)) for (const c of t.calls) if (c.branchId === b.id) gone.add(c.id);
+  }
+  // objects that only the deleted threads used go too
+  const had = new Set([...t.calls.filter(c => gone.has(c.id)).map(c => c.objectId), ...t.branches.filter(b => gone.has(b.id)).map(b => b.objectId)]);
+  const keeps = new Set([...t.calls.filter(c => !gone.has(c.id)).map(c => c.objectId), ...t.branches.filter(b => !gone.has(b.id)).map(b => b.objectId)]);
+  for (const o of t.objects) if (had.has(o.id) && !keeps.has(o.id)) gone.add(o.id);
   t.objects = t.objects.filter(o => !gone.has(o.id));
   t.branches = t.branches.filter(b => !gone.has(b.id));
   for (const b of t.branches) if (b.objectId && gone.has(b.objectId)) b.objectId = null;
@@ -201,7 +223,7 @@ function finishPick(target: { call?: string; branch?: string }): void {
 /** dragging a box (left and right along its line) or a thread's label or line; either one, pulled over or
     under the thread that starts it, moves the thread to that side */
 let drag: { id: string; branch: string; start: [number, number]; dx0: number; moved: boolean; undo: boolean; warned?: boolean } | null = null;
-/** dragging one end of a selected hand-off or stop line to a side of its box */
+/** dragging one end of a selected start, hand-off or stop line to a side of its box */
 let endDrag: { line: string; which: 'from' | 'to'; undo: boolean } | null = null;
 /** the end follows the pointer along the sides of its box it may use, like an arrow end in a class diagram */
 function moveEnd(ev: PointerEvent): void {
@@ -211,7 +233,13 @@ function moveEnd(ev: PointerEvent): void {
   const x = ev.clientX, y = ev.clientY;
   const along = (v: number, a: number, len: number) => Math.round(Math.min(0.92, Math.max(0.08, (v - a) / len)) * 100) / 100;
   let side: string, at: number;
-  if (e.which === 'from') {
+  if (l.type === 'start') {
+    // a start line leaves the bottom (or top) of its box, anywhere along it
+    const at = along(x, r.left, r.width);
+    if (at === l.fromAt) return;
+    if (!e.undo) { pushUndo(); e.undo = true; }
+    l.fromAt = at;
+  } else if (e.which === 'from') {
     // it leaves the side that faces its target (top or bottom), or the right side
     const tr = l.type === 'handoff' ? box(l.to) : refs.svg.querySelector(`[data-tbranch="${CSS.escape(l.to)}"]`)?.getBoundingClientRect();
     const down = !!tr && tr.top + tr.height / 2 > r.top + r.height / 2;
@@ -249,6 +277,11 @@ function sideAt(branchId: string, clientY: number, before: () => void): boolean 
   return true;
 }
 /** the dragged call swaps places with a box of its thread when the pointer is over that box */
+/** where a box stands now, as a move from its column (a box pushed right by a hand-off starts from there) */
+function startDx(id: string): number {
+  const gb = treeGeom(tree()).boxes.find(b => b.id === id);
+  return gb ? Math.round(gb.x - gb.gx) : 0;
+}
 function swapOver(c: TreeCall, clientX: number): boolean {
   const t = tree();
   for (const o of t.calls) {
@@ -329,6 +362,24 @@ function setFold(objectId: string, on: boolean): void {
   pushUndo(); o.collapsed = on || undefined; if (!on) delete o.collapsed; changed(); select([objectId]);
 }
 
+/* ---------- free frames ---------- */
+const FRAME_MIN_W = 120, FRAME_MIN_H = 60;
+let fdrag: { id: string; corner: string; start: [number, number]; box0: { x: number; y: number; w: number; h: number }; undo: boolean } | null = null;
+/** moves a free frame, or (from a corner) sizes it; on a 10 px grid unless Alt is held */
+function moveFrame(ev: PointerEvent): void {
+  const f = fdrag!, o = tree().objects.find(x => x.id === f.id);
+  if (!o?.box) { fdrag = null; return; }
+  const p = toWorld(ev.clientX, ev.clientY), dx = p[0] - f.start[0], dy = p[1] - f.start[1];
+  if (!f.undo) { if (Math.hypot(dx, dy) * S.view.k < 3) return; pushUndo(); f.undo = true; }
+  const r = (v: number) => (ev.altKey ? Math.round(v) : Math.round(v / 10) * 10), b = f.box0;
+  if (!f.corner) { o.box = { ...b, x: r(b.x + dx), y: r(b.y + dy) }; render(); return; }
+  let x1 = b.x, y1 = b.y, x2 = b.x + b.w, y2 = b.y + b.h;
+  if (f.corner.includes('w')) x1 = Math.min(r(x1 + dx), x2 - FRAME_MIN_W); else x2 = Math.max(r(x2 + dx), x1 + FRAME_MIN_W);
+  if (f.corner.includes('n')) y1 = Math.min(r(y1 + dy), y2 - FRAME_MIN_H); else y2 = Math.max(r(y2 + dy), y1 + FRAME_MIN_H);
+  o.box = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+  render();
+}
+
 export function initThreadEdit(): void {
   const svg = refs.svg;
   svg.addEventListener('pointerdown', ev => {
@@ -360,6 +411,17 @@ export function initThreadEdit(): void {
       svg.classList.add('tt-linking');
       return;
     }
+    // a free frame: its corners size it, anywhere else on it moves it
+    const grip = (ev.target as Element).closest<SVGElement>('[data-tfgrip]');
+    const freeId = grip?.dataset.tfgrip || el?.dataset.tframe;
+    const fo = freeId ? tree().objects.find(o => o.id === freeId && o.box) : null;
+    if (fo?.box) {
+      ev.stopImmediatePropagation(); ev.preventDefault();
+      if (!(sel().size === 1 && sel().has(fo.id))) select([fo.id]);
+      svg.setPointerCapture?.(ev.pointerId);
+      fdrag = { id: fo.id, corner: grip?.dataset.corner || '', start: toWorld(ev.clientX, ev.clientY), box0: { ...fo.box }, undo: false };
+      return;
+    }
     if (!el) { if (sel().size) { sel().clear(); render(); hooks.buildInspector(); } return; }
     ev.stopImmediatePropagation(); ev.preventDefault();
     const id = el.dataset.tcall ? idOf(el.dataset.tcall) : el.dataset.tline || el.dataset.tbranch || el.dataset.tframe!;
@@ -368,11 +430,12 @@ export function initThreadEdit(): void {
     const branch = c ? c.branchId : el.dataset.tbranch;
     if (branch && (c || tree().branches.some(b => b.id === branch))) {
       svg.setPointerCapture?.(ev.pointerId);
-      drag = { id: c ? c.id : '', branch, start: toWorld(ev.clientX, ev.clientY), dx0: c ? c.dx || 0 : 0, moved: false, undo: false };
+      drag = { id: c ? c.id : '', branch, start: toWorld(ev.clientX, ev.clientY), dx0: c ? startDx(c.id) : 0, moved: false, undo: false };
     }
   }, true);
   svg.addEventListener('pointermove', ev => {
     if (endDrag) { moveEnd(ev); return; }
+    if (fdrag) { moveFrame(ev); return; }
     if (link) {
       const p = toWorld(ev.clientX, ev.clientY), s0 = link.start;
       const aim = linkAim(ev, link);
@@ -399,9 +462,9 @@ export function initThreadEdit(): void {
     }
     if (sideAt(drag.branch, ev.clientY, once) || c) render();
   });
-  const end = (ev: PointerEvent) => { if (endDrag) { finishEnd(); return; } if (link) { finishLink(ev); return; } if (drag?.undo) { changed(); hooks.buildInspector(); } drag = null; };
+  const end = (ev: PointerEvent) => { if (fdrag) { if (fdrag.undo) { changed(); hooks.buildInspector(); } fdrag = null; return; } if (endDrag) { finishEnd(); return; } if (link) { finishLink(ev); return; } if (drag?.undo) { changed(); hooks.buildInspector(); } drag = null; };
   svg.addEventListener('pointerup', end, true);
-  svg.addEventListener('pointercancel', () => { drag = null; if (endDrag) { if (endDrag.undo) changed(); endDrag = null; } if (link) { endLink(link); link = null; } }, true);
+  svg.addEventListener('pointercancel', () => { drag = null; if (fdrag?.undo) changed(); fdrag = null; if (endDrag) { if (endDrag.undo) changed(); endDrag = null; } if (link) { endLink(link); link = null; } }, true);
   svg.addEventListener('contextmenu', ev => {
     if (!isTree()) return;
     const el = (ev.target as Element).closest<HTMLElement>('[data-tcall]'); if (!el) return;
@@ -436,8 +499,6 @@ function callLabel(t: DocTree, id: string): string {
 }
 const callOptions = (t: DocTree, cur: string | null | undefined, none?: string) =>
   (none ? `<option value="">${none}</option>` : '') + t.calls.map(c => `<option value="${esc(c.id)}"${c.id === cur ? ' selected' : ''}>${esc(callLabel(t, c.id))}</option>`).join('');
-const objectOptions = (t: DocTree, cur: string | null | undefined, none?: string) =>
-  (none ? `<option value="">${none}</option>` : '') + t.objects.map(o => `<option value="${esc(o.id)}"${o.id === cur ? ' selected' : ''}>${esc(objectLabel(o) || 'object')}</option>`).join('');
 const branchOptions = (t: DocTree, cur: string | null | undefined) => {
   const ix = indexTree(t);
   return t.branches.map(b => `<option value="${esc(b.id)}"${b.id === cur ? ' selected' : ''}>${esc(branchLabel(ix, b))}</option>`).join('');
@@ -476,15 +537,22 @@ export function treeInspector(): void {
   if (c) {
     el.innerHTML = `${head('call', `var(--gt-${safeColor(colors.get(c.objectId) || 'gray')})`)}
       <label class="fld"><span>Method</span><input class="in" id="tMethod" spellcheck="false" placeholder="readLoop()" value="${esc(c.method)}"></label>
-      <label class="fld"><span>On object</span><select class="in" id="tObj">${objectOptions(t, c.objectId)}<option value="+">New object…</option></select></label>
+      <label class="fld"><span>Class</span><input class="in" id="tObj" spellcheck="false" placeholder="ClientHandler" value="${esc(ix.objects.get(c.objectId)?.cls || '')}"></label>
       ${del}`;
     bind('#tMethod', v => { c.method = v; });
-    $<HTMLSelectElement>('#tObj').onchange = ev => {
-      const v = (ev.target as HTMLSelectElement).value;
-      if (v !== '+') { edit(() => { c.objectId = v; }); return; }
-      // a new object: name it next
-      pushUndo(); const n = newObject(); c.objectId = n.id; changed(); select([n.id]); focusFirst();
-    };
+    // typing a class puts the call on that class's object; a new class makes a new object
+    $<HTMLInputElement>('#tObj').addEventListener('change', ev => {
+      const v = (ev.target as HTMLInputElement).value.trim(), cur = ix.objects.get(c.objectId);
+      if (!v || v === cur?.cls) return;
+      const same = t.objects.find(x => x.cls === v);
+      edit(() => {
+        if (same) { c.objectId = same.id; return; }
+        // an object only this call uses is renamed rather than left behind (a linked class box takes the new name too)
+        const alone = cur && !t.calls.some(x => x !== c && x.objectId === cur.id) && !t.branches.some(x => x.objectId === cur.id);
+        if (alone) { cur!.cls = v; return; }
+        const n = newObject(); n.cls = v; c.objectId = n.id;
+      });
+    });
     startHereField(c.id);
   } else if (b) {
     const start = ix.startOf.get(b.id);
@@ -506,18 +574,18 @@ export function treeInspector(): void {
     onSwatch('#tColor', v => edit(() => { for (const x of same()) x.color = v as GroupColor; }));
   } else if (o) {
     el.innerHTML = `${head('object', `var(--gt-${safeColor(colors.get(o.id) || 'gray')})`)}
-      <label class="fld"><span>Class</span><input class="in" id="tCls" spellcheck="false" list="tEls" value="${esc(o.cls)}"></label><datalist id="tEls">${[...new Set(hooks.elements().map(e => e.name))].sort().map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+      <label class="fld"><span>Class</span><input class="in" id="tCls" spellcheck="false" value="${esc(o.cls)}"></label>
       <div class="two"><label class="fld"><span>Instance<em>optional</em></span><input class="in" id="tInst" spellcheck="false" placeholder="Béla" value="${esc(o.name)}"></label>
       <label class="fld"><span>How many<em>optional</em></span><input class="in" id="tCount" spellcheck="false" placeholder="1 per client" value="${esc(o.count || '')}"></label></div>
-      <label class="fld"><span>Born in<em>where "new" runs</em></span><select class="in" id="tBorn">${callOptions(t, o.bornAt, 'not shown')}</select></label>
+      ${o.box ? '' : `<label class="fld"><span>Born in<em>where "new" runs</em></span><select class="in" id="tBorn">${callOptions(t, o.bornAt, 'not shown')}</select></label>`}
       <div class="fld"><span>Color</span>${swatches('tColor', o.color || null, true)}</div>
+      ${o.box ? '<p class="muted">Drag the frame to move it, its corners to size it.</p>' : ''}
       ${del}`;
-    const cls = $<HTMLInputElement>('#tCls');
     bind('#tCls', v => { o.cls = v; });
-    cls.addEventListener('change', () => { const hit2 = hooks.elements().find(e => e.name === cls.value.trim()); if (hit2) { o.elementId = hit2.id; o.cls = hit2.name; changed(); } });
     bind('#tInst', v => { o.name = v; });
     bind('#tCount', v => { o.count = v; });
-    $<HTMLSelectElement>('#tBorn').onchange = ev => edit(() => { o.bornAt = (ev.target as HTMLSelectElement).value || null; });
+    const born = $<HTMLSelectElement>('#tBorn');
+    if (born) born.onchange = ev => edit(() => { o.bornAt = (ev.target as HTMLSelectElement).value || null; });
     onSwatch('#tColor', v => edit(() => { o.color = (v || null) as GroupColor | null; }));
   } else if (l) {
     el.innerHTML = `${head(LINE_NAME[l.type] + ' line', l.type === 'stop' ? 'var(--danger, #c0392b)' : 'var(--ink)')}
@@ -526,7 +594,12 @@ export function treeInspector(): void {
       <label class="fld"><span>To</span><select class="in" id="tTo">${l.type === 'handoff' ? callOptions(t, l.to) : branchOptions(t, l.to)}</select></label>
       ${del}`;
     bind('#tHow', v => { l.how = v; });
-    $<HTMLSelectElement>('#tFrom').onchange = ev => edit(() => { l.from = (ev.target as HTMLSelectElement).value; });
+    $<HTMLSelectElement>('#tFrom').onchange = ev => edit(() => {
+      const v = (ev.target as HTMLSelectElement).value;
+      // a box that already starts a thread gets a copy for this one
+      l.from = l.type === 'start' ? freeStarter(t, v, uid, l.id)?.id || v : v;
+      if (l.type === 'start') delete l.fromAt;
+    });
     $<HTMLSelectElement>('#tTo').onchange = ev => edit(() => { l.to = (ev.target as HTMLSelectElement).value; });
   } else { sel().clear(); treeInspector(); return; }
   done();

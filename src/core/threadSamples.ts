@@ -8,14 +8,15 @@ const branch = (id: string, name: string, kind: DocBranch['kind'], more: Partial
 const call = (id: string, branchId: string, objectId: string, method: string, more: Partial<TreeCall> = {}): TreeCall => ({ id, branchId, objectId, method, ...more });
 const line = (id: string, type: TreeLine['type'], from: string, to: string, how: string): TreeLine => ({ id, type, from, to, how });
 
-/** Chat server: Main accepts clients; each client gets a ClientHandler with a reader and a writer thread. */
+/** Chat server: Main accepts clients; each client gets a ClientHandler with a reader and a writer thread.
+    One box starts one thread, so each accepted client has its own acceptLoop() box. */
 export function chatServerTree(): DocTree {
   return {
     objects: [
       obj('o-sc', 'ServerController'),
       obj('o-bela', 'ClientHandler', 'Béla', { count: '1 per client', bornAt: 'c-acc' }),
       obj('o-sw', 'SocketWriter', '', { helper: true }),
-      obj('o-anna', 'ClientHandler', 'Anna', { count: '1 per client', bornAt: 'c-acc' }),
+      obj('o-anna', 'ClientHandler', 'Anna', { count: '1 per client', bornAt: 'c-acc2' }),
       obj('o-mc', 'MessageController', '', { helper: true }),
       obj('o-cs', 'ChatService', '', { helper: true }),
     ],
@@ -28,6 +29,7 @@ export function chatServerTree(): DocTree {
     calls: [
       call('c-start', 'b-main', 'o-sc', 'start()'),
       call('c-acc', 'b-main', 'o-sc', 'acceptLoop()'),
+      call('c-acc2', 'b-main', 'o-sc', 'acceptLoop()'),
       call('c-run', 'b-rb', 'o-bela', 'run()'),
       call('c-rl', 'b-rb', 'o-bela', 'readLoop()'),
       call('c-rdisc', 'b-rb', 'o-bela', 'disconnect()', { guard: ['AtomicBoolean'] }),
@@ -41,7 +43,7 @@ export function chatServerTree(): DocTree {
     lines: [
       line('l-rb', 'start', 'c-acc', 'b-rb', 'execute'),
       line('l-wb', 'start', 'c-run', 'b-wb', 'submit'),
-      line('l-ra', 'start', 'c-acc', 'b-ra', 'execute'),
+      line('l-ra', 'start', 'c-acc2', 'b-ra', 'execute'),
       line('l-stop', 'stop', 'c-rdisc', 'b-wb', 'cancel(true)'),
       line('l-q', 'handoff', 'c-send', 'c-take', 'queue'),
     ],

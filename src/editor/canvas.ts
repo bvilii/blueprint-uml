@@ -5,7 +5,6 @@ import { uid } from '../model/ids';
 import { EDGE_TYPES_FOR, GCOLORS, NODE_KINDS_FOR, clamp } from '../core/vocab';
 import { isArchKind } from '../model/types';
 import { elementUsage, leadsElsewhere, linkCounts, relationsWith } from '../model/usage';
-import { freshDefaultName, nameKey, uniqueName } from '../model/merge';
 import { $, S, doc, refs, nodeById, edgeById, groupById, clearSel, toast } from './state';
 import type { EdgeType } from '../core/doc';
 import type { RGroup, REdge } from '../core/doc';
@@ -32,11 +31,10 @@ export const hooks = {
   /** project-level undo: the whole project (after a commit) and putting one back */
   projectSnap: (): string => '',
   restoreProject: (_s: string): void => {},
-  /** linking: a box's menu (right-click or ⋯), its go-to list, a committed rename, merging a duplicate */
+  /** linking: a box's menu (right-click or ⋯), its go-to list, and the Link button */
   boxMenu: (_nodeId: string, _at: HTMLElement | { x: number; y: number }): void => {},
   gotoMenu: (_nodeId: string, _at: HTMLElement | { x: number; y: number }): void => {},
-  nameCommitted: (_nodeId: string, _before: string): void => {},
-  mergeDuplicate: (_nodeId: string): void => {},
+  linkButton: (_nodeId: string, _at: HTMLElement): void => {},
 };
 
 /**
@@ -74,24 +72,20 @@ export function renderNow(): void {
   ($('#undoBtn') as HTMLButtonElement).disabled = !S.undo.length;
   ($('#redoBtn') as HTMLButtonElement).disabled = !S.redo.length;
 }
-/* ---------- linking marks (go-to pill, ⧉, duplicate name) ---------- */
+/* ---------- linking marks (go-to pill, ⧉) ---------- */
 let linkSig = '';
-const sigOf = (m: Map<string, BoxLinks>) => [...m].map(([id, l]) => id + ':' + l.text + (l.shared ? 's' : '') + (l.dup ? 'd' : '')).join('|');
+const sigOf = (m: Map<string, BoxLinks>) => [...m].map(([id, l]) => id + ':' + l.text + (l.shared ? 's' : '')).join('|');
 /** per class or architecture box: where else its element is, from the project as last written */
 export function boxLinks(): Map<string, BoxLinks> {
   const d = doc(), p = hooks.project(), out = new Map<string, BoxLinks>();
   if (!p || (d.type !== 'class' && d.type !== 'architecture')) return out;
-  const keys = new Map<string, Set<string>>();
-  for (const n of d.nodes) if (n.elementId && n.name?.trim()) { const k = nameKey({ kind: n.kind, name: n.name, package: n.package }); keys.set(k, (keys.get(k) || new Set()).add(n.elementId)); }
-  for (const e of p.elements) { if (!e.name.trim() || d.nodes.some(n => n.elementId === e.id)) continue; const k = nameKey(e); if (keys.has(k)) keys.get(k)!.add(e.id); }
   for (const n of d.nodes) {
     if (!n.elementId || n.kind === 'note') continue;
     const c = linkCounts(p, n.elementId, d.id);
     const shared = elementUsage(p, n.elementId).some(u => u.diagramId !== d.id);
-    const dup = !!n.name?.trim() && (keys.get(nameKey({ kind: n.kind, name: n.name, package: n.package }))?.size || 0) > 1;
     // the pill shows only where it leads somewhere else: a diagram where every neighbour is already in view looks as before
     const text = leadsElsewhere(p, n.elementId, d.id) ? c.text : '';
-    if (text || shared || dup) out.set(n.id, { text, shared, dup });
+    if (text || shared) out.set(n.id, { text, shared });
   }
   return out;
 }
@@ -167,10 +161,11 @@ export function fitView(): void {
 }
 
 /* ---------- editing ops ---------- */
-/** a new box's default name, numbered so that it is a new element and not another view of one (NewClass2…) */
-function newName(base: string, kind: string): string {
-  const p = hooks.project();
-  return p ? freshDefaultName(p, base, kind, doc().nodes.filter(o => o.name).map(o => o.name!)) : base;
+/** a new box's default name, numbered so that two new boxes on a diagram are told apart (NewClass2…) */
+function newName(base: string, _kind: string): string {
+  const used = new Set(doc().nodes.map(o => (o.name || '').trim()));
+  if (!used.has(base)) return base;
+  for (let i = 2; ; i++) if (!used.has(base + i)) return base + i;
 }
 export function addNode(kind: RNode['kind'], at?: [number, number]): RNode | null {
   if (doc().type === 'threads') { treeHooks.add(kind as string); return null; }
@@ -222,7 +217,6 @@ export function placeElement(elementId: string): void {
   const n: RNode = isArchKind(e.kind)
     ? { id: uid(), kind: e.kind, name: e.name, tech: e.tech || '', description: e.description || '', ...(e.icon ? { icon: e.icon } : {}), x: 0, y: 0, elementId }
     : { id: uid(), kind: e.kind, name: e.name, attrs: [...e.attrs], methods: [...e.methods], x: 0, y: 0, elementId };
-  if (e.package) n.package = e.package;
   const g = nodeGeom(n);
   [n.x, n.y] = freeSpot(g.w, g.h, c[0] - g.w / 2, c[1] - g.h / 2);
   const here = new Map(d.nodes.filter(o => o.elementId).map(o => [o.elementId!, o.id]));
@@ -297,19 +291,9 @@ export function paste(): void {
   }
   pushUndo(); S.pasteN++;
   clearSel();
-  // pasted into another diagram, a box shows the same element (a second view of it);
-  // pasted where that element is already shown, it becomes a copy with an element (and relations) of its own
-  const usedEl = new Set(doc().nodes.map(n => n.elementId).filter(Boolean)), usedRel = new Set(doc().edges.map(e => e.relationId).filter(Boolean));
-  const fresh = new Set<string>();
-  const pr = hooks.project(), taken = doc().nodes.map(x => x.name || '').filter(Boolean);
-  o.nodes.forEach((n: RNode) => {
-    if (n.elementId && usedEl.has(n.elementId)) {
-      delete n.elementId; fresh.add(n.id);
-      // a copy is a new element: it gets a name of its own (Circle → Circle2), so it is never the same class by name
-      if (pr && n.name) { n.name = uniqueName(pr, n.name, n.kind, n.package, taken); taken.push(n.name); }
-    }
-  });
-  o.edges.forEach((e: REdge) => { if (e.relationId && (usedRel.has(e.relationId) || fresh.has(e.from) || fresh.has(e.to))) delete e.relationId; });
+  // a pasted box is a copy: an element (and relations) of its own, linked to nothing
+  o.nodes.forEach((n: RNode) => { delete n.elementId; });
+  o.edges.forEach((e: REdge) => { delete e.relationId; });
   o.nodes.forEach((n: RNode) => { map[n.id] = uid(); n.id = map[n.id]; n.x += 30 * S.pasteN; n.y += 30 * S.pasteN; doc().nodes.push(n); S.selN.add(n.id); });
   o.edges.filter((e: any) => map[e.from] && map[e.to]).forEach((e: any) => { e.id = uid(); e.from = map[e.from]; e.to = map[e.to]; doc().edges.push(e); });
   changed(); hooks.buildInspector();

@@ -77,7 +77,6 @@ export function sanitizeProject(p: Project): Project {
     project.elements.push({
       id: els.define(e.id), kind: safeElementKind(e.kind), name: str(e.name), attrs: strList(e.attrs), methods: strList(e.methods),
       ...(e.tech != null ? { tech: str(e.tech) } : {}), ...(e.icon != null ? { icon: (ARCH_ICON_NAMES as string[]).includes(e.icon) ? e.icon : null } : {}), ...(e.description != null ? { description: str(e.description) } : {}),
-      ...(e.package != null && str(e.package).trim() ? { package: str(e.package).trim().slice(0, 200) } : {}),
     });
   }
   for (const r of p.relations as any[]) {
@@ -156,6 +155,11 @@ const short = (v: unknown, max: number) => str(v).slice(0, max);
  * A thread tree (format 11). Objects need a class, branches a thread type, calls a branch and an
  * object; a line needs both its ends: a start or stop ends at a branch, a hand-off at a call.
  */
+/** a free frame's rectangle: finite, not tiny, not absurd */
+function freeBox(b: any): { x: number; y: number; w: number; h: number } {
+  const n = (v: unknown, lo: number, hi: number, d: number) => { const x = Number(v); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d; };
+  return { x: n(b.x, -1e5, 1e5, 0), y: n(b.y, -1e5, 1e5, 0), w: n(b.w, 60, 1e5, 300), h: n(b.h, 40, 1e5, 160) };
+}
 function sanitizeTree(raw: any, ids: IdMap, els: IdMap, thr: IdMap): ThreadTree | null {
   if (!raw || typeof raw !== 'object') return null;
   const list = (x: unknown): any[] => (Array.isArray(x) ? x : []).filter(v => v && typeof v === 'object').slice(0, 5000);
@@ -169,6 +173,7 @@ function sanitizeTree(raw: any, ids: IdMap, els: IdMap, thr: IdMap): ThreadTree 
     ...(o.color != null && o.color !== '' ? { color: safeGroupColor(o.color) } : {}),
     ...(o.helper === true ? { helper: true } : {}),
     ...(o.collapsed === true ? { collapsed: true } : {}),
+    ...(o.box && typeof o.box === 'object' ? { box: freeBox(o.box) } : {}),
     _born: o.bornAt,
   }));
   const objIds = new Set(objects.map(o => o.id));
@@ -200,7 +205,7 @@ function sanitizeTree(raw: any, ids: IdMap, els: IdMap, thr: IdMap): ThreadTree 
     return [{ id: ids.define(l.id), type: l.type, from, to, ...(l.how != null && str(l.how).trim() ? { how: short(l.how, 200).trim() } : {}),
       ...(l.type !== 'start' && l.fromSide === 'right' ? { fromSide: 'right' as const } : {}),
       ...(l.type === 'handoff' && (l.toSide === 'top' || l.toSide === 'bottom') ? { toSide: l.toSide as 'top' | 'bottom' } : {}),
-      ...(l.type !== 'start' && l.fromAt != null ? { fromAt: Math.min(1, Math.max(0, num(l.fromAt, 0.5))) } : {}),
+      ...(l.fromAt != null ? { fromAt: Math.min(1, Math.max(0, num(l.fromAt, 0.5))) } : {}),
       ...(l.type === 'handoff' && l.toAt != null ? { toAt: Math.min(1, Math.max(0, num(l.toAt, 0.5))) } : {}) }];
   });
   const check = strList(raw.check).map(c => c.trim().slice(0, 500)).filter(Boolean).slice(0, 100);

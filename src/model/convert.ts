@@ -18,9 +18,9 @@ export function toDoc(project: Project, diagram: Diagram): Doc {
     const e = el.get(n.elementId);
     if (!e) continue;
     const rn: RNode = isArchKind(e.kind)
-      ? { id: n.id, kind: e.kind, name: e.name, tech: e.tech || '', description: e.description || '', ...(e.icon ? { icon: e.icon } : {}), ...(e.package ? { package: e.package } : {}), x: n.x, y: n.y }
-      : { id: n.id, kind: e.kind, name: e.name, attrs: [...e.attrs], methods: [...e.methods], ...(e.package ? { package: e.package } : {}), x: n.x, y: n.y };
-    rn.elementId = e.id;   // the element is shared: other diagrams may show it too
+      ? { id: n.id, kind: e.kind, name: e.name, tech: e.tech || '', description: e.description || '', ...(e.icon ? { icon: e.icon } : {}), x: n.x, y: n.y }
+      : { id: n.id, kind: e.kind, name: e.name, attrs: [...e.attrs], methods: [...e.methods], x: n.x, y: n.y };
+    rn.elementId = e.id;   // a linked box shares its element with boxes on other diagrams
     if (n.linkTo) rn.linkTo = n.linkTo;
     const tg = tags?.get(e.id);
     if (tg?.length) rn.tags = tg.map(t => ({ name: t.name, color: t.color }));
@@ -119,7 +119,6 @@ export function fromDoc(project: Project, doc: Doc): void {
     const e: Element = elements.get(elementId) || { id: elementId, kind: 'class', name: '', attrs: [], methods: [] };
     e.kind = (ELEMENT_KINDS.has(n.kind) ? n.kind : 'class') as ElementKind;
     e.name = n.name || '';
-    if (n.package?.trim()) e.package = n.package.trim(); else delete e.package;
     if (isArchKind(e.kind)) {
       e.attrs = []; e.methods = [];
       e.tech = n.tech || ''; e.description = n.description || '';
@@ -182,9 +181,8 @@ export function fromDoc(project: Project, doc: Doc): void {
       const name = o.cls.trim() || 'NewClass';
       let e = elements.get(o.elementId);
       if (!e) {
-        // a new object: the class of that name if there is one, else a new class
-        e = [...elements.values()].find(x => !isArchKind(x.kind) && x.name === name);
-        if (!e) { e = { id: o.elementId || uid(), kind: 'class', name, attrs: [], methods: [] }; elements.set(e.id, e); }
+        // a new object gets a class of its own (linking it to a class diagram's class is the user's choice)
+        e = { id: o.elementId || uid(), kind: 'class', name, attrs: [], methods: [] }; elements.set(e.id, e);
         o.elementId = e.id;
       } else if (e.name !== name) e.name = name;
     }
@@ -229,7 +227,7 @@ export function placedElements(project: Project): Set<string> {
 export function collectGarbage(project: Project): void {
   const usedEl = placedElements(project);
   const inRelation = new Set(project.relations.flatMap(r => [r.from, r.to]));
-  const blank = (e: Element) => isDefaultName(e.name) && !e.attrs.length && !e.methods.length && !e.tech && !e.description && !e.package && !inRelation.has(e.id);
+  const blank = (e: Element) => isDefaultName(e.name) && !e.attrs.length && !e.methods.length && !e.tech && !e.description && !inRelation.has(e.id);
   project.elements = project.elements.filter(e => usedEl.has(e.id) || !blank(e));
   const kept = new Set(project.elements.map(e => e.id));
   project.relations = project.relations.filter(r => kept.has(r.from) && kept.has(r.to));

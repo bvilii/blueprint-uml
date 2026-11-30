@@ -1,5 +1,6 @@
 import type { DocBranch, DocObject, DocTree, Doc } from '../core/doc';
 import { uid } from '../model/ids';
+import { freeStarter } from '../core/threadTreeInfo';
 import type { GroupColor, TreeCall } from '../model/types';
 import type { HintShared, ThreadHints } from './threads';
 
@@ -56,7 +57,8 @@ export function threadDraftTree(h: ThreadHints, elementOf: (cls: string) => stri
   for (const k of h.links.filter(x => x.type === 'spawn')) {
     const l = h.lanes.find(x => x.id === k.to.lane), b = l && branchOf.get(l.id); if (!l || !b) continue;
     const at = split(l.startedIn);
-    const from = call(k.from.lane, at.cls, at.method); if (!from) continue;
+    const first = call(k.from.lane, at.cls, at.method); if (!first) continue;
+    const from = freeStarter(t, first.id, uid)!;   // one box starts one thread
     t.lines.push({ id: uid(), type: 'start', from: from.id, to: b.id, how: l.how === 'submit' || l.how === 'execute' ? `${l.executor || 'executor'}.${l.how}` : l.evidence.replace(/ in .*$/, '') });
   }
   for (const s of h.steps) call(s.lane, s.cls, s.method, s.via);

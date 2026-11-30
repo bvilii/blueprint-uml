@@ -42,7 +42,8 @@ export function indexTree(t: DocTree): TreeIndex {
     const seen = new Set<string>([id]);
     for (let p = parent.get(id); p; p = parent.get(p)) { if (seen.has(p)) { parent.delete(id); startOf.delete(id); break; } seen.add(p); }
   }
-  const framed = new Set(t.branches.map(b => b.objectId).filter((x): x is string => !!x && objects.has(x)));
+  // a free frame (placed by hand) is not laid out around its threads
+  const framed = new Set(t.branches.map(b => b.objectId).filter((x): x is string => !!x && objects.has(x) && !objects.get(x)!.box));
   const frameParent = new Map<string, string | null>();
   for (const id of framed) {
     const born = calls.get(objects.get(id)!.bornAt || '');
@@ -58,7 +59,8 @@ export function indexTree(t: DocTree): TreeIndex {
   return { objects, branches, calls, callsOf, startOf, parent, frameParent, framed };
 }
 
-/** the branches in start-tree order: a parent first, then its children in the order they were started */
+/** the branches in start-tree order: a parent, with the threads it starts below it (or above it) and
+    the one started last nearest, so an earlier start curves past threads that begin further right */
 export function startTreeOrder(t: DocTree, ix: TreeIndex = indexTree(t)): string[] {
   const pos = new Map(t.branches.map((b, i) => [b.id, i]));
   const kids = new Map<string, string[]>();
@@ -69,13 +71,13 @@ export function startTreeOrder(t: DocTree, ix: TreeIndex = indexTree(t)): string
   for (const list of kids.values()) list.sort((a, b) => startAt(a) - startAt(b) || pos.get(a)! - pos.get(b)!);
   const roots = t.branches.filter(b => !ix.parent.has(b.id)).sort((a, b) => Number(isMain(b)) - Number(isMain(a)) || pos.get(a.id)! - pos.get(b.id)!);
   const out: string[] = [];
-  // a thread set 'above' goes over its parent, the first one nearest; each subtree stays one block
+  // a thread set 'above' goes over its parent; on both sides the last started is nearest; each subtree stays one block
   const above = (b: string) => t.branches[pos.get(b)!]?.side === 'above';
   const walk = (id: string) => {
     const ks = kids.get(id) || [];
-    for (const k of ks.filter(above).reverse()) walk(k);
+    for (const k of ks.filter(above)) walk(k);
     out.push(id);
-    for (const k of ks.filter(k => !above(k))) walk(k);
+    for (const k of ks.filter(k => !above(k)).reverse()) walk(k);
   };
   for (const r of roots) walk(r.id);
   return out;
@@ -182,4 +184,17 @@ export function orderLoops(t: DocTree, ix: TreeIndex = indexTree(t)): boolean {
     state.set(id, 2); return false;
   };
   return t.calls.some(c => visit(c.id));
+}
+
+/**
+ * One call box starts at most one thread. When `callId` already starts one, a copy of the box
+ * (same method and object) goes right after it on its thread, and the copy is returned to start from.
+ */
+export function freeStarter(t: DocTree, callId: string, newId: () => string, except?: string): TreeCall | null {
+  const at = t.calls.findIndex(c => c.id === callId); if (at < 0) return null;
+  const src = t.calls[at];
+  if (!t.lines.some(l => l.type === 'start' && l.from === src.id && l.id !== except)) return src;
+  const c: TreeCall = { id: newId(), branchId: src.branchId, objectId: src.objectId, method: src.method, ...(src.via ? { via: src.via } : {}) };
+  t.calls.splice(at + 1, 0, c);
+  return c;
 }

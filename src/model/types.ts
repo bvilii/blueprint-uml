@@ -49,6 +49,9 @@ export interface TreeObject {
   bornAt?: string | null;
   /** the frame is drawn as one box */
   collapsed?: boolean;
+  /** a free frame (format 15): a rectangle the user places and sizes, behind the threads; no thread
+      has to run in it. Without it the frame is laid out around the threads that run in the object. */
+  box?: { x: number; y: number; w: number; h: number };
 }
 export interface TreeBranch {
   id: string;
@@ -84,7 +87,8 @@ export const TREE_LINES: TreeLineType[] = ['start', 'handoff', 'stop'];
  */
 /** fromSide: a hand-off or stop leaves the right side of its box (default: top or bottom, by direction).
     toSide: a hand-off comes into the top or bottom of its target (default: the left side).
-    fromAt / toAt: where along that side, 0..1 (default: chosen by the layout). Format 12. */
+    fromAt / toAt: where along that side, 0..1 (default: chosen by the layout). Format 12.
+    A start line's fromAt (format 13): where along the bottom (or top) of its box it leaves; default: the middle. */
 export interface TreeLine { id: string; type: TreeLineType; from: string; to: string; how?: string;
   fromSide?: 'right'; toSide?: 'top' | 'bottom'; fromAt?: number; toAt?: number }
 /** check: points still to check, in words (from Java import); the user ticks them off */
@@ -111,8 +115,6 @@ export interface Element {
   description?: string | null;
   /** architecture elements: an optional built-in icon */
   icon?: ArchIcon | null;
-  /** format 10: a package (or namespace) that tells two elements of the same name apart */
-  package?: string;
 }
 
 export interface Relation {
@@ -197,12 +199,18 @@ export const FILE_FORMAT = 'blueprint-project';
  *  8: callback hand-offs and steps reached through a callback.
  *  9: how a spawn starts its thread, collapsed thread groups, a diagram's "what this shows" line,
  *     its "start here" box, scenarios, and a manual lane order.
- * 10: elements that no diagram shows (kept in the project, listed under "Existing…"), and element packages.
+ * 10: elements that no diagram shows (kept in the project, listed under "Existing…"), and element packages
+ *     (packages were removed in 14).
  * 11: thread diagrams as a branching tree (objects, branches, calls, start / hand-off / stop lines,
  *     and a "To check" list); thread types keep only a name, a kind and a colour.
  *     Thread diagrams of older files are not read: such a file gives an error.
- *     Sequence and state diagrams were removed later: they are left out when a file is read. */
-export const SCHEMA_VERSION = 12;
+ *     Sequence and state diagrams were removed later: they are left out when a file is read.
+ * 12: a thread above the thread that starts it; where hand-off and stop lines meet their boxes.
+ * 13: where a start line leaves its box.
+ * 14: every box and thread object has an element of its own unless the user linked it (Link button);
+ *     element packages are gone. Older files are split: a diagram that shared an element gets a copy.
+ * 15: a thread object can be a free frame (`box`), placed and sized by hand. */
+export const SCHEMA_VERSION = 15;
 
 export const CLASS_KINDS: ClassKind[] = ['class', 'interface', 'abstract', 'enum', 'record'];
 export const ARCH_KINDS: ArchKind[] = ['person', 'system', 'external', 'container', 'component', 'database', 'queue', 'machine'];

@@ -26,6 +26,7 @@ export const TREE_CSS = `
 .tt-stop-h{fill:none;stroke:var(--danger);stroke-width:1.8;stroke-linecap:round}
 .tt-mark{fill:none;stroke-width:1.4;stroke-dasharray:1.5 3.5;stroke-linecap:round}
 .tt-frame{fill-opacity:.35;stroke-width:1.3;stroke-dasharray:7 4}
+.tt-fmove{cursor:move}.tt-fborder{fill:none;stroke:transparent;stroke-width:10;pointer-events:stroke;cursor:move}
 .tt-close{stroke-width:5;stroke-linecap:round}
 .tt-end{stroke:var(--ink);stroke-width:5;stroke-linecap:round}
 .tt-box{fill:var(--node);stroke-width:1.3}
@@ -91,7 +92,14 @@ export function renderTree(g: TreeGeom, o: TreeRenderOpts): string {
   // frames, outermost first
   for (const f of g.frames) {
     s += `<g class="tt-fr tc-${safeColor(f.color)}${st(f.objectId)}" data-tframe="${esc(f.objectId)}"><rect class="tt-frame" x="${n1(f.x)}" y="${n1(f.y)}" width="${n1(f.w)}" height="${n1(f.h)}" rx="10"/>`;
-    if (o.interactive) s += `<rect class="tt-hit" x="${n1(f.x)}" y="${n1(f.y)}" width="${n1(f.w)}" height="24" style="stroke-width:0;fill:transparent"/>`;
+    if (o.interactive) s += `<rect class="tt-hit${f.free ? ' tt-fmove' : ''}" x="${n1(f.x)}" y="${n1(f.y)}" width="${n1(f.w)}" height="24" style="stroke-width:0;fill:transparent"/>`;
+    // a free frame: grabbed by its header or border, sized by its corners
+    if (o.interactive && f.free) {
+      s += `<rect class="tt-fborder" x="${n1(f.x)}" y="${n1(f.y)}" width="${n1(f.w)}" height="${n1(f.h)}" rx="10"/>`;
+      if (sel.has(f.objectId)) ([['nw', f.x, f.y], ['ne', f.x + f.w, f.y], ['sw', f.x, f.y + f.h], ['se', f.x + f.w, f.y + f.h]] as const).forEach(([c, cx, cy]) => {
+        s += `<g class="ghandle gh-${c}" data-tfgrip="${esc(f.objectId)}" data-corner="${c}"><rect x="${n1(cx - 9)}" y="${n1(cy - 9)}" width="18" height="18" fill="transparent"/><rect class="gh-dot" x="${n1(cx - 4.5)}" y="${n1(cy - 4.5)}" width="9" height="9" rx="2"/></g>`;
+      });
+    }
     s += '</g>';
   }
   // branch lines and their ends
@@ -133,6 +141,9 @@ export function renderTree(g: TreeGeom, o: TreeRenderOpts): string {
     }
     s += '</g>';
   }
+  // a selected start line: its end on the box can slide along the box's bottom (or top); the other end is the thread's start
+  if (o.interactive) for (const p of g.paths) if (p.type === 'start' && sel.has(p.id))
+    s += `<circle class="tt-endh" data-tend="${esc(p.id)}:from" cx="${n1(p.pts[0][0])}" cy="${n1(p.pts[0][1])}" r="5"><title>Drag along the box to move where the thread starts from</title></circle>`;
   // hand-off and stop lines on top, each on a halo so it bridges what it crosses
   for (const p of g.paths) {
     if (p.type !== 'handoff' && p.type !== 'stop') continue;
@@ -181,7 +192,7 @@ export function treeLegend(g: TreeGeom): { svg: string; h: number } {
     const w = 34 + Math.ceil(tw(text, F_LIFE)) + 22;
     if (x + w > Math.max(g.width - 24, 520)) { x = x0 + 12; y += rowH; }
     const cy = y + 7;
-    if (k === 'start') s += `<path class="tt-start" style="stroke:var(--ink)" d="M${x},${cy - 7} V${cy - 2} A6,6 0 0 0 ${x + 6},${cy + 4} H${x + 26}"/>`;
+    if (k === 'start') s += `<path class="tt-start" style="stroke:var(--ink)" d="M${x},${cy - 7} C${x},${cy + 1} ${x + 4},${cy + 4} ${x + 14},${cy + 4} H${x + 26}"/>`;
     if (k === 'handoff') s += `<line class="tt-handoff" x1="${x}" y1="${cy}" x2="${x + 26}" y2="${cy}"/>${arrowHead([x + 27, cy], 'tt-handoff-h')}`;
     if (k === 'stop') s += `<line class="tt-stop" x1="${x}" y1="${cy}" x2="${x + 24}" y2="${cy}"/><line class="tt-end" x1="${x + 28}" y1="${cy - 7}" x2="${x + 28}" y2="${cy + 7}"/>`;
     if (k === 'end') s += `<line class="tt-branch" style="stroke:var(--ink)" x1="${x}" y1="${cy}" x2="${x + 24}" y2="${cy}"/><line class="tt-end" x1="${x + 26}" y1="${cy - 7}" x2="${x + 26}" y2="${cy + 7}"/>`;

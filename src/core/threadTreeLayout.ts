@@ -26,7 +26,8 @@ export const TL = {
   TRACK_L: 22,      // a track whose line has a label
   HEAD_H: 24,       // a frame's header row
   FPAD: 10,         // a frame's inner margin
-  R: 16,            // start arc radius
+  R: 48,            // a start curve reaches at least this far right of where it leaves its box
+  R_MAX: 150,       // and at most this far (about 1.2 times its drop in between)
   SLOT: 12,         // spacing of lines leaving one box side
   CH: 10,           // spacing of channel tracks
   CH_IN: 14,        // the channel track next to a column, from its left edge
@@ -48,7 +49,8 @@ export interface TBox { id: string; branchId: string; objectId: string; x: numbe
 export interface TLane { branchId: string; index: number; y: number; top: number; bottom: number; x1: number; x2: number; color: GroupColor;
   end: 'bar' | 'exit' | 'open' | 'close'; barX: number | null }
 export interface TFrame { objectId: string; x: number; y: number; w: number; h: number; color: GroupColor; title: string; closeX: number;
-  depth: number; lanes: string[]; mark: Pt | null }
+  depth: number; lanes: string[]; mark: Pt | null;
+  /** placed and sized by hand (an object's `box`): drawn behind everything, laid out around nothing */ free?: boolean }
 export interface TPath { id: string; type: 'start' | 'handoff' | 'stop' | 'mark'; d: string; pts: Pt[]; from: string; to: string;
   /** the boxes it may touch: where it starts and ends */ ends: string[] }
 export interface TreeGeom {
@@ -226,13 +228,16 @@ export function layoutTree(t0: DocTree): TreeGeom {
     boxSize.set(c.id, { w, chips });
   }
 
-  /* start arcs and birth marks: slots along the source box (bottom when going down, top when going up), the farthest leftmost */
+  /* start arcs and birth marks: slots around the middle of the source box (bottom when going down, top when going up), the farthest leftmost */
   const slotsOf = new Map<string, { key: string; kind: 'arc' | 'mark'; id: string; order: number; down: boolean }[]>();
   const addSlot = (callId: string, s: { key: string; kind: 'arc' | 'mark'; id: string; order: number; down: boolean }) => {
     if (!slotsOf.has(callId)) slotsOf.set(callId, []); slotsOf.get(callId)!.push(s);
   };
+  // a start line the user placed keeps its own spot (fromAt, 0..1 along the side); the rest share slots around the middle
+  const placedAt = new Map<string, number>();
   for (const [bId, l] of ix.startOf) {
     const s = ix.calls.get(l.from)!, a = laneIx.get(s.branchId)!, z = laneIx.get(bId)!;
+    if (l.fromAt != null) { placedAt.set('arc:' + l.id, l.fromAt); continue; }
     addSlot(s.id, { key: 'arc:' + l.id, kind: 'arc', id: l.id, order: Math.abs(z - a), down: z > a });
   }
   const frameLanes = new Map(frames.map(o => [o, lanes.filter(b => framesOf(b).includes(o))]));
@@ -302,28 +307,12 @@ export function layoutTree(t0: DocTree): TreeGeom {
   const anyExit = t.branches.some(b => b.end === 'exit');
   colW[cols.exit] = anyExit ? 28 + Math.ceil(tw(EXIT_TEXT, F_LIFE)) : 8;
   // how far a start arc's label reaches past its source column
-  const slotX = (callId: string, key: string) => { const list = slotsOf.get(callId) || []; return TL.PX + 2 + list.findIndex(s => s.key === key) * TL.SLOT; };
-  const need = new Array<number>(nCols).fill(0);
-  for (const [, l] of ix.startOf) {
-    const k = cols.call.get(l.from)!, how = l.how?.trim();
-    const reach = slotX(l.from, 'arc:' + l.id) + TL.R + 6 + (how ? Math.ceil(tw(how, F_AKIND)) : 0) + 8;
-    need[k] = Math.max(need[k], reach - colW[k]);
-  }
-  // a labelled hand-off into the next column needs room for its label in the gap
-  for (const r of routes) if (r.label && r.ct === r.cs + 1) {
-    const n = channelTracks.get(r.ct) || 1;
-    need[r.cs] = Math.max(need[r.cs], Math.ceil(tw(r.label, F_AKIND)) + 24 + TL.CH_IN + (n - 1) * TL.CH - TL.COLGAP);
-  }
-  const colX: number[] = [];
-  let x = gutter + lead;
-  for (let k = 0; k < nCols; k++) {
-    colX.push(x);
-    const n = channelTracks.get(k + 1) || 0;
-    const gap = Math.max(TL.COLGAP + Math.max(0, need[k] - TL.COLGAP + (n ? TL.CH_IN + (n - 1) * TL.CH + 12 : 0)), n ? TL.CH_IN + (n - 1) * TL.CH + 16 : 0);
-    x += colW[k] + gap;
-  }
-  const channelX = (ct: number, track: number) => colX[ct] - TL.CH_IN - track * TL.CH;
-
+  const slotX = (callId: string, key: string) => {
+    const w = boxSize.get(callId)!.w, at = placedAt.get(key);
+    if (at != null) return Math.round(Math.min(w - 6, Math.max(6, at * w)));
+    const list = slotsOf.get(callId) || [], i = list.findIndex(s => s.key === key);
+    return Math.max(TL.PX + 2, Math.round(w / 2 + (i - (list.length - 1) / 2) * TL.SLOT));
+  };
   /* y: gaps (frames closing, tracks, frames opening) and lanes */
   const opens = (i: number) => frames.filter(o => frameLanes.get(o)![0] === lanes[i]).sort((a, b) => framesDepth(a) - framesDepth(b));
   const closes = (i: number) => frames.filter(o => { const fl = frameLanes.get(o)!; return fl[fl.length - 1] === lanes[i]; });
@@ -362,16 +351,46 @@ export function layoutTree(t0: DocTree): TreeGeom {
       y += TL.BOX_H;
     }
   }
-  const height = y + TL.PAD;
+  const height = Math.max(y, ...t.objects.map(o => (o.box ? o.box.y + o.box.h : 0))) + TL.PAD;
   const lineY = (i: number) => laneTop[i] + TL.BOX_H / 2;
+
+  /* a start curve: one soft bend from its box into the new thread, leaving at a slant. Threads in
+     between were started later, so they begin further right and the curve passes left of them. */
+  const curveOf = (l: TreeLine) => {
+    const si = laneIx.get(ix.calls.get(l.from)!.branchId)!, li = laneIx.get(l.to)!, down = li > si;
+    const y0 = down ? laneTop[si] + TL.BOX_H : laneTop[si], h = Math.max(4, Math.abs(lineY(li) - y0));
+    return { h, w: Math.round(Math.min(TL.R_MAX, Math.max(TL.R, h * 1.2))) };
+  };
+  const need = new Array<number>(nCols).fill(0);
+  for (const [, l] of ix.startOf) {
+    const k = cols.call.get(l.from)!, how = l.how?.trim();
+    const reach = slotX(l.from, 'arc:' + l.id) + curveOf(l).w + 6 + (how ? Math.ceil(tw(how, F_AKIND)) : 0) + 8;
+    need[k] = Math.max(need[k], reach - colW[k]);
+  }
+  // a labelled hand-off into the next column needs room for its label in the gap
+  for (const r of routes) if (r.label && r.ct === r.cs + 1) {
+    const n = channelTracks.get(r.ct) || 1;
+    need[r.cs] = Math.max(need[r.cs], Math.ceil(tw(r.label, F_AKIND)) + 24 + TL.CH_IN + (n - 1) * TL.CH - TL.COLGAP);
+  }
+  const colX: number[] = [];
+  let x = gutter + lead;
+  for (let k = 0; k < nCols; k++) {
+    colX.push(x);
+    const n = channelTracks.get(k + 1) || 0;
+    const gap = Math.max(TL.COLGAP + Math.max(0, need[k] - TL.COLGAP + (n ? TL.CH_IN + (n - 1) * TL.CH + 12 : 0)), n ? TL.CH_IN + (n - 1) * TL.CH + 16 : 0);
+    x += colW[k] + gap;
+  }
+  const channelX = (ct: number, track: number) => colX[ct] - TL.CH_IN - track * TL.CH;
+
 
   /* boxes */
   // at their column, moved by dx; never left of the box before them on their thread, or of where their thread starts
   const boxes: TBox[] = [];
   const boxOf = new Map<string, TBox>();
-  const makeBox = (c: DocTree['calls'][number], min: number): TBox => {
+  // `push`: right of a hand-off's source, for a box not moved by hand (one moved by hand may go left of it)
+  const makeBox = (c: DocTree['calls'][number], min: number, push: number): TBox => {
     const sz = boxSize.get(c.id)!, li = laneIx.get(c.branchId)!, o = ix.objects.get(c.objectId), f = flags.get(c.id)!;
-    const gx = colX[cols.call.get(c.id)!], bx = Math.max(min, gx + (c.dx || 0)), by = laneTop[li];
+    const gx = colX[cols.call.get(c.id)!], bx = Math.max(min, c.dx ? gx + c.dx : Math.max(push, gx)), by = laneTop[li];
     let cx = bx + sz.w - TL.PX;
     const chips = sz.chips.map(ch => { cx -= ch.w; const r = { ...ch, x: cx }; cx -= 4; return r; }).reverse();
     return { id: c.id, branchId: c.branchId, objectId: c.objectId, x: bx, y: by, w: sz.w, h: TL.BOX_H, color: colors.get(c.objectId) || 'gray',
@@ -383,15 +402,16 @@ export function layoutTree(t0: DocTree): TreeGeom {
     let min = gutter + 12;
     if (st && sb) {
       const how = st.how?.trim();
-      min = sb.x + slotX(st.from, 'arc:' + st.id) + TL.R + 8 + (how ? Math.ceil(tw(how, F_AKIND)) + 10 : 0);
+      min = sb.x + slotX(st.from, 'arc:' + st.id) + curveOf(st).w + 8 + (how ? Math.ceil(tw(how, F_AKIND)) + 10 : 0);
     }
     for (const c of ix.callsOf.get(bId) || []) {
-      // a hand-off comes in from the left: its box stays right of the box it comes from
+      // a hand-off comes in from the left: its box stays right of the box it comes from, until moved by hand
+      let push = min;
       for (const r of routes) if (r.target === 'call' && r.line.to === c.id) {
         const s = prev.get(r.line.from);
-        if (s) min = Math.max(min, s.x + s.w + Math.max(TL.COLGAP, r.label ? Math.ceil(tw(r.label, F_AKIND)) + 24 + TL.CH_IN : 0));
+        if (s) push = Math.max(push, s.x + s.w + Math.max(TL.COLGAP, r.label ? Math.ceil(tw(r.label, F_AKIND)) + 24 + TL.CH_IN : 0));
       }
-      const b = makeBox(c, min); boxes.push(b); boxOf.set(c.id, b); min = b.x + b.w + 16;
+      const b = makeBox(c, min, push); boxes.push(b); boxOf.set(c.id, b); min = b.x + b.w + 16;
     }
     placed.add(bId);
   };
@@ -426,11 +446,15 @@ export function layoutTree(t0: DocTree): TreeGeom {
   for (const [bId, l] of ix.startOf) {
     const sb = boxOf.get(l.from)!, li = laneIx.get(bId)!, si = laneIx.get(sb.branchId)!, down = li > si;
     const x0 = sb.x + slotX(l.from, 'arc:' + l.id), y0 = down ? sb.y + sb.h : sb.y, y1 = lineY(li);
-    const r = Math.min(TL.R, Math.abs(y1 - y0) - 2), sg = down ? 1 : -1;
-    const pts: Pt[] = [[x0, y0], [x0, y1 - sg * r]];
-    for (let k = 1; k <= 6; k++) { const a = (k / 6) * Math.PI / 2; pts.push([x0 + r - r * Math.cos(a), y1 - sg * r + sg * r * Math.sin(a)]); }
-    pts.push([x0 + r, y1]);
-    const d = `M${x0},${y0} L${x0},${y1 - sg * r} A${r},${r} 0 0 ${down ? 0 : 1} ${x0 + r},${y1}`;
+    // one soft curve that leaves the box at a slant and ends level with the new thread
+    const cv = curveOf(l), r = cv.w, h = cv.h, sg = down ? 1 : -1;
+    const c1: Pt = [x0 + r * 0.22, y0 + sg * h * 0.6], c2: Pt = [x0 + r * 0.45, y1], e: Pt = [x0 + r, y1];
+    const pts: Pt[] = [[x0, y0]];
+    for (let k = 1; k <= 12; k++) {
+      const u = k / 12, v = 1 - u, a = v * v * v, b = 3 * v * v * u, c = 3 * v * u * u, q = u * u * u;
+      pts.push([a * x0 + b * c1[0] + c * c2[0] + q * e[0], a * y0 + b * c1[1] + c * c2[1] + q * e[1]]);
+    }
+    const d = `M${x0},${y0} C${c1[0]},${c1[1]} ${c2[0]},${c2[1]} ${e[0]},${e[1]}`;
     paths.push({ id: l.id, type: 'start', d, pts, from: l.from, to: bId, ends: [l.from] });
     begin.set(bId, x0 + r);
     const how = l.how?.trim();
@@ -467,6 +491,11 @@ export function layoutTree(t0: DocTree): TreeGeom {
     }
   }
   function born(o: string) { return ix.objects.get(o)!.bornAt || ''; }
+  // free frames: where the user put them, behind the rest
+  for (const o of t.objects) if (o.box) {
+    const { x, y, w, h } = o.box;
+    frameGeom.set(o.id, { objectId: o.id, x, y, w, h, color: colors.get(o.id) || 'gray', title: frameTitle(o), closeX: x + w, depth: -1, lanes: [], mark: null, free: true });
+  }
 
   /* lanes: the branch line, its start and its end */
   const bars: TreeGeom['bars'] = [];

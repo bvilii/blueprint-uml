@@ -59,7 +59,7 @@ ${laneCss}
 .nd-goto{cursor:pointer}.nd-goto rect{fill:var(--panel);stroke:var(--line);stroke-width:1}.nd-goto text{font:500 10.5px var(--f-ui);fill:var(--muted)}.nd-goto path{fill:none;stroke:var(--muted);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 .nd-goto:hover rect,.sel .nd-goto rect{stroke:var(--accent)}.nd-goto:hover text,.sel .nd-goto text{fill:var(--ink)}
 .nd-shared rect{fill:none;stroke:var(--muted);stroke-width:1.1;opacity:.75}
-.nd-dup path{fill:var(--warn,#d98b00);stroke:none}.nd-dup text{font:700 8px var(--f-ui);fill:#fff}
+
 .ed-line{fill:none;stroke:var(--edge);stroke-width:1.4;stroke-linejoin:round}
 .dash{stroke-dasharray:6 4}
 .ed-hollow{fill:var(--node);stroke:var(--edge);stroke-width:1.4;stroke-linejoin:round}
@@ -105,7 +105,7 @@ export interface RenderCtx {
   /** exports: a key to the notation under the picture (thread trees) */
   legend?: boolean;
 }
-export interface BoxLinks { text: string; shared: boolean; dup: boolean }
+export interface BoxLinks { text: string; shared: boolean }
 /** " dim" when focus is on and this id is not part of it, " hl" when it is the highlighted item */
 const fx = (ctx: RenderCtx, id: string): string => (ctx.focus && !ctx.focus.has(id) ? ' dim' : '') + (ctx.hl?.has(id) ? ' hl' : '');
 /** the text an arrow shows: protocol and port for architecture, else its label */
@@ -114,7 +114,6 @@ export const edgeText = (e: REdge): string => (e.protocol || e.port ? arrowText(
 function boxLinkMarks(lk: BoxLinks, w: number, interactive: boolean, startHere: boolean): string {
   let s = '';
   if (lk.shared) s += `<g class="nd-shared" transform="translate(7,7)"><title>Shared: changes show on every diagram it is on</title><rect x="0" y="2.5" width="7" height="7" rx="1.4"/><rect x="2.5" y="0" width="7" height="7" rx="1.4"/></g>`;
-  if (lk.dup && interactive) s += `<g class="nd-dup" transform="translate(${lk.shared ? 22 : 8},6)"><title>Another element has this name: select the box to merge them</title><path d="M5.5,0.5 L11,10.5 H0 Z"/><text x="5.5" y="9.2" text-anchor="middle">!</text></g>`;
   if (lk.text && interactive) {
     const pw = Math.ceil(tw(lk.text, F_BADGE) + 26);
     s += `<g class="nd-goto" data-goto="1" transform="translate(${w - pw},${startHere ? -50 : -24})"><title>Go to: other diagrams and related elements</title><rect width="${pw}" height="19" rx="9.5"/>`
@@ -179,7 +178,6 @@ function renderNode(ctx: RenderCtx, n: RNode, g: Geom): string {
     let y = 12;
     if (g.stereo) { s += `<text class="nd-stereo" x="${w / 2}" y="${y + 10}" text-anchor="middle">«${esc(g.stereo)}»</text>`; y += 15; }
     s += `<text class="nd-name${n.kind === 'abstract' ? ' it' : ''}" x="${w / 2}" y="${y + 14}" text-anchor="middle">${esc(n.name || ' ')}</text>`;
-    if (n.package) s += `<text class="nd-pkg" x="${w / 2}" y="${y + 29}" text-anchor="middle">${esc('in ' + n.package)}</text>`;
     // thread tags: the threads this class has steps in, as small dots in their colours
     (n.tags || []).forEach((t, i) => { s += `<circle class="tg-${safeColor(t.color)}" cx="${w - 11 - i * 12}" cy="11" r="4.5"><title>${esc('Runs on: ' + t.name)}</title></circle>`; });
     s += memRows(g.attrs!, hh);

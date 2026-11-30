@@ -28,8 +28,6 @@ export interface RNode {
   elementId?: string;
   /** class diagrams: the threads this class runs in (worked out from thread diagrams; not stored) */
   tags?: { name: string; color: GroupColor }[];
-  /** format 10: the element's package, which tells it apart from another of the same name */
-  package?: string;
   /** Phase 5: a diagram this box opens (click its link badge) */
   linkTo?: string | null;
   /** notes only */

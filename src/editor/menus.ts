@@ -170,7 +170,7 @@ function existingMenu(anchor: HTMLElement): void {
   const list = placeable(p, doc().type || 'class');
   if (!list.length) { toast('This project has no elements of this kind yet'); return; }
   const others = elementUsage;
-  const item = (e: (typeof list)[number], small: string) => `<button class="mi${here.has(e.id) ? ' on' : ''}" data-a="el:${esc(e.id)}" data-name="${esc(e.name.toLowerCase())}"><span class="nm">${esc(e.name || '(unnamed)')}${e.package ? ` <em class="muted">${esc(e.package)}</em>` : ''}</span><small>${small}</small></button>`;
+  const item = (e: (typeof list)[number], small: string) => `<button class="mi${here.has(e.id) ? ' on' : ''}" data-a="el:${esc(e.id)}" data-name="${esc(e.name.toLowerCase())}"><span class="nm">${esc(e.name || '(unnamed)')}</span><small>${small}</small></button>`;
   const onOther = list.filter(e => !here.has(e.id) && others(p, e.id).length), onNone = list.filter(e => !here.has(e.id) && !others(p, e.id).length), onHere = list.filter(e => here.has(e.id));
   const sect = (title: string, xs: typeof list, small: (e: (typeof list)[number]) => string) => (xs.length ? `<div class="mh" data-sect>${title}</div>` + xs.map(e => item(e, small(e))).join('') : '');
   showMenu(anchor, `<div class="mh">Place an existing element</div><input class="mfilter" placeholder="Filter…" spellcheck="false" aria-label="Filter">

@@ -2,11 +2,11 @@ import type { REdge, RGroup, RNode } from '../core/doc';
 import { F_MEM, tw } from '../core/measure';
 import { ALIGN_ICONS, ARCH, EDGE_TYPES_FOR, ETYPES, GCOLORS, KINDS, clamp, esc, safeColor } from '../core/vocab';
 import { ARCH_KINDS, isArchKind } from '../model/types';
-import { familyOf } from '../model/merge';
+import { linkedPlaces } from '../model/links';
 import { ARCH_ICONS, ELEMENT_ICONS } from './icons';
 import { normalizeLine } from '../java/parser';
 import { prefs } from '../store/kv';
-import { beginEdit, changed, deleteSelection, duplicate, fitGroup, hooks, pushUndo, render, touchEdit } from './canvas';
+import { beginEdit, changed, deleteSelection, fitGroup, hooks, pushUndo, render, touchEdit } from './canvas';
 import { $, S, doc, refs, nodeById, groupById, clearSel, toast } from './state';
 import type { EdgeType } from '../core/doc';
 
@@ -42,7 +42,7 @@ export function buildInspector(focusName?: boolean): void {
   const nodes = [...S.selN].map(nodeById).filter((x): x is RNode => !!x), edges = [...S.selE].map(id => doc().edges.find(e => e.id === id)).filter((x): x is REdge => !!x), groups = [...S.selG].map(groupById).filter((x): x is RGroup => !!x);
   if (!nodes.length && !edges.length && !groups.length) { el.hidden = true; el.innerHTML = ''; return; }
   el.hidden = false; el.style.width = ''; placeInsp();
-  if (nodes.length === 1 && !edges.length && !groups.length) { nodeInspector(nodes[0], focusName); modelSection(nodes[0]); startHereField(nodes[0].id); return; }
+  if (nodes.length === 1 && !edges.length && !groups.length) { nodeInspector(nodes[0], focusName); linkSection(nodes[0]); startHereField(nodes[0].id); return; }
   if (groups.length === 1 && !nodes.length && !edges.length) return groupInspector(groups[0], focusName);
   if (edges.length === 1 && !nodes.length && !groups.length) return edgeInspector(edges[0]);
   el.innerHTML = `<div class="ih"><h3>${nodes.length ? nodes.length + (nodes.length === 1 ? ' item' : ' items') : ''}${nodes.length && edges.length ? ', ' : ''}${edges.length ? edges.length + (edges.length === 1 ? ' relationship' : ' relationships') : ''}${groups.length ? ((nodes.length || edges.length) ? ', ' : '') + groups.length + (groups.length === 1 ? ' group' : ' groups') : ''}</h3><button class="btn ib" id="iClose" aria-label="Close">${ICON_CLOSE}</button></div>
@@ -79,9 +79,9 @@ function nodeInspector(n: RNode, focusName?: boolean): void {
       <label class="fld"><span>Technology</span><input class="in" id="iTech" spellcheck="false" placeholder="reverse proxy · nginx, MySQL 8, DNS · DuckDNS…" value="${esc(n.tech || '')}"></label>
       <div class="fld"><span>Icon</span><div class="icons" id="iIcon"><button data-i="" class="${n.icon ? '' : 'on'}" title="No icon">none</button>${(Object.keys(ELEMENT_ICONS) as (keyof typeof ELEMENT_ICONS)[]).map(i => `<button data-i="${i}" class="${n.icon === i ? 'on' : ''}" title="${ELEMENT_ICONS[i].label}" aria-label="${ELEMENT_ICONS[i].label}"><svg viewBox="0 0 16 16" width="16" height="16">${ELEMENT_ICONS[i].body}</svg></button>`).join('')}</div></div>
       <label class="fld"><span>Description</span><textarea class="ta" id="iDesc" style="font-family:var(--f-ui);white-space:pre-wrap" placeholder="What it does, in a sentence or two">${esc(n.description || '')}</textarea></label>
-      <div class="row"><button class="btn ghost" id="iDup">Duplicate</button><button class="btn ghost danger" id="iDel">Delete</button></div>`;
+      <div class="row"><button class="btn ghost danger" id="iDel">Delete</button></div>`;
     const nm = $<HTMLInputElement>('#iName');
-    bindText(nm, v => { n.name = v; }); watchName(nm, n);
+    bindText(nm, v => { n.name = v; });
     bindText($<HTMLInputElement>('#iTech'), v => { n.tech = v; });
     $('#iIcon').onclick = ev => {
       const b = (ev.target as Element).closest<HTMLElement>('[data-i]'); if (!b || (b.dataset.i || null) === (n.icon || null)) return;
@@ -98,7 +98,7 @@ function nodeInspector(n: RNode, focusName?: boolean): void {
       <label class="fld"><span>Text</span><textarea class="ta" id="iText" style="font-family:var(--f-ui);white-space:pre-wrap">${esc(n.text || '')}</textarea></label>
       <div class="fld"><span>Alignment</span><div class="seg" id="iAlign" style="grid-template-columns:repeat(4,1fr)">${(['left', 'center', 'right', 'justify'] as const).map(a => `<button data-al="${a}" class="${(n.align || 'left') === a ? 'on' : ''}" title="${a[0].toUpperCase() + a.slice(1)}" aria-label="${a}"><svg viewBox="0 0 16 16" style="width:16px;height:16px;vertical-align:middle"><path d="${ALIGN_ICONS[a]}" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>`).join('')}</div></div>
       ${n.w || n.h ? '<div class="row"><button class="btn ghost" id="iAuto">Auto size</button></div>' : ''}
-      <div class="row"><button class="btn ghost" id="iDup">Duplicate</button><button class="btn ghost danger" id="iDel">Delete</button></div>`;
+      <div class="row"><button class="btn ghost danger" id="iDel">Delete</button></div>`;
     const ta = $<HTMLTextAreaElement>('#iText'); bindText(ta, v => { n.text = v; }); autoGrow(ta);
     $('#iAlign').onclick = ev => {
       const b = (ev.target as Element).closest<HTMLElement>('[data-al]'); if (!b || b.dataset.al === (n.align || 'left')) return;
@@ -113,9 +113,9 @@ function nodeInspector(n: RNode, focusName?: boolean): void {
       <div class="seg" id="iKind">${(['class', 'interface', 'abstract', 'enum', 'record'] as const).map(k => `<button data-k="${k}" class="${k === n.kind ? 'on' : ''}" style="--c:var(--k-${k})">${KINDS[k].label}</button>`).join('')}</div>
       <label class="fld"><span>${isEnum ? 'Constants' : 'Fields'}<em>${(n.attrs || []).filter(Boolean).length || ''}</em></span><textarea class="ta" id="iAttrs" spellcheck="false" placeholder="${isEnum ? 'ACTIVE&#10;CLOSED' : '- name: String&#10;- items: List&lt;Item&gt;'}">${esc((n.attrs || []).join('\n'))}</textarea></label>
       <label class="fld"><span>Methods<em>${(n.methods || []).filter(Boolean).length || ''}</em></span><textarea class="ta" id="iMeth" spellcheck="false" placeholder="+ total(): BigDecimal&#10;static + of(id: long): Order">${esc((n.methods || []).join('\n'))}</textarea></label>
-      <div class="row"><button class="btn ghost" id="iDup">Duplicate</button><button class="btn ghost danger" id="iDel">Delete</button></div>`;
+      <div class="row"><button class="btn ghost danger" id="iDel">Delete</button></div>`;
     const nm = $<HTMLInputElement>('#iName');
-    bindText(nm, v => { n.name = v; }); watchName(nm, n);
+    bindText(nm, v => { n.name = v; });
     const at = $<HTMLTextAreaElement>('#iAttrs'), me = $<HTMLTextAreaElement>('#iMeth');
     const normalizeTa = (ta: HTMLTextAreaElement, key: 'attrs' | 'methods') => {
       const out = ta.value.split('\n').flatMap(l => normalizeLine(l, n));
@@ -132,31 +132,23 @@ function nodeInspector(n: RNode, focusName?: boolean): void {
   }
   $('#iClose').onclick = () => { S.selN.clear(); render(); buildInspector(); };
   $('#iDel').onclick = deleteSelection;
-  $('#iDup').onclick = duplicate;
   const more = document.getElementById('iMore'); if (more) more.onclick = () => hooks.boxMenu(n.id, more);
 }
 const MORE_BTN = '<button class="btn ib" id="iMore" title="More: show in another diagram, go to, remove…" aria-label="More actions"><svg viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.3" fill="currentColor"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="12.5" cy="8" r="1.3" fill="currentColor"/></svg></button>';
-/** a committed new name that another element already has asks whether this box shows that one */
-function watchName(el: HTMLInputElement, n: RNode): void {
-  let before = n.name || '';
-  el.addEventListener('focus', () => { before = n.name || ''; });
-  el.addEventListener('change', () => { const b = before; before = n.name || ''; hooks.nameCommitted(n.id, b); });
-}
-
-/* ---------- Phase 5: one model, many views ---------- */
-/** a name another element has too: offer to merge them */
-function modelSection(n: RNode): void {
-  const p = hooks.project(), el = insp(); if (!p) return;
-  const e = n.elementId ? p.elements.find(x => x.id === n.elementId) : undefined;
-  const dups = e && e.name.trim() ? p.elements.filter(x => x.id !== e.id && x.name.trim() === e.name.trim() && familyOf(x.kind) === familyOf(e.kind) && (x.package || '') === (e.package || '')) : [];
-  if (!dups.length) return;
+/* ---------- the Link button: this box shows the same element as one on another diagram ---------- */
+function linkSection(n: RNode): void {
+  const p = hooks.project(), el = insp();
+  if (!p || !n.elementId || n.kind === 'note') return;
+  const places = linkedPlaces(p, n.elementId, doc().id), on = places.length > 0;
   const box = document.createElement('div');
   box.className = 'model';
-  box.innerHTML = `<div class="offer" id="iDupName"><p></p><div class="row"><button class="btn primary" id="iMerge">Merge…</button></div></div>`;
-  box.querySelector('#iDupName p')!.textContent = `Another element is also named ${e!.name}. A change here does not show on it.`;
+  box.innerHTML = `<div class="row"><button class="btn ghost${on ? ' on' : ''}" id="iLink" aria-pressed="${on}" title="${on ? 'Unlink: make this box independent' : 'Link with a box on another diagram'}">Link</button><span class="muted" id="iLinkText"></span></div>`;
+  box.querySelector('#iLinkText')!.textContent = on
+    ? `Linked with ${places.length === 1 ? `“${places[0].name}”` : `${places.length} diagrams`}: a change shows there too`
+    : 'Independent: link it with a box on another diagram';
   const actions = el.querySelector(':scope > .row:last-of-type');
   if (actions) el.insertBefore(box, actions); else el.append(box);
-  $('#iMerge').onclick = () => hooks.mergeDuplicate(n.id);
+  const btn = $('#iLink'); btn.onclick = () => hooks.linkButton(n.id, btn);
 }
 
 function edgeInspector(e: REdge): void {
